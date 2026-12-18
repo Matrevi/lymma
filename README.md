@@ -51,6 +51,6 @@ Workout video stays on your iPhone, along with the counts you confirm. [Optional
 
 The detailed guides below are in Simplified Chinese.
 
-- [Design guidelines](DESIGN.md) · [Architecture](docs/architecture.md) · [Technology choices](docs/tech-stack.md) · [Repository layout](docs/README.md)
+- [Design guidelines](DESIGN.md) · [Architecture](docs/architecture.md) · [Technology choices](docs/tech-stack.md) · [Repository layout](docs/README.md) · [Production readiness](docs/production/README.md)
 - [Free Apple accounts and SDKs](docs/apple-platforms.md) · [Counting and sync rules](packages/training-core/README.md)
 - [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md) · [Badges](assets/badges/README.md) · [Contributing](CONTRIBUTING.md)
