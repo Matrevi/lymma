@@ -90,6 +90,18 @@
 			path = "Watch-Info.plist";
 			sourceTree = "<group>";
 		};
+		A4E2F19B83C74D61095E2A1B /* LymmaPhone.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = LymmaPhone.entitlements;
+			sourceTree = "<group>";
+		};
+		B7D3E84C92A65F1804C13D2E /* LymmaWatch.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = LymmaWatch.entitlements;
+			sourceTree = "<group>";
+		};
 		7EAF77316BD48645654CB5CB /* lymma.app */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
@@ -270,6 +282,8 @@
 			children = (
 				CDFD9E32084BBFA43CAB041C /* Base.xcconfig */,
 				C1FB96BF879E8C7284D610C5 /* Watch-Info.plist */,
+				A4E2F19B83C74D61095E2A1B /* LymmaPhone.entitlements */,
+				B7D3E84C92A65F1804C13D2E /* LymmaWatch.entitlements */,
 			);
 			sourceTree = "<group>";
 			path = Config;
@@ -659,7 +673,10 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaPhone;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 读取已授权的训练与活动汇总，用于在手机端与本地组记录并列回看。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 用于从 iPhone 启动配对的 Apple Watch 力量训练会话。";
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -678,7 +695,10 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaPhone;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 读取已授权的训练与活动汇总，用于在手机端与本地组记录并列回看。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 用于从 iPhone 启动配对的 Apple Watch 力量训练会话。";
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -751,6 +771,7 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -769,6 +790,7 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
