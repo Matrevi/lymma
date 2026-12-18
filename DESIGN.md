@@ -4,7 +4,7 @@
 
 [手机流程](apps/ios/README.md) · [手表流程](apps/watchos/README.md) · [组件映射](.agents/skills/luckystar-glass/references/component-map.md) · [设计验收](docs/verification.md)
 
-![训练界面示意。深色相机计次、腕上计时和浅色训练复盘三种阅读场景。](assets/training-preview.svg)
+![训练界面示意。深色相机计次、腕上计时和浅色训练复盘三种阅读场景。](assets/previews/training-preview.svg)
 
 *色彩与信息层级示意。读数为虚构示例，实际控件、字号和安全区跟随系统。*
 

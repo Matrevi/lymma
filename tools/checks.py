@@ -21,10 +21,11 @@ ISSUES = {
     '.gitee/ISSUE_TEMPLATE/feature.md': ('用户场景', '异常与隐私', '验收条件'),
     '.gitee/ISSUE_TEMPLATE/task.md': ('目标与影响范围', '完成条件', '验证与回退'),
 }
-REQUIRED = {'README.md', 'AGENTS.md', 'CLAUDE.md', 'DESIGN.md', 'docs/README.md',
-            'CONTRIBUTING.md', PR, *ISSUES,
-            'docs/specs/TEMPLATE.md', 'docs/verification.md', 'ci/README.md', 'Jenkinsfile',
-            'Makefile', *(f'docs/i18n/README.{lang}.md' for lang in ('zh-CN', 'ja', 'ko', 'es'))}
+HOMEPAGES = {'README.md', *(f'docs/i18n/README.{lang}.md' for lang in ('zh-CN', 'ja', 'ko', 'es'))}
+BADGE_INDEX = 'assets/badges/README.md'
+REQUIRED = {*HOMEPAGES, 'assets/README.md', BADGE_INDEX, 'AGENTS.md', 'CLAUDE.md',
+            'DESIGN.md', 'docs/README.md', 'CONTRIBUTING.md', PR, *ISSUES,
+            'docs/specs/TEMPLATE.md', 'docs/verification.md', 'ci/README.md', 'Jenkinsfile', 'Makefile'}
 
 
 def private(path):
@@ -69,6 +70,7 @@ def references(body):
 
 
 def markdown(path, body, names):
+    links, images = set(), set()
     for line, target, alt in references(body):
         location = f'{path}:{line}'
         if alt is not None and not alt.strip():
@@ -84,6 +86,18 @@ def markdown(path, body, names):
         dest = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(parts.path)))
         if dest not in names and dest.rstrip('/') + '/README.md' not in names:
             yield f'{location} 本地引用不存在或大小写不符 {dest}'
+        if alt is None:
+            links.add(dest)
+        else:
+            images.add(dest)
+            if dest.startswith('assets/badges/') and path != BADGE_INDEX:
+                yield f'{location} 徽章仅在 {BADGE_INDEX} 展示，请改为链接'
+    if path in HOMEPAGES and BADGE_INDEX not in links:
+        yield f'{path} 缺少指向 {BADGE_INDEX} 的链接'
+    if path == BADGE_INDEX:
+        for name in sorted(names - images):
+            if name.startswith('assets/badges/') and name.lower().endswith('.svg'):
+                yield f'{name} 未收录到 {BADGE_INDEX}'
 
 
 def svg(path, data):
@@ -146,10 +160,11 @@ def check(changes):
         if name.casefold() in index:
             errors.append(f'{name} 与 {index[name.casefold()]} 大小写冲突')
         index[name.casefold()] = name
-        if name.startswith('assets/') and '/' in name[7:]:
-            errors.append(f'{name} 素材应直接置于 assets/')
-        if re.search(r'(^|[-_.])logo([-_.]|$)', path.name, re.I) and not LOGO.fullmatch(name):
-            errors.append(f'{name} Logo 路径或命名错误')
+        if re.search(r'(^|[-_.])logo([-_.]|$)', path.name, re.I):
+            if not LOGO.fullmatch(name):
+                errors.append(f'{name} Logo 路径或命名错误')
+        elif path.parent == Path('assets') and name != 'assets/README.md':
+            errors.append(f'{name} 请按用途放入 assets/ 子目录')
         with path.open('rb') as stream:
             if KEY.search(stream.read(65536)):
                 errors.append(f'{name} 检测到私钥标记')

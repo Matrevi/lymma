@@ -3,13 +3,6 @@
 <p align="center"><strong>iPhone으로 횟수를 세고 Apple Watch로 운동 전체를 기록하세요.</strong></p>
 
 <p align="center">
-  <a href="../apple-platforms.md"><img src="../../assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
-  <a href="../apple-platforms.md"><img src="../../assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -26,7 +19,7 @@
   <a href="../README.md">문서</a>
 </p>
 
-![스쿼트 화면 예시. iPhone은 6회째를, Apple Watch는 운동 시간과 심박수를 표시합니다. 운동 요약에는 3세트 총 24회가 표시됩니다.](../../assets/training-preview.svg)
+![스쿼트 화면 예시. iPhone은 6회째를, Apple Watch는 운동 시간과 심박수를 표시합니다. 운동 요약에는 3세트 총 24회가 표시됩니다.](../../assets/previews/training-preview.svg)
 
 <p align="center"><sub>중국어 간체 화면 예시 · 수치는 설명을 위한 예시입니다</sub></p>
 
@@ -60,4 +53,4 @@
 
 - [디자인 가이드](../../DESIGN.md) · [시스템 구조](../architecture.md) · [기술 선정 기준](../tech-stack.md) · [저장소 구성](../README.md)
 - [무료 Apple 계정과 SDK](../apple-platforms.md) · [횟수 집계 및 동기화 규칙](../../packages/training-core/README.md)
-- [CI/CD](../../ci/README.md) · [실기기 테스트](../verification.md) · [자료 목록](../../assets/README.md) · [기여 가이드](../../CONTRIBUTING.md)
+- [CI/CD](../../ci/README.md) · [실기기 테스트](../verification.md) · [자료 목록](../../assets/README.md) · [배지](../../assets/badges/README.md) · [기여 가이드](../../CONTRIBUTING.md)

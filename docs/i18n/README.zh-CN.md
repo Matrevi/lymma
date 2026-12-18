@@ -3,13 +3,6 @@
 <p align="center"><strong>iPhone 数动作，Apple Watch 记整场训练。</strong></p>
 
 <p align="center">
-  <a href="../apple-platforms.md"><img src="../../assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
-  <a href="../apple-platforms.md"><img src="../../assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <strong>简体中文</strong> ·
   <a href="README.ja.md">日本語</a> ·
@@ -26,7 +19,7 @@
   <a href="../README.md">文档</a>
 </p>
 
-![训练界面示意。手机正在计第 6 次深蹲，手表展示已用时间与心率，手机复盘显示共 3 组 24 次。](../../assets/training-preview.svg)
+![训练界面示意。手机正在计第 6 次深蹲，手表展示已用时间与心率，手机复盘显示共 3 组 24 次。](../../assets/previews/training-preview.svg)
 
 <p align="center"><sub>界面示意 · 读数为虚构示例</sub></p>
 
@@ -57,4 +50,4 @@
 
 - [设计规范](../../DESIGN.md) · [系统架构](../architecture.md) · [技术栈与选型](../tech-stack.md) · [目录与模块边界](../README.md)
 - [免费账号与 Apple SDK](../apple-platforms.md) · [双端统计规则](../../packages/training-core/README.md)
-- [持续集成与交付](../../ci/README.md) · [真机验收](../verification.md) · [素材索引](../../assets/README.md) · [Issue 与 PR 规则](../../CONTRIBUTING.md)
+- [持续集成与交付](../../ci/README.md) · [真机验收](../verification.md) · [素材索引](../../assets/README.md) · [平台与工具徽章](../../assets/badges/README.md) · [Issue 与 PR 规则](../../CONTRIBUTING.md)

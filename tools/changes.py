@@ -46,6 +46,7 @@ SCOPES = {
     'services/inference': 'AF',
 }
 REPO_FILES = {'Makefile', 'Jenkinsfile', '.editorconfig', '.gitattributes', '.gitignore'}
+DOC_ASSETS = ('assets/badges/', 'assets/previews/', 'assets/media/')
 SECTIONS = ('需求与边界', '行为与异常', '验收条件', '执行记录')
 
 
@@ -53,10 +54,10 @@ def classify(path):
     if path.endswith('.md') or path.startswith(('.agents/', '.gitee/')):
         return 'A', None
     if path.startswith('assets/'):
-        # 仅已知的文档素材免构建，其他资源保守地验证应用目标。
-        if (path.startswith(('assets/badge-', 'assets/luckystar-pitch.',
-                             'assets/luckystar-poster.', 'assets/luckystar-demo.'))
-                or path == 'assets/training-preview.svg'):
+        if path.startswith(DOC_ASSETS):
+            return 'A', None
+        # 跨版本比较时，Git 也会列出迁移前删除的旧路径。
+        if path.startswith('assets/badge-') or path == 'assets/training-preview.svg':
             return 'A', None
         return 'ABCEF', None
     if path.startswith('tests/integration/'):

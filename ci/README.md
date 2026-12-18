@@ -28,7 +28,7 @@
 | F 联测 | 动作、内容、身体摘要、识图或社区变更 | 从 F01–F16 选择相关场景。使用合成轨迹、模拟模型响应和隔离服务 |
 
 - 功能实现必须同时更新 `docs/specs/` 下对应范围的规格与执行记录。`SCOPE` 可取 `repo`、`apps`、`packages/training-core` 或对应的 `services/<服务名>`，多个范围用空格分隔。文档和规格草稿可先独立提交。人工评审核对开发顺序与内容。
-- 仓库工具及配置使用 `repo`。业务代码按目录调度。已知文档素材只执行 A，其余资产触发双端验证。无法分类的实现走全量检查。
+- 仓库工具及配置使用 `repo`。业务代码按目录调度。[素材目录](../assets/README.md)中的 `badges/`、`previews/` 和 `media/` 只执行 A。Logo、角色图层和其他应用素材触发双端验证。无法分类的实现走全量检查。
 - B 执行共享包 `swift test`。C 使用 `XCODE_PROJECT`、`IOS_SCHEME`、`WATCH_SCHEME` 选择工程和共享方案，指定 `IOS_SIMULATOR_ID`、`WATCH_SIMULATOR_ID` 运行模拟器测试、未签名构建和手表嵌入检查。
 - D 调用 `services/sync`，F 调用受影响的社区或识图目录及适用的 `tests/integration`。各目录需实现 `make test-ci` 并写出 `JUNIT_FILE` 指定的报告。零用例、全部跳过或失败均不通过。
 - 可单跑 `python3 -m tools.repo job --job B` 等专项检查。Python 入口以 1 表示失败、2 表示受阻。缺少工程或执行环境时不可跳过必需检查。E 依[真机矩阵](../docs/verification.md)人工验收。

@@ -3,13 +3,6 @@
 <p align="center"><strong>iPhone で回数を数え、Apple Watch でトレーニング全体を記録。</strong></p>
 
 <p align="center">
-  <a href="../apple-platforms.md"><img src="../../assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
-  <a href="../apple-platforms.md"><img src="../../assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <strong>日本語</strong> ·
@@ -26,7 +19,7 @@
   <a href="../README.md">ドキュメント</a>
 </p>
 
-![スクワットの画面例。iPhone は6回目を表示し、Apple Watch は経過時間と心拍数を表示。終了後の記録は3セットで合計24回。](../../assets/training-preview.svg)
+![スクワットの画面例。iPhone は6回目を表示し、Apple Watch は経過時間と心拍数を表示。終了後の記録は3セットで合計24回。](../../assets/previews/training-preview.svg)
 
 <p align="center"><sub>画面イメージ（簡体字中国語） · 数値は例です</sub></p>
 
@@ -60,4 +53,4 @@
 
 - [デザインガイド](../../DESIGN.md) · [システム設計](../architecture.md) · [技術選定](../tech-stack.md) · [リポジトリ構成](../README.md)
 - [無料アカウントと Apple SDK](../apple-platforms.md) · [回数の集計と同期](../../packages/training-core/README.md)
-- [CI/CD](../../ci/README.md) · [実機での検証](../verification.md) · [素材一覧](../../assets/README.md) · [貢献ガイド](../../CONTRIBUTING.md)
+- [CI/CD](../../ci/README.md) · [実機での検証](../verification.md) · [素材一覧](../../assets/README.md) · [バッジ](../../assets/badges/README.md) · [貢献ガイド](../../CONTRIBUTING.md)

@@ -14,7 +14,7 @@
 | 图片与分享 | PhotosPicker、ImageIO、ImageRenderer、ShareLink | 原图、识别草稿和公开分享卡分开。外发前预览并确认 |
 | 本机存储 | SwiftData、系统文件保护 | 组记录与待发送事件同事务提交。分别验证[禁用 CloudKit](https://developer.apple.com/documentation/swiftdata/modelconfiguration/cloudkitdatabase-swift.struct/none)和数据库及附属文件的备份排除 |
 | 双端通信 | WatchConnectivity | 即时提示可丢弃，组摘要和删除事件需持久化、去重及重发。系统健康同步独立处理 |
-| 内容资源 | [版本化动作库](modules/equipment.md)、[分层素材](../assets/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
+| 内容资源 | [版本化动作库](modules/equipment.md)、[分层素材](../assets/avatars/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
 
 ## 可选服务
 

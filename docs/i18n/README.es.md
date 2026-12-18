@@ -3,13 +3,6 @@
 <p align="center"><strong>Cuenta las repeticiones con el iPhone y registra toda la sesión con el Apple Watch.</strong></p>
 
 <p align="center">
-  <a href="../apple-platforms.md"><img src="../../assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
-  <a href="../apple-platforms.md"><img src="../../assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
-  <a href="../tech-stack.md"><img src="../../assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -26,7 +19,7 @@
   <a href="../README.md">Documentación</a>
 </p>
 
-![Ejemplo de una sesión de sentadillas. El iPhone marca la sexta repetición, el reloj muestra el tiempo y la frecuencia cardíaca y el resumen indica 24 repeticiones en tres series.](../../assets/training-preview.svg)
+![Ejemplo de una sesión de sentadillas. El iPhone marca la sexta repetición, el reloj muestra el tiempo y la frecuencia cardíaca y el resumen indica 24 repeticiones en tres series.](../../assets/previews/training-preview.svg)
 
 <p align="center"><sub>Diseño de interfaz en chino simplificado · Datos de ejemplo</sub></p>
 
@@ -60,4 +53,4 @@ Las guías detalladas están en chino simplificado.
 
 - [Guía de diseño](../../DESIGN.md) · [Arquitectura](../architecture.md) · [Elección de tecnologías](../tech-stack.md) · [Estructura del repositorio](../README.md)
 - [Cuenta gratuita y SDK de Apple](../apple-platforms.md) · [Reglas de recuento y sincronización](../../packages/training-core/README.md)
-- [CI/CD](../../ci/README.md) · [Pruebas en dispositivos](../verification.md) · [Recursos](../../assets/README.md) · [Guía de contribución](../../CONTRIBUTING.md)
+- [CI/CD](../../ci/README.md) · [Pruebas en dispositivos](../verification.md) · [Recursos](../../assets/README.md) · [Insignias](../../assets/badges/README.md) · [Guía de contribución](../../CONTRIBUTING.md)

@@ -3,13 +3,6 @@
 <p align="center"><strong>Count reps with your iPhone. Track the whole workout with Apple Watch.</strong></p>
 
 <p align="center">
-  <a href="docs/apple-platforms.md"><img src="assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
-  <a href="docs/apple-platforms.md"><img src="assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
-  <a href="docs/tech-stack.md"><img src="assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
-  <a href="docs/tech-stack.md"><img src="assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
-</p>
-
-<p align="center">
   <strong>English</strong> ·
   <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
   <a href="docs/i18n/README.ja.md">日本語</a> ·
@@ -26,7 +19,7 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
-![A squat workout on two devices. The iPhone counts rep six, the watch shows elapsed time and heart rate, and the recap shows 24 reps across three sets.](assets/training-preview.svg)
+![A squat workout on two devices. The iPhone counts rep six, the watch shows elapsed time and heart rate, and the recap shows 24 reps across three sets.](assets/previews/training-preview.svg)
 
 <p align="center"><sub>Interface concept in Simplified Chinese · Sample data</sub></p>
 
@@ -60,4 +53,4 @@ The detailed guides below are in Simplified Chinese.
 
 - [Design guidelines](DESIGN.md) · [Architecture](docs/architecture.md) · [Technology choices](docs/tech-stack.md) · [Repository layout](docs/README.md)
 - [Free Apple accounts and SDKs](docs/apple-platforms.md) · [Counting and sync rules](packages/training-core/README.md)
-- [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md) · [Contributing](CONTRIBUTING.md)
+- [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md) · [Badges](assets/badges/README.md) · [Contributing](CONTRIBUTING.md)

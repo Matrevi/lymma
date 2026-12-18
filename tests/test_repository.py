@@ -54,8 +54,35 @@ class Sandbox(unittest.TestCase):
 
 class ScopeTests(Sandbox):
     def test_docs_and_assets(self):
-        self.assertEqual(changes.plan({'apps/ios/README.md', 'assets/badge-ios.svg'}), ('A', set()))
-        self.assertEqual(changes.plan({'assets/avatar.png'})[0], 'ABCEF')
+        docs = {'apps/ios/README.md', 'assets/badges/badge-ios.svg',
+                'assets/previews/training-preview.svg', 'assets/media/luckystar-pitch.pptx'}
+        self.assertEqual(changes.plan(docs), ('A', set()))
+        for name in ['avatars/avatar.png', 'content/muscles-front.svg', 'luckystar-logo-icon.png']:
+            with self.subTest(name=name):
+                self.assertEqual(changes.plan(docs | {'assets/' + name})[0], 'ABCEF')
+
+    def test_move_document_assets(self):
+        old = put('assets/badge-ios.svg', '<svg/>')
+        preview = put('assets/training-preview.svg', '<svg/>')
+        base = self.commit()
+        for path, folder in [(old, 'badges'), (preview, 'previews')]:
+            target = path.parent / folder
+            target.mkdir()
+            path.rename(target / path.name)
+        self.assertEqual(changes.plan(changes.changed(base)), ('A', set()))
+
+    def test_asset_layout(self):
+        put('assets/README.md', '# 素材')
+        put('assets/badges/README.md', '![iOS](badge-ios.svg)')
+        put('assets/badges/badge-ios.svg', '<svg/>')
+        put('assets/previews/training-preview.svg', '<svg/>')
+        put('assets/luckystar-logo-icon.svg', '<svg/>')
+        self.assertFalse([e for e in checks.check(set()) if e.startswith('assets/')])
+        put('assets/badge-ios.svg', '<svg/>')
+        put('assets/avatars/luckystar-logo-icon.svg', '<svg/>')
+        errors = checks.check(set())
+        self.assertTrue(any(e.startswith('assets/badge-ios.svg ') for e in errors))
+        self.assertTrue(any('assets/avatars/luckystar-logo-icon.svg Logo' in e for e in errors))
 
     def test_rename_and_untracked(self):
         put('services/sync/old name', 'test')
@@ -156,6 +183,19 @@ class RuleTests(unittest.TestCase):
         self.assertTrue(list(checks.svg('a', b'<svg fill="url(#missing)"/>')))
         self.assertTrue(checks.LOGO.fullmatch('assets/luckystar-logo-icon.png'))
         self.assertFalse(checks.LOGO.fullmatch('assets/Logo.png'))
+
+    def test_badge_catalog(self):
+        index = 'assets/badges/README.md'
+        image = 'assets/badges/badge-ios.svg'
+        names = {index, image}
+        self.assertEqual(list(checks.markdown(index, '![iOS](badge-ios.svg)', names)), [])
+        self.assertTrue(list(checks.markdown(index, '[iOS](badge-ios.svg)', names)))
+        link = '[徽章](../../assets/badges/README.md)'
+        home = 'docs/i18n/README.zh-CN.md'
+        self.assertEqual(list(checks.markdown(home, link, names)), [])
+        self.assertTrue(list(checks.markdown(home, '', names)))
+        repeated = link + '\n<img src="../../assets/badges/badge-ios.svg" alt="iOS">'
+        self.assertTrue(list(checks.markdown(home, repeated, names)))
 
     def test_forbidden_files(self):
         for name in ['.env.local', 'secret.p12', 'private-data/data.md', 'a.xcresult/info.json',
