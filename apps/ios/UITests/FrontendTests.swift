@@ -1,0 +1,77 @@
+import XCTest
+
+final class FrontendTests: XCTestCase {
+    @MainActor private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        return app
+    }
+
+    @MainActor func testTabScreensAndCameraPreview() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
+        for (index, tab) in ["首页", "运动", "社群", "我的"].enumerated() {
+            let button = app.tabBars.buttons[tab]
+            button.tap()
+            XCTAssertTrue(button.isSelected)
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = "Lymma-\(index)"
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        app.tabBars.buttons["首页"].tap()
+        app.buttons["startWorkout"].tap()
+        let preview = app.buttons["previewCamera"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        if !preview.isHittable { app.swipeUp() }
+        preview.tap()
+        app.buttons["模拟多人入镜"].tap()
+        XCTAssertTrue(app.staticTexts["已暂停计数，画面中有多人"].exists)
+        app.buttons["模拟恢复并完成第 7 次"].tap()
+        app.buttons["结束并核对"].tap()
+        XCTAssertEqual(app.textFields["reps"].value as? String, "7")
+        app.buttons["结束演示"].tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["savedSet"].exists)
+    }
+
+    @MainActor func testLibraryAndCart() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["运动"].tap()
+        let search = app.textFields["exerciseSearch"]
+        search.tap()
+        search.typeText("肩")
+        XCTAssertTrue(app.buttons["add.raise"].exists)
+        XCTAssertFalse(app.buttons["add.curl"].exists)
+        app.buttons["clearSearch"].tap()
+        app.buttons["add.curl"].tap()
+        app.buttons["add.press"].tap()
+        app.swipeUp()
+        app.buttons["openCart"].tap()
+        XCTAssertTrue(app.buttons["acceptOrder"].waitForExistence(timeout: 4))
+        app.buttons["acceptOrder"].tap()
+        XCTAssertFalse(app.buttons["acceptOrder"].exists)
+    }
+
+    @MainActor func testCommunityAndProfile() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["社群"].tap()
+        let like = app.buttons["like.studio"]
+        XCTAssertTrue(like.waitForExistence(timeout: 4))
+        XCTAssertTrue(like.isHittable)
+        like.tap()
+        XCTAssertTrue(like.wait(for: \.label, toEqual: "取消点赞", timeout: 3))
+        XCTAssertEqual(like.value as? String, "13 个赞")
+        like.tap()
+        XCTAssertTrue(like.wait(for: \.label, toEqual: "点赞", timeout: 3))
+        app.buttons["newPost"].tap()
+        XCTAssertTrue(app.buttons["取消"].waitForExistence(timeout: 3))
+        app.buttons["取消"].tap()
+        app.tabBars.buttons["我的"].tap()
+        app.buttons["profileHistory"].tap()
+        XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
+    }
+}

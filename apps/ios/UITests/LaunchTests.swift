@@ -18,12 +18,21 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         let row = app.cells.containing(.staticText, identifier: "historySet").firstMatch
         row.swipeLeft()
-        app.buttons["删除"].tap()
+        app.buttons["removeSet"].tap()
+        app.alerts.buttons["取消"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        app.buttons["removeSet"].tap()
         app.alerts.buttons["删除"].tap()
+        XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
         XCTAssertTrue(record.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
+        app.terminate()
+        app.launch()
+        app.buttons["history"].tap()
+        XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
     }
 
     @MainActor func testZeroAndDiscardDoNotSave() {

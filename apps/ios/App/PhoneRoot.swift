@@ -5,10 +5,15 @@ struct PhoneRoot: View {
     let journal: any PhoneJournal
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colors
-    private enum Page { case today, training, partners, meals }
-    @State private var page: Page = .today
+    private enum Page { case home, exercise, community, profile }
+    @State private var page = Page.home
+    @State private var homePath: [PhoneRoute] = []
+    @State private var exercisePath: [PhoneRoute] = []
+    @State private var profilePath: [PhoneRoute] = []
+    @State private var session = FrontendSession()
     @State private var records: [SavedSet]?
-    @State private var today = Calendar.current.dateInterval(of: .day, for: Date.now)
+    @State private var selectedDate = Date.now
+    @State private var today = Date.now
     @State private var lastSave: SavedSet?
     @State private var draft: SetDraft?
     @State private var message: String?
@@ -18,54 +23,37 @@ struct PhoneRoot: View {
 
     var body: some View {
         TabView(selection: $page) {
-            Tab("今日", systemImage: "sun.max.fill", value: .today) {
-                NavigationStack {
-                    TodayView(sets: today.flatMap { interval in
-                        records?.filter { interval.start <= $0.draft.finishedAt && $0.draft.finishedAt < interval.end }
-                    }, start: start, remove: { deletion = $0 })
-                    .navigationDestination(for: HistoryRoute.self) { _ in
-                        HistoryView(records: records, remove: { deletion = $0 })
-                    }
+            Tab("首页", systemImage: "house", value: .home) {
+                stack($homePath) {
+                    TodayView(selected: $selectedDate, records: records, start: start)
                 }
             }
-            Tab("训练", systemImage: "dumbbell.fill", value: .training) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            SquatCard(start: start)
-                            Text("动作要点").font(.title2.bold())
-                            Label("双脚站稳，屈髋屈膝向下蹲。", systemImage: "1.circle")
-                            Label("回到站立位，完成一次。", systemImage: "2.circle")
-                            Label("完成一组后手记实际次数。", systemImage: "3.circle")
-                        }.padding(20)
-                    }.navigationTitle("训练").background(Palette.canvas)
-                }
+            Tab("运动", systemImage: "dumbbell", value: .exercise) {
+                stack($exercisePath) { ExerciseLibrary(start: start) }
             }
-            Tab("伙伴", systemImage: "person.2.fill", value: .partners) {
-                NavigationStack {
-                    ContentUnavailableView("尚未开放小队", systemImage: "person.2",
-                        description: Text("你的训练记录只保存在本机。"))
-                        .navigationTitle("伙伴")
-                }
+            Tab("社群", systemImage: "person.2", value: .community) {
+                NavigationStack { CommunityView() }
             }
-            Tab("饮食", systemImage: "fork.knife", value: .meals) {
-                NavigationStack {
-                    ContentUnavailableView("尚未开放记餐", systemImage: "fork.knife",
-                        description: Text("当前版本支持在训练页手记深蹲。"))
-                        .navigationTitle("饮食")
-                }
+            Tab("我的", systemImage: "person", value: .profile) {
+                stack($profilePath) { ProfileView(records: records, today: today) }
             }
         }
+        .environment(session)
         .tint(colors == .dark ? Palette.sun : Palette.amber)
         .sheet(item: $draft) { current in
             ReviewSheet(draft: current, journal: journal) { saved in
                 lastSave = saved
-                page = .today
+                selectedDate = saved.draft.finishedAt
+                homePath = []
+                page = .home
                 refreshID = UUID()
             }
         }
         .task(id: refreshID) {
-            today = Calendar.current.dateInterval(of: .day, for: .now)
+            let now = Date.now
+            if !Calendar.current.isDate(selectedDate, inSameDayAs: now),
+               !Calendar.current.isDate(today, inSameDayAs: now) { selectedDate = now }
+            today = now
             let range = DateInterval(start: .distantPast, end: .distantFuture)
             do {
                 let values = try await journal.sets(in: range)
@@ -112,6 +100,30 @@ struct PhoneRoot: View {
             Button("取消", role: .cancel) {}
         } message: { item in
             Text("将从本机日记中删除徒手深蹲 \(item.confirmedReps) 次。Apple 健康不受影响。")
+        }
+    }
+
+    private func stack<Root: View>(_ path: Binding<[PhoneRoute]>, @ViewBuilder root: () -> Root) -> some View {
+        NavigationStack(path: path) {
+            root()
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: PhoneRoute.self) { route in
+                    destination(route).toolbar(.visible, for: .navigationBar)
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
+        switch route {
+        case .history: HistoryView(records: $records, remove: { deletion = $0 })
+        case .week: WeeklyPlanView(day: selectedDate)
+        case .cart: CartView()
+        case .preparation(let entry): PreparationView(entry: entry, start: start)
+        case .meals: MealPreview()
+        case .wardrobe: OutfitPreview()
+        case .privacy: PrivacyView()
+        case .settings: PreferencesView()
         }
     }
 

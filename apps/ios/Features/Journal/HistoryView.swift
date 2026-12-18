@@ -20,24 +20,27 @@ struct RecordRow: View {
         }
         .padding(.vertical, 4)
         .swipeActions(allowsFullSwipe: false) {
-            Button("删除", role: .destructive) { remove(saved) }
+            // 这里只打开确认框，避免 List 在用户确认前先移除这一行。
+            Button("删除") { remove(saved) }
+                .tint(.red)
                 .accessibilityIdentifier("removeSet")
         }
     }
 }
 
 struct HistoryView: View {
-    let records: [SavedSet]?
+    @Binding var records: [SavedSet]?
     let remove: (SavedSet) -> Void
 
     var body: some View {
-        List {
+        Group {
             if let records {
                 if records.isEmpty {
                     ContentUnavailableView("暂无本机记录", systemImage: "calendar")
-                }
-                ForEach(records, id: \.draft.setID) { item in
-                    RecordRow(saved: item, showDate: true, remove: remove)
+                } else {
+                    List(records, id: \.draft.setID) { item in
+                        RecordRow(saved: item, showDate: true, remove: remove)
+                    }
                 }
             } else {
                 Text("暂无可用数据")

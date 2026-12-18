@@ -19,13 +19,15 @@ enum Palette {
 struct PrimaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
+    var fillsWidth = true
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 52)
             .background(enabled ? (configuration.isPressed ? Palette.honey : Palette.sun) : Color.gray.opacity(0.4),
                         in: Capsule())
             .overlay { Capsule().strokeBorder(Palette.amber, lineWidth: 1) }
@@ -40,11 +42,12 @@ struct TrainingMetric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).foregroundStyle(Palette.muted).font(.subheadline)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(value).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
                 Text(unit).font(.subheadline.weight(.medium))
             }
+            .fixedSize(horizontal: true, vertical: false)
+            Text(title).foregroundStyle(Palette.muted).font(.subheadline)
         }
         .accessibilityElement(children: .combine)
         .frame(maxWidth: .infinity, alignment: .leading)

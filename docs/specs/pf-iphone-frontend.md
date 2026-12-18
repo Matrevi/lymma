@@ -1,0 +1,32 @@
+# Lymma · iPhone 四个主入口
+
+涉及范围 `apps`
+
+## 需求与边界
+
+在 `codex/iphone-frontend` 按[选定的四屏稿](../../assets/previews/lymma-iphone/lymma-01-navigation.png)落地原生 SwiftUI，iOS 18 起，优先验证 iPhone 17 Pro Max 模拟器和已连接的 iPhone。覆盖[评审稿](pf-iphone-design-preview.md)的首页、运动、社群、我的及其主要操作。保持手记与现有 PhoneJournal 的接口。仅修改手机视图、前端状态、资源与对应测试和说明。Watch、手机后端、权限、签名配置和共享协议不变。
+
+## 行为与异常
+
+- 按本轮要求优先执行 [Apple UI](../../.agents/skills/lymma-apple-ui/SKILL.md)、[玻璃材质](../../.agents/skills/lymma-glass/SKILL.md)和[UI 评审](../../.agents/skills/lymma-ui-review/SKILL.md)。四项系统 TabView 保持各自的导航和滚动位置，选中态使用系统承载面、文字和选中语义，不另叠黄色玻璃。正文用系统实底，黑白训练照片配日光黄主操作，按下变蜜橙。支持深色、降低透明度、动态字体和读屏名称。所有摄影为合成素材，关键文本独立排版。
+- 首页按本地日历显示周一开始的一周，点日期切换日程，点日历跨周。默认今日计划为徒手深蹲 3 组 × 8 次。本周和本月只从已保存记录计算天数、组数、次数。读取失败保留重试，未读取显示横线。进历史可左滑，确认后仅删本机。跨日、回前台和保存后刷新。
+- 运动支持搜索、常用和器械筛选、查看动作、添加及编辑计划车、预览顺序建议、选择训练日和查看周计划。首页或运动页进入准备，手动记录可直接打开核对。徒手深蹲使用已有日记提交，保存失败原位保留，取消先确认。其余动作与相机用明确标注的模拟交互，不申请权限、不把演示写入日记。已有记录、历史与测试替身须兼容。
+- 社群的小队和发现提供合成内容及点赞、收藏、评论、隐藏和发布预览。仅本次打开有效，预览先说明受众，取消不发布，不发送网络请求或真实运动数据。
+- 我的可切月份、查看记录和计划、编辑昵称、预览饮食与装扮、查看权限边界。尚无接口的页面在本次应用会话内展示交互并标明示例，不伪造系统权限或保存成功。
+
+## 验收条件
+
+1. 首次启动不弹权限。底栏顺序和布局对照原稿，手机竖屏不裁主操作。独立切页、日期、搜索、加车、社群互动和资料入口可用，模拟流程不影响本机汇总。
+2. 用隔离日记验证手记重启、历史删除、无效输入与取消、7 改 8 失败重试。左滑时只发起确认，取消应保留原记录。确认删除最后一组后，应在原位置显示「暂无本机记录」，回到首页和重新启动后均无该组。覆盖同日多组、周月边界和筛选。检查模拟器明暗、辅助大字和设备构建。
+3. 检查安装条件，在可用且不覆盖用户数据时完成开发签名、安装与启动。区分模拟器、未签名构建、设备安装和人工体验结果，不提交本机识别信息。
+
+## 执行记录
+
+2026-12-18，基于 `5b5951c` 建立手机前端分支。工程和手表共享方案存在本地改动，保持原状。
+
+- 实现前用 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma build-for-testing` 验证新测试因缺少日历统计和动作筛选类型而失败。补齐模型后，周月分界、同日多组和计划车测试通过。
+- 以 Xcode 27.3 在 iOS 27.3 的 iPhone 17 Pro Max 与 iPhone 17e 模拟器执行 `xcodebuild test -only-testing:PhoneUITests/FrontendTests/testTabScreensAndCameraPreview`，用 `xcrun xcresulttool export attachments` 导出四屏复核。首轮日期数字截断已修正。社群头像图集超出裁切区拦截触控，已排除装饰图的触摸响应，复验点赞 12 → 13 和取消点赞通过。另检查首页深色、增强对比度和辅助大字，主操作可见，较大字号下可从日历选日期。
+- 首轮 `make ci BASE=origin/main` 发现确认删除最后一组后，记录仍偶发留在历史页。用隔离日记重现，录像确认界面残留，重启后该记录已不存在。改为直接绑定历史列表的数据，左滑按钮只发起确认，最后一组删除成功后以独立空态替换列表。iPhone 17e 上 `xcodebuild test -only-testing:PhoneUITests/LaunchTests/testManualSetSurvivesRelaunch -test-iterations 3` 连续三轮通过，覆盖保存后重启、取消删除、确认删除、即时空态、返回首页和再次重启。已重新构建并安装修正版。
+- 真机按 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<本机设备>' build` 开发签名，`codesign --verify --deep --strict` 通过。用 `xcrun devicectl device install app` 原位更新 iPhone 15 Pro Max（iOS 27.4），`device process launch` 和 `device info processes` 确认启动并运行。未卸载旧应用，未读取真机训练内容。D01 只验手机安装与启动。
+- 待人工验收包括真机保存与重启、VoiceOver 顺序、降低透明度、减弱动态效果和 iOS 18 运行效果。真实相机、健康数据和 Watch 配对联动不在本次前端验证范围。
+- `make overlap` 相对本地 `origin/main` 重叠 0，`git diff --check`、`make check`（38 项）通过。修复后重跑 `make ci BASE=origin/main`，A、B、C、F 均通过。共享包 4 项，iPhone 4 项单测与 6 项界面测试，Watch 2 项单测与 1 项界面测试，联测 2 项，均无失败。双端未签名设备构建及嵌入检查通过。E 需配对真机人工验收，命令以 2 退出，未将手机单独启动计为双端通过。

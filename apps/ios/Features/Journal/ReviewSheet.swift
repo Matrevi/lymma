@@ -32,9 +32,9 @@ struct ReviewSheet: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 8) {
-                        Image(systemName: "figure.strengthtraining.traditional")
-                            .font(.title2).frame(width: 54, height: 54)
-                            .foregroundStyle(Palette.ink).background(Palette.sun, in: Circle())
+                        ExercisePhoto(exercise: .squat)
+                            .frame(width: 92, height: 92)
+                            .clipShape(.rect(cornerRadius: 20))
                         Text("徒手深蹲").font(.title2.bold())
                         if let count = draft.detectedReps {
                             Text("合成示例 · 相机识别 \(count) 次").foregroundStyle(.secondary)
@@ -63,7 +63,7 @@ struct ReviewSheet: View {
                     .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("saveSet")
                     .disabled(reps == nil)
-                    Text("仅保存在这台 iPhone 上").font(.footnote).foregroundStyle(.secondary)
+                    Label("仅保存在这台 iPhone 上", systemImage: "lock").font(.footnote).foregroundStyle(Palette.muted)
                 }
                 .padding(20)
                 .disabled(saving)

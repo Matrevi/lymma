@@ -1,0 +1,108 @@
+import SwiftUI
+
+struct CartView: View {
+    @Environment(FrontendSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+    @State private var ignored = false
+    @State private var confirmReplacement = false
+    @State private var added = false
+
+    var body: some View {
+        @Bindable var session = session
+        Form {
+            DatePicker("训练日", selection: $date, displayedComponents: .date)
+            Section {
+                ForEach($session.cart.entries) { $item in
+                    DisclosureGroup {
+                        Stepper("\(item.sets) 组", value: $item.sets, in: 1...20)
+                        Stepper("每组 \(item.reps) 次", value: $item.reps, in: 1...100)
+                    } label: {
+                        ExerciseLabel(exercise: item.exercise, detail: "\(item.sets) 组 × \(item.reps) 次")
+                    }
+                }
+                .onMove { session.cart.entries.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { session.cart.entries.remove(atOffsets: $0) }
+                Menu {
+                    ForEach(Exercise.allCases) { exercise in
+                        Button(exercise.title) { session.cart.add(exercise) }
+                            .disabled(session.cart.entries.contains { $0.exercise == exercise })
+                    }
+                } label: { Label("添加动作", systemImage: "plus") }
+            } header: {
+                Text("\(session.cart.entries.count) 个动作 · \(session.cart.entries.reduce(0) { $0 + $1.sets }) 组")
+            } footer: {
+                Text("计划预览仅保留至本次应用退出，不会修改训练记录。")
+            }
+            if session.cart.suggestsPressFirst && !ignored {
+                Section("计划建议") {
+                    Text("弯举在卧推之前。建议先练卧推，再做弯举。")
+                    Button("采纳") { session.cart.prioritizePress() }
+                        .accessibilityIdentifier("acceptOrder")
+                    Button("忽略") { ignored = true }
+                }
+            }
+            if let first = session.cart.entries.first {
+                Section {
+                    Button("保存到周计划") {
+                        if session.plans[Calendar.current.startOfDay(for: date)] != nil {
+                            confirmReplacement = true
+                        } else { save() }
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                    NavigationLink("从\(first.exercise.title)开始", value: PhoneRoute.preparation(first))
+                }
+            }
+        }
+        .navigationTitle("训练计划车")
+        .toolbar { EditButton() }
+        .confirmationDialog("替换这一天的预览计划？", isPresented: $confirmReplacement, titleVisibility: .visible) {
+            Button("替换计划") { save() }
+            Button("取消", role: .cancel) {}
+        }
+        .alert("已更新本次会话的周计划", isPresented: $added) {
+            Button("完成") { dismiss() }
+        }
+    }
+
+    private func save() {
+        session.plans[Calendar.current.startOfDay(for: date)] = session.cart.entries
+        added = true
+    }
+}
+
+struct WeeklyPlanView: View {
+    @Environment(FrontendSession.self) private var session
+    @State private var date: Date
+    init(day: Date) { _date = State(initialValue: day) }
+
+    var body: some View {
+        List {
+            DatePicker("选择日期", selection: $date, displayedComponents: .date)
+            ForEach(TrainingDates.days(in: TrainingDates.week(date)), id: \.self) { day in
+                let entries = session.plan(for: day)
+                Section {
+                    if entries.isEmpty {
+                        Text("未安排").foregroundStyle(Palette.muted)
+                    } else {
+                        ForEach(entries) { item in
+                            NavigationLink(value: PhoneRoute.preparation(item)) {
+                                Text(item.exercise.title)
+                                Spacer()
+                                Text("\(item.sets) 组 × \(item.reps) 次").foregroundStyle(Palette.muted)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(day, format: .dateTime.month().day().weekday(.wide))
+                }
+            }
+            DemoNotice(text: "计划为本次会话预览，日记仅记录实际确认的组。")
+        }
+        .navigationTitle("周计划")
+        .toolbar {
+            NavigationLink(value: PhoneRoute.cart) { Label("训练计划车", systemImage: "bag") }
+        }
+    }
+}
