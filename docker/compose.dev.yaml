@@ -1,0 +1,12 @@
+services:
+  community:
+    build:
+      context: ../services
+      dockerfile: community/Dockerfile
+  inference:
+    build:
+      context: ../services
+      dockerfile: inference/Dockerfile
+  gateway:
+    ports:
+      - "127.0.0.1:${LYMMA_PORT:-18081}:8080"

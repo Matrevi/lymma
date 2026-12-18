@@ -1,0 +1,67 @@
+# 只与一个环境覆盖文件组合使用。默认没有宿主机入口。
+x-runtime: &runtime
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 96
+  cpus: 0.75
+  mem_limit: 256m
+  tmpfs:
+    - /tmp:size=24m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "3"
+
+x-probe: &probe
+  test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz',timeout=2).close()"]
+  interval: 10s
+  timeout: 3s
+  retries: 3
+  start_period: 5s
+
+services:
+  community:
+    <<: *runtime
+    user: "10001:10001"
+    healthcheck: *probe
+    networks: [community]
+    volumes:
+      - community-data:/data
+
+  inference:
+    <<: *runtime
+    user: "10001:10001"
+    healthcheck: *probe
+    networks: [inference]
+
+  gateway:
+    <<: *runtime
+    image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    volumes:
+      - type: bind
+        source: ./nginx/nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [edge, community, inference]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/livez"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+networks:
+  community:
+    internal: true
+  inference:
+    internal: true
+  edge: {}
+
+volumes:
+  community-data: {}

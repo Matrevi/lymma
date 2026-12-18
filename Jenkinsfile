@@ -44,8 +44,24 @@ timeout(time: 45, unit: 'MINUTES') {
                     }
                 }
             }
+            if (selected.contains('G')) {
+                stash name: 'docker-source', includes: 'docker/**,services/**,tools/*.py'
+            }
         } finally {
             deleteDir()
+        }
+    }
+    if (selected.contains('G')) {
+        stage('G 容器编排与冒烟') {
+            node('linux && docker-isolated') {
+                try {
+                    deleteDir()
+                    unstash 'docker-source'
+                    sh 'python3 -m tools.repo job --job G'
+                } finally {
+                    deleteDir()
+                }
+            }
         }
     }
     if (selected.contains('C')) {

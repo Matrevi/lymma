@@ -33,6 +33,9 @@ def check(base):
     report_file.unlink(missing_ok=True)
     changes = changed(base)
     selected, scopes = plan(changes)
+    # 入包素材没有 Spec 范围，与服务同改时仍要安排跨端联测。
+    if 'C' in selected and not scopes.intersection({'apps', 'packages/training-core'}):
+        scopes.add('apps')
     errors = checks.check(changes)
     if errors:
         raise ValueError('\n'.join(errors))
@@ -69,7 +72,7 @@ def main():
     parser.add_argument('command', choices=['check', 'ci', 'plan', 'overlap', 'job', 'test', 'doctor',
                                             'sync-agents', 'spec', 'dist', 'verify-dist'])
     parser.add_argument('--base', default=os.environ.get('BASE'))
-    parser.add_argument('--job', choices=list('BCDEF'))
+    parser.add_argument('--job', choices=list('BCDEFG'))
     args = parser.parse_args()
     command = args.command
     base = args.base or 'HEAD'

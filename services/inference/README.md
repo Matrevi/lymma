@@ -1,5 +1,7 @@
 # 可选的识图与 AI 辅导服务契约
 
+**可执行范围**见 [Docker 手册](../../docker/README.md)和[验收记录](../../docs/specs/docker-foundation-v1.md)。当前只有存活、就绪和内部指标。就绪响应中 `provider=disabled` 表示当前没有供应商客户端，无需密钥。在根目录执行 `make -C services/inference test-ci` 可单测。下列业务请求均为待实现契约。
+
 手机通过云端 FastAPI 网关（`/v1/inference/*`，密钥仅保存在云服务器环境变量中）或受控环境配置调用兼容 OpenAI 的视觉与文本接口。实时相机计次、腕部 50 Hz 分析、端侧语音播报、6 维身体摘要与过敏原硬过滤始终在本机运行。
 
 ## 一次请求的生命周期与适度边界

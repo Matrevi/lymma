@@ -54,6 +54,10 @@ SECTIONS = ('需求与边界', '行为与异常', '验收条件', '执行记录'
 def classify(path):
     if path in SUBMISSION_ROOT_FILES or path.endswith('.md') or path.startswith(('.agents/', '.gitee/')):
         return 'A', None
+    if path.startswith('docker/') or path == 'tools/containers.py':
+        return 'AG', 'repo'
+    if path.startswith('services/runtime/') or path == 'services/.dockerignore':
+        return 'AFG', ('services/community', 'services/inference')
     if path.startswith('assets/'):
         if path.startswith(DOC_ASSETS):
             return 'A', None
@@ -67,6 +71,8 @@ def classify(path):
         return 'A', 'repo'
     for scope, checks in SCOPES.items():
         if scope != 'repo' and path.startswith(scope + '/'):
+            if scope in ('services/community', 'services/inference') and path.endswith(('/Dockerfile', '.py')):
+                return 'AFG', scope
             return checks, scope
     return 'ABCDEF', 'repo'
 
@@ -76,7 +82,9 @@ def plan(changes):
     for path in changes:
         checks, scope = classify(path)
         jobs.update(checks)
-        if scope:
+        if isinstance(scope, tuple):
+            scopes.update(scope)
+        elif scope:
             scopes.add(scope)
     return ''.join(sorted(jobs)), scopes
 
