@@ -2,6 +2,8 @@
 
 涉及范围 `apps`
 
+> 本文保留四入口初版的验收记录。后续首页布局、目标、天气与分化循环以[首页概览](pf-home-overview.md)为准。
+
 ## 需求与边界
 
 在 `codex/iphone-frontend` 按[选定的四屏稿](../../assets/previews/lymma-iphone/lymma-01-navigation.png)落地原生 SwiftUI，iOS 18 起，优先验证 iPhone 17 Pro Max 模拟器和已连接的 iPhone。覆盖[评审稿](pf-iphone-design-preview.md)的首页、运动、社群、我的及其主要操作。保持手记与现有 PhoneJournal 的接口。仅修改手机视图、前端状态、资源与对应测试和说明。Watch、手机后端、权限、签名配置和共享协议不变。

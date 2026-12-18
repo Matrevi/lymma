@@ -10,9 +10,8 @@ struct PhoneRoot: View {
     @State private var homePath: [PhoneRoute] = []
     @State private var exercisePath: [PhoneRoute] = []
     @State private var profilePath: [PhoneRoute] = []
-    @State private var session = FrontendSession()
+    @State private var session: FrontendSession
     @State private var records: [SavedSet]?
-    @State private var selectedDate = Date.now
     @State private var today = Date.now
     @State private var lastSave: SavedSet?
     @State private var draft: SetDraft?
@@ -21,11 +20,23 @@ struct PhoneRoot: View {
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
 
+    init(journal: any PhoneJournal, preferences: UserDefaults? = nil) {
+        self.journal = journal
+        _session = State(initialValue: FrontendSession(defaults: preferences))
+    }
+
+    private var progress: WeekProgress? {
+        records.map { WeekProgress($0, on: today, goals: session.goals) }
+    }
+
     var body: some View {
         TabView(selection: $page) {
             Tab("首页", systemImage: "house", value: .home) {
                 stack($homePath) {
-                    TodayView(selected: $selectedDate, records: records, start: start)
+                    TodayView(today: today, progress: progress, start: start) { route in
+                        exercisePath = route == .goals ? [.week, .goals] : [route]
+                        page = .exercise
+                    }
                 }
             }
             Tab("运动", systemImage: "dumbbell", value: .exercise) {
@@ -43,7 +54,6 @@ struct PhoneRoot: View {
         .sheet(item: $draft) { current in
             ReviewSheet(draft: current, journal: journal) { saved in
                 lastSave = saved
-                selectedDate = saved.draft.finishedAt
                 homePath = []
                 page = .home
                 refreshID = UUID()
@@ -51,8 +61,6 @@ struct PhoneRoot: View {
         }
         .task(id: refreshID) {
             let now = Date.now
-            if !Calendar.current.isDate(selectedDate, inSameDayAs: now),
-               !Calendar.current.isDate(today, inSameDayAs: now) { selectedDate = now }
             today = now
             let range = DateInterval(start: .distantPast, end: .distantFuture)
             do {
@@ -67,7 +75,8 @@ struct PhoneRoot: View {
         }
         .safeAreaInset(edge: .top) {
             if let lastSave {
-                Label("已保存 · 徒手深蹲 \(lastSave.confirmedReps) 次", systemImage: "checkmark.circle.fill")
+                Label("已保存 · 徒手深蹲", systemImage: "checkmark.circle.fill")
+                    .accessibilityIdentifier("savedSet")
                     .font(.callout.bold()).foregroundStyle(Palette.success)
                     .padding(.vertical, 8)
                     .task(id: lastSave.draft.setID) {
@@ -117,7 +126,14 @@ struct PhoneRoot: View {
     @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
         switch route {
         case .history: HistoryView(records: $records, remove: { deletion = $0 })
-        case .week: WeeklyPlanView(day: selectedDate)
+        case .week: WeeklyPlanView(day: today, records: $records)
+        case .goals: TrainingGoalsView(goals: session.goals, current: progress?.focus)
+        case .todayPlan:
+            List(session.plan(for: today, focus: progress?.focus)) { entry in
+                NavigationLink(value: PhoneRoute.preparation(entry)) {
+                    ExerciseLabel(exercise: entry.exercise, detail: "\(entry.sets) 组 × \(entry.reps) 次")
+                }
+            }.navigationTitle("今日计划")
         case .cart: CartView()
         case .preparation(let entry): PreparationView(entry: entry, start: start)
         case .meals: MealPreview()

@@ -101,24 +101,49 @@ struct WorkoutCart {
     }
 }
 
-/// 尚无计划接口，草稿和预览只保留在当前会话。
+/// 只持久化用户确认的目标与分化顺序。计划车、读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
+    private let defaults: UserDefaults?
+    private static let goalsKey = "lymma.trainingGoals.v1"
+    private(set) var goals = TrainingGoals()
+
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        if let data = defaults?.data(forKey: Self.goalsKey),
+           let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
+            goals = saved
+        }
+    }
+
+    func saveGoals(_ changes: TrainingGoals) {
+        guard changes.valid, let data = try? JSONEncoder().encode(changes) else { return }
+        defaults?.set(data, forKey: Self.goalsKey)
+        goals = changes
+    }
+
     var cart = WorkoutCart()
     var plans: [Date: [PlanEntry]] = [:]
+    var energy = EnergyReading.sample
+    var manualWeather: (day: Date, value: LocalWeather)?
     var nickname = "林一"
     var outfit = "经典黑"
-    var targetDays = 3
     var posts = CommunityPost.samples
     var mealCount = 0
 
-    func plan(for date: Date) -> [PlanEntry] {
+    func weather(for date: Date) -> LocalWeather? {
+        guard let manualWeather, Calendar.current.isDate(manualWeather.day, inSameDayAs: date) else { return nil }
+        return manualWeather.value
+    }
+
+    func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
         let calendar = Calendar.current
         if let saved = plans[calendar.startOfDay(for: date)] { return saved }
-        return calendar.isDateInToday(date) ? [PlanEntry(exercise: .squat)] : []
+        guard calendar.isDateInToday(date), let focus else { return [] }
+        return focus.exercises.map { PlanEntry(exercise: $0) }
     }
 }
 
 enum PhoneRoute: Hashable {
-    case history, week, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings
+    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings
 }

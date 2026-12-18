@@ -85,3 +85,66 @@ Use case: ui-mockup。创作一套可以直接作为 SwiftUI 评审稿的 Lymma 
 中屏为「饮食记录」，右上角日历图标。上方大标题「今天」和一行快速入口，取景图标「拍照记餐」、小钢笔图标「手动记录」，各自轻灰底。中部「今日已记录」，下面左侧为燕麦香蕉蓝莓小圆角照片，中间「早餐」和「燕麦乳清香蕉能量碗」，右端深灰「427 kcal」。一条极细横线。接着小标题「午餐推荐」右边「换一道」小旋转箭头，下方大幅明亮自然美食摄影，陶瓷碗里煎豆腐金黄方块、毛豆、藜麦、焯水菠菜，乳白石材背景俯拍。白底文字标题「煎老豆腐毛豆藜麦能量碗」，下方「15 分钟 · 1 人份」，过敏信息清楚的深琥珀色小三角叹号配「含大豆」。下方宽黄色主按钮「查看菜谱」。已记录与推荐在排版上须清晰区分。
 右屏「数据与隐私」，纯白背景，内容为清爽的原生 iOS List，发丝线分隔，图标黑色细线。灰色小节「系统权限」下方两行「相机」右侧「已允许 〉」、「Apple 健康」右侧「管理 〉」。第二节「照片识别」下方一行「发送照片前」右侧锁和「每次确认」，说明「训练视频只在本机处理」。第三节「记录与分享」下面三行「本机训练记录 〉」「小队发布记录 〉」「私有备份」右边「未启用」。页脚小灰字「各项权限可单独管理」。不要添加全部授权按钮，不要删除按钮。
 ```
+
+## 首页概览 · 2026-12-18
+
+[首页浅深色定稿](lymma-home-overview.png)由内置 ImageGen 生成，用于[首页实现](../../../docs/specs/pf-home-overview.md)。以下按生成顺序记录调整过程，以最后的浅深色对照稿为准。消耗为演示数值，训练天数从本机日记计算。
+
+```text
+Use case: ui-mockup. Create ONE polished pixel-perfect native iOS Chinese fitness app HOME dashboard screen for Lymma. Full bleed portrait 9:19.5 ratio, edge to edge single front-facing screenshot, all four cards and tab bar fully visible. No frame, no hardware, no marketing caption. Beautiful, premium restrained modern Apple human interface, purposeful asymmetric typography, precision alignments, confident SF Pro and PingFang SC, correct highly legible Simplified Chinese, 20pt side gutters. System status bar 9:41. Background #F4F4F2 soft warm light grey. No photos, no people, no hero illustrations, no calendar, NO dates, NO motivational copy. All text below verbatim, do not add design annotations.
+Header: large heavy italic black wordmark “Lymma” left. Right small black square.and.pencil icon with “手动记录” and separate history icon clock.arrow.circlepath.
+Four full width stacked cards with restrained rounded 22pt corners and 14pt spacing, no strokes, no floating shadows.
+1. Largest hero card is a clean matte almost black #211F1C, a single large perfectly round workout progress ring LEFT. 2/3 bright sunflower yellow #FFCB2E arc with round caps clockwise from noon, one third charcoal track. Subtle fine precision ticks inside, center large white “67%” over small “完成度”. On right white “今日目标” with slim sliders symbol. Large bold white “2 / 3 组” with first number dominant. Below small light grey “累计 16 次”. No other metrics.
+2. White weather card. On left a minimalist SF golden sun icon with “18°” in big black type, “晴”. Thin vertical divider. On right bold “今日天气” followed by a subtle “示例” and chevron. Two short lines with delicate shirt and runner icon respectively, “薄长袖，备一件外套” and “适合户外慢跑”. No landscape.
+3. White compact plan card. Bold “今日计划” on top left. Below simple text “徒手深蹲” then “3 组 × 8 次”. At right single sunny yellow pill with black play icon and bold “继续训练”. No thumbnails.
+4. White weekly progress card. Bold “本周进度” left, right “2 / 3 天” and small chevron. Subheading “三分化 · 第 2 阶段” and a short quiet secondary “5 组 · 40 次”. Across bottom a sleek horizontal three-segment stage indicator with labels “腿” “推” “拉”, first segment black completed with checkmark, second current warm cream-yellow with amber text and dot, third neutral gray. No day names.
+Bottom native iOS translucent capsule TabView with four equally spaced SF Symbols and small text labels “首页”, “运动”, “社群”, “我的”; selected home amber tint with neutral raised background, others black. Stable solid cards. Crisp elegant utility, natural spacing, minimal.
+```
+
+### 调整为当日活动消耗
+
+```text
+Use case: ui-mockup. Edit this full iPhone screenshot of the Lymma app to be a polished Apple-native activity calorie dashboard. Keep the precise same full-bleed portrait composition, typography, matte dark ink, white, yellow, understated premium styling and the four native tab labels at bottom. Exact Simplified Chinese. Absolutely NO sets, reps, “组” or “次” anywhere, no photos or calendar. Preserve the header, time, the entire weather card (18° 晴) and all four tab items. Only these edits:
+1. On the first black card keep the big 67% golden progress ring with precision tick marks and “完成度” at left. At right, use top line “今日消耗” with a small muted “示例” beside it. Middle line ONLY the large bold number “335” followed by smaller bold unit “大卡”. Underneath place a small slider symbol and the caption “目标 500 大卡”. No ratio, no slash, NO other statistics, no rep units.
+2. The third white card should have the title “今日计划”. Below show “腿部训练” then muted “徒手深蹲” as simple text, no picture, no numbers, with a single yellow pill button black play symbol “开始训练” at right.
+3. The fourth white card has “本周进度” on left and “2 / 3 天” chevron on right. Next row only “三分化 · 第 2 阶段” then the original distinctive 3 flat chevron segments with labels “腿” checked, “推” highlighted with dot, “拉” in grey. Delete the old line showing sets and repetitions completely and adjust spacing.
+Clean real-world native app, no added text, no artifacts, all content visible.
+```
+
+### 精简计划
+
+```text
+Use case: ui-mockup. Refine this same full height iPhone screenshot for Lymma. The aim is premium, minimalist, fewer secondary labels and NO exercise names on the dashboard. Keep the same 9:19 portrait canvas, black yellow and warm gray colors, 4-panel layout, all other numbers and the native four tabs. Make these precise changes.
+On the third white panel REMOVE the small gray line “徒手深蹲” entirely. This panel contains ONLY the bold title “今日计划”, one black subheadline “腿部训练” under it, and the yellow capsule with black play icon and “开始训练” on the right centered vertically against the two lines. Absolutely nothing else here. No extra words, no pictures. Preserve intentional whitespace.
+In the black energy panel keep crisp yellow progress ring “67%” only in center, remove small “完成度”. Right side “今日消耗” and muted “示例”, then “335 大卡”, and a sliders icon with “目标 500 大卡”. Weather card “18° 晴”, “今日天气” “示例”, shirt icon “薄长袖，备一件外套”, runner icon “适合户外慢跑”. Keep the same weekly progress card (本周进度, 2 / 3 天, 三分化 · 第 2 阶段, three clean segments 腿 推 拉), same 4 native tab items 首页 运动 社群 我的. Do not add labels. Generous consistent side gutters, typography not tiny, high fidelity, full screen.
+```
+
+### 每周圆环
+
+```text
+Use case: ui-mockup. Refine ONLY the bottom white "本周进度" card immediately above the tabs on this native iOS Lymma full-screen portrait mockup. Preserve the rest exactly, including header, 67% calorie card, weather, compact workout plan and native tabs. Replace the entire old weekly progress block with a quieter, minimal elegant white horizontal card, NO segments, no bars, no arrows between stages, no individual stage chips, NO timeline or calendar, no subscript counts. On the LEFT of this fourth panel place one small beautiful circular progress ring (~88pt diameter, half the hero ring diameter) like the upper ring: two thirds smoothly filled in warm golden yellow starting at 12 o'clock clockwise, remaining third is very light grey. At center bold black “2/3” and small “天”. On the RIGHT of ring align a short two-line hierarchy with generous clean whitespace: first bold “本周进度” with a single discreet chevron at the far trailing side, second “三分化 · 腿部” and directly below as a restrained secondary line “下次练推”. Clear simplified Chinese, no duplicate text. Center the card's contents, intentional spacing around ring and consistent gutters and heights throughout screen. Remove all elements of the old “腿 推 拉” horizontal bar. Keep distinctive ink black, sunflower yellow, warm muted grey and white native design, all four stacked white/black panels fully visible, NO added labels.
+```
+
+### 合并目标和消耗
+
+```text
+Use case: ui-mockup. A precise typography edit to this native Chinese Lymma mobile app dashboard screenshot. Keep all 4 panels, spacing, fonts, yellow rings, weather, buttons, status bar and tabs. Edit the upper black panel at right of the progress ring to have ONLY TWO LINES: first line “今日消耗” with one small sliders icon and discreet inline “示例”; second line must read EXACTLY “335/500 大卡” as a single uninterrupted line, 335 large bold white, slash 500 slightly smaller bold white, unit 大卡 inline. Widen the right hand column or make the circle slightly smaller to fit. The whole expression must use slash "/" and show both numbers. Remove the previous separate line labeled 目标 entirely. No other text in the black block besides “67%” in the center of the yellow ring. The small bottom weekly ring label should also use “2/3 天”. In the weekly panel keep title 本周进度, show “三分化 · 腿部” and replace the small bottom caption with “下次 · 推”. Clean, restrained, no decorative text. Preserve sharp typography at full original height, no cropping.
+```
+
+### 深色对照
+
+```text
+Use case: ui-mockup. Generate the native iOS dark appearance counterpart of the same Lymma screenshot, same size and spacing, no changes to content or layout. Midnight true black canvas #000, opaque charcoal #1C1C1E cards and warmer raised deep ink #252320 for the upper card, neutral dark translucent system tab bar at bottom, high contrast white primary labels, light grey secondary labels, white brand wordmark, white status bar. Retain the golden yellow progress arcs, dark graphite tracks, sun, and yellow primary CTA filled with black text and play symbol. Amber light selected tab, white other icons. Preserve all typography size and consistent premium restrained hierarchy. Hero only 67% and “今日消耗” “示例” and “335/500 大卡” on one numeric line, no other subtitle. Weather icon “18°” “晴” and 2 concise advice lines, compact 今日计划 with only 腿部训练 and 开始训练, weekly small golden ring “2/3天” 本周进度 三分化 · 腿部 下次 · 推, four tabs 首页 运动 社群 我的. Same exact rounded corners. Do not add halos, gradients, glossy surfaces or thin bright outlines. Full-height screenshot without hardware.
+```
+
+### 正式界面浅深色稿
+
+```text
+Use case: ui-mockup. Deliver ONE high fidelity nearly square comparison plate with these two screenshots side by side exactly as given at equal full height, light appearance on LEFT, dark on RIGHT, each takes up exactly half the width. No device frame, no margin, no outside labels, no title, no mockup shadows. Precise final shipping UI cleanup: REMOVE all the little example tags (“示例”) from both the calorie header and the weather header. There should be absolutely NO “示例” text, no testing tags, no source labels, no footnotes anywhere. Leave negative space where removed. Every other detail should remain: status bar, Lymma, square.and.pencil 手动记录 and history icon; card 1: yellow ring “67%”, “今日消耗” with sliders icon and single bold line “335/500 大卡”, NO other words. Card 2: sun, “18°”, “晴”, “今日天气” and chevron only, shirt “薄长袖，备一件外套”, runner “适合户外慢跑”. Card 3: “今日计划”, “腿部训练”, yellow play button “开始训练” ONLY. Card 4: smaller yellow ring “2/3天”, “本周进度” and chevron, “三分化 · 腿部”, “下次 · 推”. Identical matching tabs on bottom of each including 首页 运动 社群 我的. No extra text. Preserve exact vertical aspect ratio and full content for each. Clean and crisp, actual Apple-native iPhone screenshots, calm generous margins, only purposeful text.
+```
+
+### 周进度精简定稿
+
+```text
+Use case: ui-mockup. Surgical edit of BOTH weekly cards in this dual iOS light and dark dashboard screenshot, retain the full image size, square two-screen composition, crisp layout and every other detail. On each bottom card containing the small 2/3天 ring, DELETE the entire third text line which reads “下次 · 推”. No replacement, no caption. Beside the ring, vertically center ONLY the following 2 lines as one group: first “本周进度” aligned to a chevron at far right; second “三分化 · 腿部”. Keep the 2/3天 rings. Nothing else on either weekly card. Retain all 4 tabs and ALL other content of the original light and dark screens exactly, in particular preserve “335/500 大卡” on a SINGLE line, NOT a separate target. No 示例 tags, no exercise names, no new labels anywhere.
+```

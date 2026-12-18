@@ -75,13 +75,27 @@ struct CartView: View {
 struct WeeklyPlanView: View {
     @Environment(FrontendSession.self) private var session
     @State private var date: Date
-    init(day: Date) { _date = State(initialValue: day) }
+    @Binding private var records: [SavedSet]?
+    init(day: Date, records: Binding<[SavedSet]?>) {
+        _date = State(initialValue: day)
+        _records = records
+    }
 
     var body: some View {
+        let focus = records.map { WeekProgress($0, on: .now, goals: session.goals).focus }
         List {
+            Section {
+                NavigationLink(value: PhoneRoute.goals) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("训练目标", systemImage: "target").font(.headline)
+                        Text("每天 \(session.goals.calories) 大卡 · 每周 \(session.goals.days) 天 · \(session.goals.split.rawValue)")
+                            .font(.subheadline).foregroundStyle(Palette.muted)
+                    }
+                }.accessibilityIdentifier("weekGoals")
+            }
             DatePicker("选择日期", selection: $date, displayedComponents: .date)
             ForEach(TrainingDates.days(in: TrainingDates.week(date)), id: \.self) { day in
-                let entries = session.plan(for: day)
+                let entries = session.plan(for: day, focus: focus)
                 Section {
                     if entries.isEmpty {
                         Text("未安排").foregroundStyle(Palette.muted)
@@ -98,7 +112,6 @@ struct WeeklyPlanView: View {
                     Text(day, format: .dateTime.month().day().weekday(.wide))
                 }
             }
-            DemoNotice(text: "计划为本次会话预览，日记仅记录实际确认的组。")
         }
         .navigationTitle("周计划")
         .toolbar {

@@ -1,197 +1,199 @@
 import SwiftUI
 
 struct TodayView: View {
-    @Binding var selected: Date
-    let records: [SavedSet]?
+    let today: Date
+    let progress: WeekProgress?
     let start: () -> Void
+    let openPlan: (PhoneRoute) -> Void
+
     @Environment(FrontendSession.self) private var session
-    @Environment(\.dynamicTypeSize) private var size
-    @State private var calendarOpen = false
-    private var week: DateInterval { TrainingDates.week(selected) }
-    private var isToday: Bool { Calendar.current.isDateInToday(selected) }
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var showEnergy = false
+    @State private var showWeather = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                header
-                if !size.isAccessibilitySize {
-                    WeekStrip(selected: $selected, records: records ?? [])
-                }
-                let plan = session.plan(for: selected)
-                PlanHero(entry: plan.first, isToday: isToday, count: plan.count)
-                HStack {
-                    Text(week.start <= Date.now && Date.now < week.end ? "本周进度" : "当周进度")
-                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    NavigationLink(value: PhoneRoute.history) {
-                        HStack(spacing: 4) {
-                            Text("查看记录")
-                            Image(systemName: "chevron.right").font(.caption)
-                        }.font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
-                    }.accessibilityIdentifier("history")
-                }
-                SummaryRow(summary: records.map { TrainingSummary($0, during: week) },
-                           target: session.targetDays)
-                Divider()
-                HStack {
-                    if let last = records?.first {
-                        NavigationLink(value: PhoneRoute.history) {
-                            HStack {
-                                Label("上次训练", systemImage: "clock.arrow.circlepath")
-                                Spacer()
-                                Text("徒手深蹲 · \(last.confirmedReps) 次")
-                                    .foregroundStyle(Palette.muted)
-                                    .accessibilityIdentifier("savedSet")
-                            }
-                            .font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
+        let weather = session.weather(for: today)
+        let energy = EnergyProgress(consumed: session.energy.value(on: today), goal: session.goals.calories)
+        GeometryReader { geometry in
+            let narrow = geometry.size.width < 380
+            let stacked = type >= .xxLarge || geometry.size.width < 350
+            let inset: CGFloat = narrow ? 12 : 16
+            let roomy = geometry.size.width >= 420 && geometry.size.height >= 720
+            let column: CGFloat = narrow ? 116 : roomy ? 152 : 128
+            ScrollView {
+                VStack(spacing: roomy ? 16 : 12) {
+                    HomeHeader(start: start)
+                    EnergyCard(progress: energy, column: column, stacked: stacked,
+                               configure: { openPlan(.goals) }, edit: { showEnergy = true })
+                    Button { showWeather = true } label: {
+                        WeatherCard(weather: weather ?? LocalWeather(), column: column, stacked: stacked)
                     }
-                    Button(action: start) {
-                        HStack {
-                            Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
-                            if records?.isEmpty != false {
-                                Text("手动记录").font(.headline)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote)
-                            }
-                        }.contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("todayWeather")
+                    .accessibilityHint("调整天气和温度")
+                    DailyPlanCard(entries: session.plan(for: today, focus: progress?.focus),
+                                  focus: progress?.focus, stacked: stacked, roomy: roomy)
+                    Button { openPlan(.week) } label: {
+                        WeekCard(progress: progress, goals: session.goals, column: column, stacked: stacked)
                     }
-                    .accessibilityLabel("手动记录徒手深蹲")
-                    .accessibilityIdentifier("startManual")
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("weeklyProgress")
+                    .accessibilityHint("打开运动周计划")
                 }
+                .padding(.horizontal, inset).padding(.top, 8).padding(.bottom, 16)
             }
-            .padding(.horizontal, 20).padding(.vertical, 14)
+            .background(Palette.canvas.ignoresSafeArea())
         }
-        .sheet(isPresented: $calendarOpen) {
-            NavigationStack {
-                DatePicker("选择训练日期", selection: $selected, displayedComponents: .date)
-                    .datePickerStyle(.graphical).padding()
-                    .navigationTitle("训练日历").navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("今天") { selected = .now; calendarOpen = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { calendarOpen = false }
-                        }
-                    }
-            }.presentationDetents([.medium, .large])
+        .sheet(isPresented: $showEnergy) {
+            EnergyEditor(day: today, reading: session.energy)
+                .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+        }
+        .sheet(isPresented: $showWeather) {
+            WeatherEditor(day: today, weather: weather ?? LocalWeather())
+                .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
         }
     }
+}
 
-    private var header: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-        return layout {
+private struct HomeHeader: View {
+    let start: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let layout = type >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) :
+            AnyLayout(HStackLayout(spacing: 8))
+        layout {
             Text("Lymma").font(.system(.largeTitle, weight: .black)).italic()
-                .tracking(-1).accessibilityAddTraits(.isHeader)
-            if !size.isAccessibilitySize { Spacer() }
-            Button { calendarOpen = true } label: {
-                Label {
-                    Text(selected, format: .dateTime.month().day().weekday(.abbreviated))
-                } icon: { Image(systemName: "calendar") }
-                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-            }
-            .buttonStyle(.plain).accessibilityHint("打开训练日历")
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct WeekStrip: View {
-    @Binding var selected: Date
-    let records: [SavedSet]
-
-    var body: some View {
-        let days = TrainingDates.days(in: TrainingDates.week(selected))
-        let active = Set(records.map { Calendar.current.startOfDay(for: $0.draft.finishedAt) })
-        HStack(spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.offset) { offset, date in
-                let current = Calendar.current.isDate(selected, inSameDayAs: date)
-                Button { selected = date } label: {
-                    VStack(spacing: 4) {
-                        Text(["一","二","三","四","五","六","日"][offset]).font(.subheadline.weight(.medium))
-                        Text(String(Calendar.current.component(.day, from: date)))
-                            .font(.headline.monospacedDigit())
-                            .fixedSize()
-                            .foregroundStyle(current ? Color(uiColor: .systemBackground) : .primary)
-                            .frame(width: 38, height: 38)
-                            .background(current ? Color.primary : Color.clear, in: Circle())
-                        Image(systemName: "checkmark").font(.caption2.bold())
-                            .foregroundStyle(Palette.ink).frame(width: 14, height: 14)
-                            .background(Palette.sun, in: Circle()).opacity(active.contains(date) ? 1 : 0)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 64).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(date.formatted(.dateTime.month().day().weekday()))
-                .accessibilityValue(active.contains(date) ? "有训练记录" : "")
-                .accessibilityAddTraits(current ? .isSelected : [])
-            }
-        }
-    }
-}
-
-private struct PlanHero: View {
-    let entry: PlanEntry?
-    let isToday: Bool
-    let count: Int
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let compact = typeSize >= .xxLarge
-        VStack(alignment: .leading, spacing: 0) {
-            if compact {
-                cover.aspectRatio(1.5, contentMode: .fit)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text(isToday ? "今日计划" : "当日计划").font(.headline)
-                Text(entry?.exercise.title ?? "自由训练").font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                if let entry {
-                    Text("\(entry.sets) 组 × \(entry.reps) 次").font(.title2.weight(.medium))
-                } else {
-                    Text("这天还没有安排动作").font(.subheadline)
-                }
-                Spacer(minLength: 24)
-                NavigationLink(value: entry.map { PhoneRoute.preparation($0) } ?? .week) {
-                    Label(entry == nil ? "安排计划" : isToday ? "开始训练" : "查看动作",
-                          systemImage: entry == nil ? "calendar" : "play.fill")
-                    .padding(.horizontal, 8)
-                }
-                .buttonStyle(PrimaryAction(fillsWidth: compact))
-                .accessibilityIdentifier("startWorkout")
-            }
-            .padding(24).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: compact ? nil : 258, alignment: .leading)
-            .background {
-                if !compact {
-                    cover.allowsHitTesting(false)
-                    LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.72), .clear],
-                                   startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
-                }
-            }
-        }
-        .background(Palette.ink)
-        .clipShape(.rect(cornerRadius: 22))
-        if count > 1 {
-            NavigationLink("查看全部 \(count) 个动作", value: PhoneRoute.week)
-        }
-    }
-
-    private var cover: some View {
-        GeometryReader { proxy in
-            if entry?.exercise == .squat {
-                Image("lymma-squat").resizable().scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
-                    .clipped().accessibilityHidden(true)
-            } else if let entry {
-                ExercisePhoto(exercise: entry.exercise)
+                .accessibilityAddTraits(.isHeader)
+            if type < .xxLarge { Spacer(minLength: 0) }
+            if #available(iOS 26, *), !reduceTransparency, contrast == .standard {
+                controls.glassEffect(.regular, in: Capsule())
             } else {
-                Image("lymma-studio").resizable().scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped().accessibilityHidden(true)
+                controls.background(Palette.group, in: Capsule())
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            Button(action: start) {
+                Label("手动记录", systemImage: "square.and.pencil")
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44).padding(.leading, 16).padding(.trailing, 12)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("startManual")
+            Divider().frame(height: 20)
+            NavigationLink(value: PhoneRoute.history) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.body.weight(.medium)).frame(minWidth: 48, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("history").accessibilityLabel("训练记录")
+        }
+        .padding(.vertical, 2).padding(.trailing, 4)
+        .buttonStyle(.plain)
+    }
+}
+
+private struct WeatherCard: View {
+    @Environment(\.displayScale) private var displayScale
+    let weather: LocalWeather
+    let column: CGFloat
+    let stacked: Bool
+
+    var body: some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) :
+            AnyLayout(HStackLayout(spacing: 16))
+        layout {
+            HStack(spacing: 8) {
+                Image(systemName: weather.condition.symbol)
+                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: column > 128 ? 44 : 36, weight: .medium))
+                    .foregroundStyle(weather.condition == .sunny ? Palette.sun : .primary)
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    Text("\(weather.temperature)°").font(.largeTitle.weight(.semibold))
+                        .monospacedDigit().fixedSize()
+                    Text(weather.condition.rawValue).font(.subheadline.weight(.medium))
+                }
+            }
+            .frame(width: stacked ? nil : column)
+            .overlay(alignment: .trailing) {
+                if !stacked {
+                    Rectangle().fill(Color(uiColor: .separator)).frame(width: 1 / displayScale)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("今日天气").font(.title2.weight(.semibold))
+                    Spacer(minLength: 4)
+                    CardChevron()
+                }
+                advice(weather.clothing, icon: "tshirt")
+                advice(weather.activity, icon: "figure.run")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: column > 128 ? 104 : 92, alignment: .leading)
+        .padding(16)
+        .background(Palette.group, in: .rect(cornerRadius: 20))
+    }
+
+    private func advice(_ text: String, icon: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: icon).frame(width: 20).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }.font(.subheadline)
+    }
+}
+
+private struct DailyPlanCard: View {
+    let entries: [PlanEntry]
+    let focus: TrainingFocus?
+    let stacked: Bool
+    let roomy: Bool
+    private var destination: PhoneRoute {
+        if entries.count > 1 { return .todayPlan }
+        return entries.first.map(PhoneRoute.preparation) ?? .cart
+    }
+
+    private var title: String {
+        if entries.isEmpty { return focus.map { $0.rawValue + "训练" } ?? "自由训练" }
+        let regions = Set(entries.map(\.exercise.region))
+        if let region = regions.first, regions.count == 1 { return region + "训练" }
+        return regions.contains("腿部") ? "全身训练" : "上肢训练"
+    }
+
+    var body: some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) :
+            AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("今日计划").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.body.weight(.medium)).accessibilityIdentifier("planDirection")
+            }
+            if !stacked { Spacer(minLength: 0) }
+            NavigationLink(value: destination) { launchLabel }
+            .buttonStyle(PrimaryAction(fillsWidth: stacked))
+            .accessibilityIdentifier("startWorkout")
+        }
+        .frame(maxWidth: .infinity, minHeight: roomy ? 80 : 68, alignment: .leading)
+        .padding(20)
+        .background(Palette.group, in: .rect(cornerRadius: 20))
+    }
+
+    private var launchLabel: some View {
+        Label(entries.isEmpty ? "安排动作" : "开始训练", systemImage: entries.isEmpty ? "plus" : "play.fill")
+            .padding(.horizontal, 8)
+    }
+}
+
+struct CardChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.subheadline.weight(.medium))
+            .foregroundStyle(Palette.muted).accessibilityHidden(true)
     }
 }

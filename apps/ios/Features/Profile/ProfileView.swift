@@ -86,13 +86,9 @@ struct ProfileView: View {
 }
 
 struct PreferencesView: View {
-    @Environment(FrontendSession.self) private var session
     var body: some View {
-        @Bindable var session = session
         Form {
-            Section {
-                Stepper("每周目标 \(session.targetDays) 天", value: $session.targetDays, in: 2...6)
-            } footer: { Text("目标仅用于本次首页预览，不改变已记录的组次。") }
+            NavigationLink("训练目标", value: PhoneRoute.goals)
             NavigationLink("数据与隐私", value: PhoneRoute.privacy)
             LabeledContent("应用", value: "Lymma")
         }.navigationTitle("设置")
