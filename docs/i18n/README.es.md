@@ -61,5 +61,3 @@ Las guías detalladas están en chino simplificado.
 - [Guía de diseño](../../DESIGN.md) · [Arquitectura](../architecture.md) · [Elección de tecnologías](../tech-stack.md) · [Estructura del repositorio](../README.md)
 - [Cuenta gratuita y SDK de Apple](../apple-platforms.md) · [Reglas de recuento y sincronización](../../packages/training-core/README.md)
 - [CI/CD](../../ci/README.md) · [Pruebas en dispositivos](../verification.md) · [Recursos](../../assets/README.md)
-
-Los perfiles de aprovisionamiento de [Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) caducan a los siete días. Antes de una demostración, comprueba que la aplicación se abra en ambos dispositivos.

@@ -61,5 +61,3 @@
 - [デザインガイド](../../DESIGN.md) · [システム設計](../architecture.md) · [技術選定](../tech-stack.md) · [リポジトリ構成](../README.md)
 - [無料アカウントと Apple SDK](../apple-platforms.md) · [回数の集計と同期](../../packages/training-core/README.md)
 - [CI/CD](../../ci/README.md) · [実機での検証](../verification.md) · [素材一覧](../../assets/README.md)
-
-[Apple の Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) のプロビジョニングプロファイルは発行から7日で失効します。デモの前に両方の端末でアプリが起動することを確認してください。

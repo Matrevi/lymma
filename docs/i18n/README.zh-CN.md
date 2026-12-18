@@ -58,5 +58,3 @@
 - [设计规范](../../DESIGN.md) · [系统架构](../architecture.md) · [技术栈与选型](../tech-stack.md) · [目录与模块边界](../README.md)
 - [免费账号与 Apple SDK](../apple-platforms.md) · [双端统计规则](../../packages/training-core/README.md)
 - [持续集成与交付](../../ci/README.md) · [真机验收](../verification.md) · [素材索引](../../assets/README.md)
-
-[Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) 的免费描述文件有效期为 7 天。现场演示前请确认两端的安装状态。
