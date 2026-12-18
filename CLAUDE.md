@@ -1,23 +1,21 @@
-# 练伴 RepMate 协作约定
+# luckystar 协作约定
 
-## 当前工作范围
+使用简体中文，项目标识统一写作 `luckystar`。先阅读 [首页](README.md) 与 [文档索引](docs/README.md)，检查工作区，保留已有改动。按用户指定范围交付。提出设计或流程方案时，不自行生成应用工程、功能代码、流水线配置或发布产物。
 
-项目处于产品规划阶段。用户明确启动开发前，只维护 Markdown 文档和目录占位，不新增应用代码、Xcode 工程、自动化脚本或设计成品。使用简体中文。先读 [项目首页](README.md) 与 [产品规划](docs/product.md)。
+## 文件归属
 
-## 文档职责
+- [iPhone](apps/ios/README.md) 和 [Apple Watch](apps/watchos/README.md) 分别描述设备操作、状态与权限回退。[共享模块](packages/training-core/README.md) 统一计次与去重口径，保持独立于平台和网络。
+- [产品路线图](docs/product.md) 负责场景与范围，具体功能归入 docs/modules。同步核对 [架构](docs/architecture.md)、[技术栈](docs/tech-stack.md)、[平台限制](docs/apple-platforms.md) 与 [验收标准](docs/verification.md)。
+- [备份契约](services/sync/README.md) 定义上传白名单、撤销与删除语义。[CI/CD](ci/README.md) 维护触发条件、检查项、产物与回退路径。
+- Logo、产品预览、宣讲 PPT、海报、录屏与内容素材都直接放在 [assets/](assets/README.md)。使用相对路径，维护来源、用途和授权信息。
 
-- [手机端](apps/Phone/README.md) 和 [手表端](apps/Watch/README.md) 描述页面、状态、操作顺序与设备缺失时的替代路径。
-- [共享规则](packages/RepCore/README.md) 说明计次、去重和数据口径。[备份方案](services/sync/README.md) 记录最小上传范围、同意与删除流程。
-- [架构](docs/architecture.md) 描述数据流和模块边界。[平台文档](docs/apple-platforms.md) 以 Xcode 与免费 Apple Account 为前提，列明 iOS、watchOS 差异和官方依据。
-- 功能细节放在 docs/modules，产品首页保留摘要与链接。素材、宣讲、海报和工具目录用 README.md 占位。
+## 变更检查
 
-## 评审与同步
-
-1. 修改前检查工作区，保留已有改动。描述功能时写明用户场景、输入、反馈、异常路径和验收条件。规划、候选参数与实测结果分开表述。
-2. 平台能力有变化时核对 Apple 官方资料，标明日期和需要真机确认的事项。涉及权限时写明触发时机和拒绝后的选择。
-3. 只使用虚构示例。不得提交密钥、个人健康记录、可识别影像或轨迹。训练摘要默认私有，社群另设白名单。动作与饮食建议不得宣称诊断或治疗。
-4. 变更功能范围时同步首页、端侧流程、相关模块和 [验收计划](docs/verification.md)。检查相对链接与目录占位，避免留下指向未创建工程或脚本的操作说明。
-5. 本文件是协作规则源。每次修改同步更新 CLAUDE.md，两份内容须逐字一致。
+1. 描述用户要完成的动作、反馈和异常处理。示例读数、候选阈值和实测结果分开。避免虚构通过状态、下载链接或产品截图。
+2. 以免费 Apple Account 和 Xcode 为基线。涉及平台能力时核对 Apple 官方资料并记录核对日期，写清两端差异、用户授权与真机验收条件。
+3. 只使用虚构样本。不得提交密钥、签名材料、个人健康记录、可识别影像或轨迹。私有备份和社群分别授权，动作和饮食提示不得宣称诊疗效果。
+4. 检查相对链接、大小写、图片替代文本与目录索引。更改模块路径或数据字段时核对依赖方和 CI 检查范围。
+5. 本文件是协作规则源。每次修改同步更新 CLAUDE.md，两份文件须逐字一致。
 
 ## Git 提交署名
 
