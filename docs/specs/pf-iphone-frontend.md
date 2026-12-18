@@ -2,7 +2,7 @@
 
 涉及范围 `apps`
 
-> 本文保留四入口初版的验收记录。后续首页布局、目标、天气与分化循环以[首页概览](pf-home-overview.md)为准。
+> 本文保留四入口初版的验收记录。后续首页布局、目标、天气与分化循环以[首页概览](pf-home-overview.md)为准。四个入口的最新操作层与材质见 [Liquid Glass 规格](pf-iphone-liquid-glass.md)。
 
 ## 需求与边界
 

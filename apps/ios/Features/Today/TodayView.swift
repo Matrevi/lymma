@@ -33,7 +33,7 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(alignment: .trailing) {
                         // 右列由左列的实际高度决定，留给后续角色视图。
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
                             .fill(Palette.group)
                             .frame(width: half)
                             .allowsHitTesting(false)
@@ -48,8 +48,9 @@ struct TodayView: View {
                 }
                 .padding(.horizontal, inset).padding(.top, 8).padding(.bottom, 16)
             }
-            .background(Palette.canvas.ignoresSafeArea())
+            .background(Palette.homeCanvas.ignoresSafeArea())
         }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showEnergy) {
             EnergyEditor(day: today, reading: session.energy)
                 .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
@@ -101,7 +102,7 @@ private struct WeatherCard: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: roomy ? 108 : 92)
         .padding(.vertical, 10)
-        .background(Palette.group, in: .rect(cornerRadius: 20))
+        .background(Palette.group, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(weather.spokenValue)
         .accessibilityIdentifier("todayWeather")
@@ -127,8 +128,8 @@ private struct DailyPlanCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: roomy ? 12 : 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("今日计划").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text(title).font(.body.weight(.medium)).accessibilityIdentifier("planDirection")
+                Text("今日计划").font(.body.weight(.medium)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier("planDirection")
             }
             .fixedSize(horizontal: false, vertical: true)
             NavigationLink(value: destination) {
@@ -147,13 +148,15 @@ private struct DailyPlanCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(roomy ? 16 : 12)
-        .background(Palette.group, in: .rect(cornerRadius: 20))
+        .background(Palette.group, in: .rect(cornerRadius: 24))
     }
 }
 
 struct CardChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.subheadline.weight(.medium))
-            .foregroundStyle(Palette.muted).accessibilityHidden(true)
+        Image(systemName: "chevron.right").font(.headline)
+            .frame(width: 44, height: 44)
+            .actionSurface(in: Circle(), interactive: true)
+            .accessibilityHidden(true)
     }
 }

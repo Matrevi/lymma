@@ -55,12 +55,45 @@ private struct CameraPreview: View {
     let front: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var state = Phase.counting
+    @Environment(\.dynamicTypeSize) private var size
     @State private var muted = false
     @State private var review = false
     @State private var input = "7"
 
     private enum Phase { case counting, paused, pending, resumed }
     private var completed: Int { state == .pending || state == .resumed ? 7 : 6 }
+
+    private var cameraAndCount: some View {
+        let layout = size.isAccessibilitySize
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 14))
+        return layout {
+            ExercisePhoto(exercise: exercise).aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: size.isAccessibilitySize ? 156 : 340)
+                .scaleEffect(x: front ? -1 : 1, y: 1)
+                .clipShape(.rect(cornerRadius: 24))
+                .overlay(alignment: .topTrailing) {
+                    Button { muted.toggle() } label: {
+                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(width: 44, height: 44)
+                            .actionSurface(in: Circle(), interactive: true, overPhoto: true)
+                    }
+                    .buttonStyle(.plain)
+                    .environment(\.colorScheme, .dark)
+                    .accessibilityLabel(muted ? "取消静音" : "静音")
+                    .accessibilityIdentifier("previewMute")
+                    .padding(12)
+                }
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(completed)")
+                    .font(.system(size: 112, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Palette.sun)
+                Text("次").font(.title2.bold())
+            }.accessibilityElement(children: .combine)
+            .accessibilityLabel("\(exercise.title)，第 1 组，已完成 \(completed) 次")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -70,21 +103,9 @@ private struct CameraPreview: View {
                         Text(exercise.title).font(.title.bold())
                         Text("第 1 组")
                         Spacer()
-                        Button { muted.toggle() } label: {
-                            Image(systemName: muted ? "speaker.slash" : "speaker.wave.2")
-                                .frame(width: 44, height: 44)
-                        }.accessibilityLabel(muted ? "取消静音" : "静音")
                     }
                     Text(front ? "预览 · 前置" : "预览 · 后置").font(.subheadline)
-                    ExercisePhoto(exercise: exercise).aspectRatio(1, contentMode: .fit)
-                        .frame(maxWidth: 340).scaleEffect(x: front ? -1 : 1, y: 1)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(completed)")
-                            .font(.system(size: 112, weight: .bold, design: .rounded))
-                            .foregroundStyle(Palette.sun)
-                        Text("次").font(.title2.bold())
-                    }.accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(exercise.title)，第 1 组，已完成 \(completed) 次")
+                    cameraAndCount
                     Group {
                         switch state {
                         case .counting, .resumed: Text("正在计次")
@@ -113,8 +134,15 @@ private struct CameraPreview: View {
                     }
                 }
             }
-            HStack(spacing: 16) {
-                Button("退出") { dismiss() }.frame(minWidth: 44, minHeight: 44)
+            let actions = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            actions {
+                Button { dismiss() } label: {
+                    Text("退出").frame(minWidth: 44, minHeight: 52)
+                        .padding(.horizontal, 12)
+                        .actionSurface(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .environment(\.colorScheme, .dark)
                 Button("结束并核对") {
                     input = String(completed)
                     review = true

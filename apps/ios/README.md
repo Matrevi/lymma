@@ -2,6 +2,14 @@
 
 **本分支可运行范围**见[手机前端规格](../../docs/specs/pf-iphone-frontend.md)和[双端启动说明](../README.md)。底栏从左到右为首页、运动、社群、我的。新动作只预览，已接入日记的动作保留本人核对、离线写入、历史与删除。首页的训练天数和我的月度统计仅来自已确认的本机记录。
 
+## 导航与操作
+
+[Liquid Glass 规格](../../docs/specs/pf-iphone-liquid-glass.md) · [四入口浅深色实测](../../assets/previews/lymma-iphone/index.html) · [设计对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)
+
+- 周计划、撰写动态和设置随系统导航栏滚动。运动页的相机计次和手动记录共用一条操作栏。训练计划车悬在标签栏上方，搜索输入期间暂时收起，清空搜索或选中动作后恢复。滚动到底可直接操作末行。
+- 首页调节图标进入训练目标，大卡读数仍可单独编辑。社群照片下沿的点赞、评论和收藏共用一个操作面，大字时移到图下。我的头像右下角可编辑昵称。静音随取景区显示，次数和暂停原因保留实底。
+- 自定义操作使用[操作面组件](Features/DesignSystem/ActionSurface.swift)。新系统按背景选择原生玻璃，旧系统、降低透明度和增强对比度保留实底与同一套操作。不在系统栏、分段选择器或表单外另加材质。
+
 ## 首页概览
 
 见[首页规格](../../docs/specs/pf-home-overview.md)和[浅深色设计图](../../assets/previews/lymma-iphone/lymma-home-overview.png)。右上角显示当天日期与星期，训练记录入口在「我的」。中间左列为天气和今日计划，右侧整列为未来角色留空。今日消耗和周进度各占一整行。

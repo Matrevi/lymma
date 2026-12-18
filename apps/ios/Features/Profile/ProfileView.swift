@@ -20,26 +20,25 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeading(title: "我的") {
-                    NavigationLink(value: PhoneRoute.settings) {
-                        Image(systemName: "gearshape").font(.title2).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).accessibilityLabel("设置")
-                }
                 Button {
                     name = session.nickname
                     editing = true
                 } label: {
                     HStack(spacing: 16) {
                         ExercisePhoto(exercise: .raise, portrait: true)
-                            .frame(width: 104, height: 104).clipShape(Circle())
+                            .frame(width: 112, height: 112).clipShape(Circle())
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "pencil").font(.headline)
+                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                    .frame(width: 44, height: 44)
+                                    .actionSurface(in: Circle(), interactive: true, overPhoto: true)
+                                    .accessibilityHidden(true)
+                            }
                         Text(session.nickname).font(.title.bold())
-                        Image(systemName: "pencil").foregroundStyle(Palette.muted)
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain).accessibilityHint("修改显示昵称")
                 Divider()
-                HStack {
-                    Text(monthOffset == 0 ? "本月训练" : "月度训练").font(.title2.bold())
-                    Spacer()
+                SectionHeading(title: monthOffset == 0 ? "本月训练" : "月度训练") {
                     Menu {
                         Picker("训练月份", selection: $monthOffset) {
                             ForEach((0..<12).map { -$0 }, id: \.self) { offset in
@@ -50,8 +49,12 @@ struct ProfileView: View {
                         HStack {
                             Text(month(monthOffset), format: .dateTime.month(.defaultDigits))
                             Image(systemName: "chevron.down").font(.footnote)
-                        }.frame(minHeight: 44)
-                    }.accessibilityLabel("选择月份")
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .actionSurface(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("选择月份")
                 }
                 SummaryRow(summary: summary)
                 Divider()
@@ -63,6 +66,15 @@ struct ProfileView: View {
                     link("数据与隐私", "checkmark.shield", .privacy)
                 }
             }.padding(.horizontal, 20).padding(.vertical, 14)
+        }
+        .navigationTitle("我的")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: PhoneRoute.settings) {
+                    Label("设置", systemImage: "gearshape")
+                }
+            }
         }
         .alert("编辑昵称", isPresented: $editing) {
             TextField("昵称", text: $name)

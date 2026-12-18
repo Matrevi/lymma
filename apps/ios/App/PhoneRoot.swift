@@ -115,7 +115,6 @@ struct PhoneRoot: View {
     private func stack<Root: View>(_ path: Binding<[PhoneRoute]>, @ViewBuilder root: () -> Root) -> some View {
         NavigationStack(path: path) {
             root()
-                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: PhoneRoute.self) { route in
                     destination(route).toolbar(.visible, for: .navigationBar)
                         .navigationBarTitleDisplayMode(.inline)

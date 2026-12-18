@@ -46,13 +46,6 @@ struct CommunityView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                PageHeading(title: "社群") {
-                    Button { composing = true } label: {
-                        Image(systemName: "plus").font(.title3.weight(.medium))
-                            .frame(width: 44, height: 44).foregroundStyle(Palette.ink)
-                            .background(Palette.sun, in: Circle())
-                    }.accessibilityLabel("撰写小队动态").accessibilityIdentifier("newPost")
-                }
                 HStack(spacing: 14) {
                     Picker("内容范围", selection: $discover) {
                         Text("小队").tag(false)
@@ -62,7 +55,10 @@ struct CommunityView: View {
                     Button { bookmarksOnly.toggle() } label: {
                         Image(systemName: bookmarksOnly ? "bookmark.fill" : "bookmark")
                             .frame(width: 44, height: 44)
-                    }.accessibilityLabel(bookmarksOnly ? "查看全部" : "只看收藏")
+                    }
+                    .accessibilityLabel(bookmarksOnly ? "查看全部" : "只看收藏")
+                    .accessibilityIdentifier("bookmarksOnly")
+                    .accessibilityAddTraits(bookmarksOnly ? .isSelected : [])
                 }
                 Divider()
                 if !session.posts.contains(where: { $0.discovery == discover && (!bookmarksOnly || $0.bookmarked) }) {
@@ -80,6 +76,14 @@ struct CommunityView: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 14)
         }
+        .navigationTitle("社群")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("撰写小队动态", systemImage: "plus") { composing = true }
+                    .accessibilityIdentifier("newPost")
+            }
+        }
         .sheet(isPresented: $composing) {
             Composer { text in
                 session.posts.insert(CommunityPost(id: UUID().uuidString, name: session.nickname,
@@ -94,8 +98,35 @@ struct CommunityView: View {
 private struct CommunityRow: View {
     let post: CommunityPost
     let hide: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
     @State private var commentsOpen = false
     @State private var text = ""
+
+    private var reactions: some View {
+        HStack(spacing: 20) {
+            Button {
+                post.liked.toggle()
+            } label: {
+                Label("\(post.likes + (post.liked ? 1 : 0))", systemImage: post.liked ? "heart.fill" : "heart")
+                    .frame(minWidth: 54, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("like." + post.id)
+            .accessibilityLabel(post.liked ? "取消点赞" : "点赞")
+            .accessibilityValue("\(post.likes + (post.liked ? 1 : 0)) 个赞")
+            .accessibilityAddTraits(post.liked ? .isSelected : [])
+            Button { commentsOpen = true } label: {
+                Label("\(post.comments.count)", systemImage: "bubble.right")
+                    .frame(minWidth: 54, minHeight: 44).contentShape(Rectangle())
+            }.accessibilityLabel("评论 \(post.comments.count) 条")
+            if !post.photo || type >= .xxLarge { Spacer() }
+            Button { post.bookmarked.toggle() } label: {
+                Image(systemName: post.bookmarked ? "bookmark.fill" : "bookmark").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(post.bookmarked ? "取消收藏" : "收藏")
+            .accessibilityIdentifier("bookmark." + post.id)
+            .accessibilityAddTraits(post.bookmarked ? .isSelected : [])
+        }.buttonStyle(.plain)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -117,29 +148,20 @@ private struct CommunityRow: View {
             Text(post.text).font(.body)
             if post.photo {
                 Image("lymma-studio").resizable().scaledToFit()
-                    .clipShape(.rect(cornerRadius: 18))
+                    .clipShape(.rect(cornerRadius: 24))
                     .accessibilityLabel("阳光下的哑铃和黄色瑜伽垫")
+                    .overlay(alignment: .bottomTrailing) {
+                        if type < .xxLarge {
+                            reactions
+                                .padding(.horizontal, 12).padding(.vertical, 2)
+                                .actionSurface(overPhoto: true)
+                                .padding(12)
+                        }
+                    }
             }
-            HStack(spacing: 24) {
-                Button {
-                    post.liked.toggle()
-                } label: {
-                    Label("\(post.likes + (post.liked ? 1 : 0))", systemImage: post.liked ? "heart.fill" : "heart")
-                        .frame(minWidth: 54, minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("like." + post.id)
-                .accessibilityLabel(post.liked ? "取消点赞" : "点赞")
-                .accessibilityValue("\(post.likes + (post.liked ? 1 : 0)) 个赞")
-                .accessibilityAddTraits(post.liked ? .isSelected : [])
-                Button { commentsOpen = true } label: {
-                    Label("\(post.comments.count)", systemImage: "bubble.right")
-                        .frame(minWidth: 54, minHeight: 44).contentShape(Rectangle())
-                }.accessibilityLabel("评论 \(post.comments.count) 条")
-                Spacer()
-                Button { post.bookmarked.toggle() } label: {
-                    Image(systemName: post.bookmarked ? "bookmark.fill" : "bookmark").frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel(post.bookmarked ? "取消收藏" : "收藏")
-            }.buttonStyle(.plain)
+            if !post.photo || type >= .xxLarge {
+                reactions
+            }
         }
         .sheet(isPresented: $commentsOpen) {
             NavigationStack {

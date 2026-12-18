@@ -1,18 +1,19 @@
 import SwiftUI
 
-struct PageHeading<Trailing: View>: View {
+/// 同一行放不下时把菜单移到标题下方，避免拆开筛选词或月份。
+struct SectionHeading<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        let stacked = size >= .accessibility2
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
         layout {
-            Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            if !size.isAccessibilitySize { Spacer() }
-            trailing().frame(minHeight: 44)
+            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            if !stacked { Spacer() }
+            trailing()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

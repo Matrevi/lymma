@@ -32,9 +32,18 @@ final class FrontendTests: XCTestCase {
         if !preview.isHittable { app.swipeUp() }
         preview.tap()
         XCTAssertTrue(app.buttons["模拟多人入镜"].waitForExistence(timeout: 5))
+        let exitButton = app.buttons["退出"]
+        XCTAssertLessThanOrEqual(app.staticTexts["正在计次"].frame.maxY, exitButton.frame.minY)
         capture(app, "camera")
+        let mute = app.buttons["previewMute"]
+        XCTAssertEqual(mute.label, "静音")
+        mute.tap()
+        XCTAssertTrue(mute.wait(for: \.label, toEqual: "取消静音", timeout: 3))
         app.buttons["模拟多人入镜"].tap()
-        XCTAssertTrue(app.staticTexts["已暂停计数，画面中有多人"].exists)
+        let paused = app.staticTexts["已暂停计数，画面中有多人"]
+        XCTAssertTrue(paused.waitForExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(paused.frame.maxY, exitButton.frame.minY)
+        capture(app, "camera-paused")
         app.buttons["模拟恢复并完成第 7 次"].tap()
         app.buttons["结束并核对"].tap()
         XCTAssertEqual(app.textFields["reps"].value as? String, "7")
@@ -63,6 +72,7 @@ final class FrontendTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 10))
         app.tabBars.buttons["运动"].tap()
+        XCTAssertTrue(app.buttons["openCart"].isHittable)
         app.buttons["有氧"].tap()
         XCTAssertTrue(app.buttons["add.rope"].exists)
         XCTAssertFalse(app.buttons["add.curl"].exists)
@@ -76,8 +86,17 @@ final class FrontendTests: XCTestCase {
         app.buttons["clearSearch"].tap()
         app.buttons["add.curl"].tap()
         app.buttons["add.press"].tap()
-        for _ in 0..<3 where !app.buttons["openCart"].isHittable { app.swipeUp() }
-        app.buttons["openCart"].tap()
+        let cart = app.buttons["openCart"]
+        XCTAssertTrue(cart.isHittable)
+        XCTAssertEqual(cart.value as? String, "2 个动作")
+        app.swipeUp()
+        let last = app.buttons["add.highKnees"]
+        XCTAssertTrue(last.waitForExistence(timeout: 4))
+        XCTAssertTrue(last.isHittable)
+        XCTAssertLessThanOrEqual(last.frame.maxY, cart.frame.minY)
+        XCTAssertLessThanOrEqual(cart.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        capture(app, "library-end")
+        cart.tap()
         XCTAssertTrue(app.buttons["acceptOrder"].waitForExistence(timeout: 4))
         app.buttons["acceptOrder"].tap()
         XCTAssertFalse(app.buttons["acceptOrder"].exists)
@@ -96,6 +115,13 @@ final class FrontendTests: XCTestCase {
         XCTAssertEqual(like.value as? String, "13 个赞")
         like.tap()
         XCTAssertTrue(like.wait(for: \.label, toEqual: "点赞", timeout: 3))
+        let bookmark = app.buttons["bookmark.studio"]
+        bookmark.tap()
+        XCTAssertTrue(bookmark.wait(for: \.label, toEqual: "取消收藏", timeout: 3))
+        app.buttons["bookmarksOnly"].tap()
+        XCTAssertTrue(like.isHittable)
+        XCTAssertFalse(app.buttons["like.morning"].exists)
+        app.buttons["bookmarksOnly"].tap()
         app.buttons["newPost"].tap()
         XCTAssertTrue(app.buttons["取消"].waitForExistence(timeout: 3))
         app.buttons["取消"].tap()

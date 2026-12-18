@@ -6,6 +6,8 @@
 
 [离线评审页](../../assets/previews/lymma-iphone/index.html)用于核对四个入口和关键转场。[首页效果图](../../assets/previews/lymma-iphone/lymma-home-overview.png)先由 ImageGen 同时生成浅深色。实际布局以 SwiftUI 模拟器截图为准，使用隔离日记、合成数值和虚构人物。见[生成提示词](../../assets/previews/lymma-iphone/prompts.md)、[摄影来源](../../assets/previews/lymma-iphone/photography.md)与[当前规格](pf-multisport-home.md)。
 
+本次 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[新版对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行各展示四个入口，先浅后深，第三行按有氧筛选、计划车末行、计次与核对排列。统一使用同一款模拟器的实际截图，避免用生成图替代运行结果。
+
 ## 行为与异常
 
 | 入口 | 复核重点 |
@@ -27,3 +29,7 @@
 ## 执行记录
 
 2026-12-18，原静态分镜由[多运动首页](pf-multisport-home.md#执行记录)的浅深色概念稿和隔离模拟器截图替代。图集来源与项目边界已同步到素材说明。
+
+### Liquid Glass 复核
+
+iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，另含筛选、加车、计次、核对。使用 WebKit 加载本地评审页，逐张确认图像宽度、放大、下一张、上一张和关闭，全部通过。原生控件、深色照片与辅助大字的复验见[操作层执行记录](pf-iphone-liquid-glass.md#执行记录)。

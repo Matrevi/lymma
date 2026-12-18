@@ -15,12 +15,7 @@ struct ExerciseLibrary: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                PageHeading(title: "运动") {
-                    NavigationLink(value: PhoneRoute.week) {
-                        Label("周计划", systemImage: "calendar").font(.headline)
-                    }.buttonStyle(.plain)
-                }
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
                     TextField("搜索动作或器械", text: $query, prompt: Text("搜索动作或器械").foregroundStyle(Palette.muted))
@@ -36,9 +31,7 @@ struct ExerciseLibrary: View {
                 .padding(.leading, 14).frame(minHeight: 48)
                 .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
                 quickActions
-                HStack {
-                    Text("动作库").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer()
+                SectionHeading(title: "动作库") {
                     Menu {
                         Button("全部部位") { region = nil }
                         ForEach(Set(Exercise.allCases.map(\.region)).sorted(), id: \.self) { part in
@@ -46,8 +39,11 @@ struct ExerciseLibrary: View {
                         }
                     } label: {
                         Label(region ?? "筛选", systemImage: "slider.horizontal.3")
-                            .frame(minHeight: 44)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                            .actionSurface(interactive: true)
                     }
+                    .buttonStyle(.plain)
                 }
                 Picker("运动分类", selection: $category) {
                     ForEach(ExerciseCategory.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
@@ -81,24 +77,58 @@ struct ExerciseLibrary: View {
                         Divider()
                     }
                 }
-                NavigationLink(value: PhoneRoute.cart) {
-                    HStack {
-                        Label("训练计划车", systemImage: "bag")
-                        Spacer()
-                        if !session.cart.entries.isEmpty {
-                            Text("\(session.cart.entries.count) 个动作").foregroundStyle(Palette.muted)
-                        }
-                        Image(systemName: "chevron.right").font(.footnote)
-                    }.font(.headline).frame(minHeight: 48).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityIdentifier("openCart")
             }
-            .padding(.horizontal, 20).padding(.vertical, 14)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .navigationTitle("运动")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: PhoneRoute.week) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar")
+                        Text("周计划")
+                    }
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
+        .cartBar {
+            if !searching {
+                cartLink.padding(.bottom, 8)
+            }
+        }
+    }
+
+    private var cartLink: some View {
+        let count = session.cart.entries.count
+        return NavigationLink(value: PhoneRoute.cart) {
+            HStack(spacing: 10) {
+                if size.isAccessibilitySize {
+                    Text("训练计划车")
+                } else {
+                    Label("训练计划车", systemImage: "bag")
+                }
+                if count > 0 {
+                    Text("\(count)").monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 7).frame(minWidth: 26, minHeight: 26)
+                        .background(Palette.sun, in: Capsule())
+                }
+            }
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .frame(minHeight: 28)
+        }
+        .modifier(FloatingAction())
+        .accessibilityIdentifier("openCart")
+        .accessibilityLabel("训练计划车")
+        .accessibilityValue("\(count) 个动作")
     }
 
     private var quickActions: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        let stacked = size >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return layout {
             Menu {
                 ForEach(Exercise.allCases) { exercise in
@@ -106,11 +136,15 @@ struct ExerciseLibrary: View {
                 }
             } label: {
                 Label("相机计次", systemImage: "viewfinder")
-                    .frame(maxWidth: .infinity, minHeight: 62)
-                    .background(Palette.ink, in: .rect(cornerRadius: 16)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
             }
             .accessibilityIdentifier("chooseCamera")
             .accessibilityHint("选择动作，进入计次准备")
+            if stacked {
+                Divider().padding(.horizontal, 16)
+            } else {
+                Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 24)
+            }
             Menu {
                 ForEach(Exercise.allCases) { exercise in
                     Button(exercise.title) { start(exercise) }
@@ -118,10 +152,26 @@ struct ExerciseLibrary: View {
                 }
             } label: {
                 Label("手动记录", systemImage: "square.and.pencil")
-                    .frame(maxWidth: .infinity, minHeight: 62)
-                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 16))
+                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
             }
             .accessibilityIdentifier("startManual")
-        }.font(.headline).buttonStyle(.plain)
+        }
+        .font(.headline)
+        .buttonStyle(.plain)
+        .actionSurface(in: .rect(cornerRadius: stacked ? 24 : 32))
+    }
+}
+
+private extension View {
+    @ViewBuilder func cartBar(@ViewBuilder content: () -> some View) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            safeAreaBar(edge: .bottom, spacing: 8, content: content)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 8, content: content)
+        }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 8, content: content)
+        #endif
     }
 }
