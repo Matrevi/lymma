@@ -14,6 +14,7 @@ struct WorkoutReceipt: Codable, Sendable, Equatable {
     var hkWorkoutUUID: UUID?
     var syncLedger: WatchSyncLedger
     var requiresUpgrade: Bool
+    var activityKind: WorkoutActivityKind
 
     static let empty = WorkoutReceipt()
 
@@ -25,7 +26,8 @@ struct WorkoutReceipt: Codable, Sendable, Equatable {
         endingIntent: Bool = false,
         hkWorkoutUUID: UUID? = nil,
         syncLedger: WatchSyncLedger = WatchSyncLedger(),
-        requiresUpgrade: Bool = false
+        requiresUpgrade: Bool = false,
+        activityKind: WorkoutActivityKind = .strength
     ) {
         self.storeSchema = storeSchema
         self.minWriterSchema = minWriterSchema
@@ -35,6 +37,7 @@ struct WorkoutReceipt: Codable, Sendable, Equatable {
         self.hkWorkoutUUID = hkWorkoutUUID
         self.syncLedger = syncLedger
         self.requiresUpgrade = requiresUpgrade
+        self.activityKind = activityKind
     }
 
     enum CodingKeys: String, CodingKey {
@@ -46,6 +49,7 @@ struct WorkoutReceipt: Codable, Sendable, Equatable {
         case hkWorkoutUUID
         case syncLedger
         case requiresUpgrade
+        case activityKind
     }
 
     init(from decoder: any Decoder) throws {
@@ -58,6 +62,7 @@ struct WorkoutReceipt: Codable, Sendable, Equatable {
         self.hkWorkoutUUID = try container.decodeIfPresent(UUID.self, forKey: .hkWorkoutUUID)
         self.syncLedger = try container.decode(WatchSyncLedger.self, forKey: .syncLedger)
         self.requiresUpgrade = try container.decodeIfPresent(Bool.self, forKey: .requiresUpgrade) ?? false
+        self.activityKind = try container.decodeIfPresent(WorkoutActivityKind.self, forKey: .activityKind) ?? .strength
     }
 
     var isSupportedForCurrentWriter: Bool {
@@ -126,6 +131,7 @@ actor WorkoutReceiptStore {
             receipt.startedAtUTC = nil
             receipt.endingIntent = false
             receipt.hkWorkoutUUID = nil
+            receipt.activityKind = .strength
             if !keepingLedger {
                 receipt.syncLedger = WatchSyncLedger()
                 receipt.requiresUpgrade = false

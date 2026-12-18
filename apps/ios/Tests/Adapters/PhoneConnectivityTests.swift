@@ -119,25 +119,39 @@ private final class MockPhoneWatchTransport: PhoneWatchTransport, @unchecked Sen
 private final class MockWatchAppLauncher: WatchAppLaunching, @unchecked Sendable {
     private struct State {
         var launchCount = 0
+        var launchedKinds: [WorkoutActivityKind] = []
         var errorToThrow: TrainingFailure?
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     var launchCount: Int { state.withLock { $0.launchCount } }
+    var launchedKinds: [WorkoutActivityKind] { state.withLock { $0.launchedKinds } }
 
     func setError(_ error: TrainingFailure?) {
         state.withLock { $0.errorToThrow = error }
     }
 
-    func launchStrengthWorkout() async throws(TrainingFailure) {
+    func launchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
         let failure = state.withLock { current -> TrainingFailure? in
             current.launchCount += 1
+            current.launchedKinds.append(kind)
             return current.errorToThrow
         }
         if let failure {
             throw failure
         }
+    }
+}
+
+/// 模拟仅实现旧版 `launchStrengthWorkout()` 的测试替身，验证默认协议扩展向后兼容。
+private final class LegacyStrengthOnlyWatchAppLauncher: WatchAppLaunching, @unchecked Sendable {
+    private let strengthLaunchCount = OSAllocatedUnfairLock(initialState: 0)
+
+    var count: Int { strengthLaunchCount.withLock { $0 } }
+
+    func launchStrengthWorkout() async throws(TrainingFailure) {
+        strengthLaunchCount.withLock { $0 += 1 }
     }
 }
 
@@ -1130,4 +1144,305 @@ private func sendIncomingControlCommand(
     #expect(retriedEnv.eventID == env1.eventID)
     #expect(retriedEnv.sequence == env1.sequence)
     #expect(await adapter.currentLinkSnapshot().pendingEventCount == 4)
+}
+
+// MARK: - 12. Cardio Watch App Launch (Wave 2B)
+
+@Test func launchWatchWorkoutSupportsStrengthWalkingAndRunning() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let transport = MockPhoneWatchTransport()
+    let launcher = MockWatchAppLauncher()
+    let adapter = PhoneConnectivityAdapter(
+        outboxStore: PhoneOutboxStore(folder: folder),
+        transport: transport,
+        launcher: launcher
+    )
+    await adapter.activate()
+
+    // 依次冷启动力量、步行与跑步会话，精确透传活动类型。
+    try await adapter.launchWatchWorkout(kind: .strength)
+    try await adapter.launchWatchWorkout(kind: .walking)
+    try await adapter.launchWatchWorkout(kind: .running)
+    try await adapter.launchWatchStrengthWorkout()
+
+    #expect(launcher.launchedKinds == [.strength, .walking, .running, .strength])
+    #expect(launcher.launchCount == 4)
+
+    // 校验 HealthKitWatchAppLauncher 的 HKWorkoutConfiguration 活动与场地映射。
+    let strengthConfig = HealthKitWatchAppLauncher.workoutConfiguration(for: .strength)
+    #expect(strengthConfig.activityType == .traditionalStrengthTraining)
+    #expect(strengthConfig.locationType == .indoor)
+
+    let walkingConfig = HealthKitWatchAppLauncher.workoutConfiguration(for: .walking)
+    #expect(walkingConfig.activityType == .walking)
+    #expect(walkingConfig.locationType == .outdoor)
+
+    let runningConfig = HealthKitWatchAppLauncher.workoutConfiguration(for: .running)
+    #expect(runningConfig.activityType == .running)
+    #expect(runningConfig.locationType == .outdoor)
+
+    // 未安装表端应用时，有氧冷启动同样拒绝且不调用 launcher。
+    transport.configure { $0.isWatchAppInstalled = false }
+    await #expect(throws: TrainingFailure.unavailable) {
+        try await adapter.launchWatchWorkout(kind: .running)
+    }
+    #expect(launcher.launchCount == 4)
+
+    // 验证仅实现旧版 launchStrengthWorkout() 的遵循者通过默认扩展兼容 .strength，对有氧返回 .unavailable。
+    let legacyLauncher = LegacyStrengthOnlyWatchAppLauncher()
+    try await legacyLauncher.launchWorkout(kind: .strength)
+    #expect(legacyLauncher.count == 1)
+    await #expect(throws: TrainingFailure.unavailable) {
+        try await legacyLauncher.launchWorkout(kind: .walking)
+    }
+    await #expect(throws: TrainingFailure.unavailable) {
+        try await legacyLauncher.launchWorkout(kind: .running)
+    }
+}
+
+// MARK: - 13. Isolated lymmaSegment Motion Candidate Receiver (Wave 2B)
+
+private func makeMotionSegmentSummary(
+    eventID: UUID = UUID(),
+    sessionID: UUID = UUID(),
+    exerciseID: String = SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue,
+    candidateReps: Int = 8,
+    startedElapsedMs: Int64 = 10_000,
+    endedElapsedMs: Int64 = 32_000,
+    recordedAtUTC: Date = Date(timeIntervalSince1970: 1_797_580_800)
+) -> MotionSegmentSummary {
+    MotionSegmentSummary(
+        eventID: eventID,
+        sessionID: sessionID,
+        exerciseID: exerciseID,
+        wearSide: .left,
+        startedElapsedMs: startedElapsedMs,
+        endedElapsedMs: endedElapsedMs,
+        validSampleRatio: 0.98,
+        candidateReps: candidateReps,
+        peakAngularVelocityDegPerSec: 145.0,
+        meanTempoSeconds: 2.4,
+        hasGaps: false,
+        recordedAtUTC: recordedAtUTC
+    )
+}
+
+@Test func receivedMotionSegmentDeduplicatesByEventIDAndStaysIsolatedFromOutbox() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date(timeIntervalSince1970: 1_797_580_800)
+    let transport = MockPhoneWatchTransport()
+    let adapter = PhoneConnectivityAdapter(
+        outboxStore: PhoneOutboxStore(folder: folder),
+        transport: transport,
+        launcher: MockWatchAppLauncher(),
+        clock: { now }
+    )
+    await adapter.activate()
+
+    let standaloneSessionID = UUID()
+    let segment1 = makeMotionSegmentSummary(
+        sessionID: standaloneSessionID,
+        exerciseID: SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue,
+        candidateReps: 10,
+        recordedAtUTC: now
+    )
+    let segment2 = makeMotionSegmentSummary(
+        sessionID: standaloneSessionID,
+        exerciseID: SupportedWatchCandidateExercise.dumbbell_lateral_raise.rawValue,
+        candidateReps: 12,
+        startedElapsedMs: 90_000,
+        endedElapsedMs: 118_000,
+        recordedAtUTC: now.addingTimeInterval(90)
+    )
+
+    let raw1 = try segment1.encoded()
+    let raw2 = try segment2.encoded()
+
+    // 验证 SystemPhoneWatchTransport 将 lymmaEvent 与 lymmaSegment 拆分至完全独立的传输事件。
+    let ackData = try makeAckData(for: UUID(), sessionID: standaloneSessionID, now: now)
+    let routedBoth = SystemPhoneWatchTransport.routeReceivedUserInfo([
+        ConnectivityKeys.eventUserInfoKey: ackData,
+        ConnectivityKeys.segmentUserInfoKey: raw1
+    ])
+    #expect(routedBoth.count == 2)
+    if case .receivedUserInfo(let eventDict) = routedBoth[0] {
+        #expect(eventDict[ConnectivityKeys.eventUserInfoKey] == ackData)
+        #expect(eventDict[ConnectivityKeys.segmentUserInfoKey] == nil)
+    } else {
+        Issue.record("Expected first routed event to be .receivedUserInfo for lymmaEvent")
+    }
+    if case .receivedSegmentData(let routedSegment) = routedBoth[1] {
+        #expect(routedSegment == raw1)
+    } else {
+        Issue.record("Expected second routed event to be .receivedSegmentData for lymmaSegment")
+    }
+
+    // 注入有效候选片段、重复 eventID、非法载荷以及第二条新片段。
+    transport.emit(.receivedSegmentData(raw1))
+    transport.emit(.receivedSegmentData(raw1))
+    transport.emit(.receivedSegmentData(Data("invalid-segment-json".utf8)))
+    transport.emit(.receivedSegmentData(Data(#"{"schema":99,"candidateReps":-1}"#.utf8)))
+    transport.emit(.receivedSegmentData(raw2))
+
+    let receivedTwo = await waitUntil {
+        await adapter.currentLinkSnapshot().candidateSegments.count == 2
+    }
+    #expect(receivedTwo)
+
+    let snap = await adapter.currentLinkSnapshot()
+    #expect(snap.candidateSegments == [segment1, segment2])
+    #expect(snap.pendingEventCount == 0)
+    #expect(snap.linkedSessionID == nil)
+    #expect(!snap.requiresUpgrade)
+    #expect(snap.lastErrorMessage == nil)
+
+    // 磁盘与内存出站队列均完全未受候选通道影响。
+    let diskOutbox = try await PhoneOutboxStore(folder: folder).load()
+    #expect(diskOutbox.pending.isEmpty)
+    #expect(diskOutbox.linkedSessionID == nil)
+
+    // 验证候选缓冲区有界（最多保留最新 100 条唯一片段），超出后淘汰最旧记录。
+    var overflowSegments: [MotionSegmentSummary] = []
+    for idx in 0..<105 {
+        let seg = makeMotionSegmentSummary(
+            sessionID: standaloneSessionID,
+            candidateReps: idx + 1,
+            startedElapsedMs: Int64(idx * 1_000),
+            endedElapsedMs: Int64(idx * 1_000 + 500),
+            recordedAtUTC: now.addingTimeInterval(TimeInterval(idx))
+        )
+        overflowSegments.append(seg)
+        transport.emit(.receivedSegmentData(try seg.encoded()))
+    }
+    let lastExpectedID = try #require(overflowSegments.last?.eventID)
+    let boundedSettled = await waitUntil {
+        await adapter.currentLinkSnapshot().candidateSegments.last?.eventID == lastExpectedID
+    }
+    #expect(boundedSettled)
+    let boundedSnap = await adapter.currentLinkSnapshot()
+    #expect(boundedSnap.candidateSegments.count == 100)
+    #expect(boundedSnap.candidateSegments.first?.eventID == overflowSegments[5].eventID)
+    #expect(boundedSnap.candidateSegments.last?.eventID == lastExpectedID)
+    #expect(boundedSnap.pendingEventCount == 0)
+}
+
+// MARK: - 14. Auxiliary LWR1 & mtrace File Receiver (Wave 2B)
+
+@Test func receivedAuxiliaryFilesPopulateRouteAndMTraceLists() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let transport = MockPhoneWatchTransport()
+    let adapter = PhoneConnectivityAdapter(
+        outboxStore: PhoneOutboxStore(folder: folder),
+        transport: transport,
+        launcher: MockWatchAppLauncher()
+    )
+    await adapter.activate()
+
+    let sessionID = UUID()
+    let routeURL1 = folder.appending(path: "lwr1-\(sessionID.uuidString)-1.lwr1")
+    let routeURL2 = folder.appending(path: "lwr1-unscoped-2.lwr1")
+    let mtraceURL1 = folder.appending(path: "mtrace-\(sessionID.uuidString)-1.mtrace.jsonl")
+    let unknownURL = folder.appending(path: "ignored.bin")
+
+    // 依次注入路线文件、重复路线文件、mtrace 文件、重复 mtrace 文件与未知类型文件。
+    transport.emit(.receivedAuxiliaryFile(url: routeURL1, kind: ConnectivityKeys.routeFileKind, sessionID: sessionID))
+    transport.emit(.receivedAuxiliaryFile(url: routeURL1, kind: ConnectivityKeys.routeFileKind, sessionID: sessionID))
+    transport.emit(.receivedAuxiliaryFile(url: mtraceURL1, kind: ConnectivityKeys.mtraceFileKind, sessionID: sessionID))
+    transport.emit(.receivedAuxiliaryFile(url: mtraceURL1, kind: ConnectivityKeys.mtraceFileKind, sessionID: sessionID))
+    transport.emit(.receivedAuxiliaryFile(url: unknownURL, kind: "unsupported", sessionID: sessionID))
+    transport.emit(.receivedAuxiliaryFile(url: routeURL2, kind: ConnectivityKeys.routeFileKind, sessionID: nil))
+
+    let populated = await waitUntil {
+        let snap = await adapter.currentLinkSnapshot()
+        return snap.receivedRouteFiles.count == 2 && snap.receivedMTraceFiles.count == 1
+    }
+    #expect(populated)
+
+    let snap = await adapter.currentLinkSnapshot()
+    #expect(snap.receivedRouteFiles == [routeURL1, routeURL2])
+    #expect(snap.receivedMTraceFiles == [mtraceURL1])
+    #expect(snap.pendingEventCount == 0)
+
+    // 验证 SystemPhoneWatchTransport 同步移出临时文件、受保护落盘、排除备份及安全文件名规则。
+    let stagingDir = folder.appending(path: "staging", directoryHint: .isDirectory)
+    let receivedDir = folder.appending(path: "received", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+
+    let routePoints = [
+        RouteTrackPoint(elapsedSeconds: 0, latitude: 31.2304, longitude: 121.4737, altitudeMeters: 12, horizontalAccuracyMeters: 5, speedMetersPerSecond: 2.5),
+        RouteTrackPoint(elapsedSeconds: 5, latitude: 31.2306, longitude: 121.4739, altitudeMeters: 12, horizontalAccuracyMeters: 5, speedMetersPerSecond: 2.6)
+    ]
+    let encodedRoute = try RouteTrackCodec.encode(sessionID: sessionID, activityKind: .running, points: routePoints)
+    let tempRouteSource = stagingDir.appending(path: "temp-route.tmp")
+    try encodedRoute.write(to: tempRouteSource)
+
+    let persistedRoute = try #require(
+        SystemPhoneWatchTransport.persistReceivedAuxiliaryFile(
+            from: tempRouteSource,
+            metadata: [
+                ConnectivityKeys.fileKindKey: ConnectivityKeys.routeFileKind,
+                ConnectivityKeys.fileSessionIDKey: sessionID.uuidString
+            ],
+            into: receivedDir
+        )
+    )
+    #expect(persistedRoute.kind == ConnectivityKeys.routeFileKind)
+    #expect(persistedRoute.sessionID == sessionID)
+    #expect(persistedRoute.url.lastPathComponent.hasPrefix("lwr1-\(sessionID.uuidString)-"))
+    #expect(persistedRoute.url.lastPathComponent.hasSuffix(".lwr1"))
+    #expect(!FileManager.default.fileExists(atPath: tempRouteSource.path))
+    #expect(FileManager.default.fileExists(atPath: persistedRoute.url.path))
+
+    let decodedRoute = try RouteTrackCodec.decode(try Data(contentsOf: persistedRoute.url))
+    #expect(decodedRoute.sessionID == sessionID)
+    #expect(decodedRoute.activityKind == .running)
+    #expect(decodedRoute.points.count == 2)
+
+    let dirValues = try receivedDir.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    let routeFileValues = try persistedRoute.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    #expect(dirValues.isExcludedFromBackup == true)
+    #expect(routeFileValues.isExcludedFromBackup == true)
+
+    let encodedMTrace = try MTraceExporter.encodeJSONL(
+        sessionID: sessionID,
+        exerciseID: SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue,
+        wearSide: .left,
+        samples: [],
+        summary: nil
+    )
+    let tempMTraceSource = stagingDir.appending(path: "temp-mtrace.tmp")
+    try encodedMTrace.write(to: tempMTraceSource)
+
+    let persistedMTrace = try #require(
+        SystemPhoneWatchTransport.persistReceivedAuxiliaryFile(
+            from: tempMTraceSource,
+            metadata: [
+                ConnectivityKeys.fileKindKey: ConnectivityKeys.mtraceFileKind,
+                ConnectivityKeys.fileSessionIDKey: sessionID.uuidString
+            ],
+            into: receivedDir
+        )
+    )
+    #expect(persistedMTrace.kind == ConnectivityKeys.mtraceFileKind)
+    #expect(persistedMTrace.url.lastPathComponent.hasPrefix("mtrace-\(sessionID.uuidString)-"))
+    #expect(persistedMTrace.url.lastPathComponent.hasSuffix(".mtrace.jsonl"))
+    #expect(try Data(contentsOf: persistedMTrace.url) == encodedMTrace)
+    let mtraceFileValues = try persistedMTrace.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    #expect(mtraceFileValues.isExcludedFromBackup == true)
+
+    // 拒绝未知或路径穿越 kind，不生成任何落盘文件。
+    let tempEvilSource = stagingDir.appending(path: "temp-evil.tmp")
+    try Data("evil".utf8).write(to: tempEvilSource)
+    let rejected = SystemPhoneWatchTransport.persistReceivedAuxiliaryFile(
+        from: tempEvilSource,
+        metadata: [ConnectivityKeys.fileKindKey: "../evil"],
+        into: receivedDir
+    )
+    #expect(rejected == nil)
 }

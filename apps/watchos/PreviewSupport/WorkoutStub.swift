@@ -12,6 +12,8 @@ actor WorkoutStub: WatchStrengthControlling {
         case denied
         case restActive
         case linkProposed
+        case runningCardio
+        case strengthCandidate
     }
 
     private let scenario: Scenario
@@ -23,6 +25,7 @@ actor WorkoutStub: WatchStrengthControlling {
     private var activeKcal: Double?
     private var lastConfirmedReps: Int?
     private var restUntil: Date?
+    private var activeCardioPaceSecondsPerKm: Double?
     private var extras: WatchWorkoutExtras
 
     private var snapshotObservers: [UUID: AsyncStream<WorkoutSnapshot>.Continuation] = [:]
@@ -57,6 +60,7 @@ actor WorkoutStub: WatchStrengthControlling {
                 self.activeKcal = 86
                 self.lastConfirmedReps = 8
                 self.restUntil = nil
+                self.activeCardioPaceSecondsPerKm = nil
                 self.extras = WatchWorkoutExtras(
                     linkState: .unlinked,
                     wearSide: .left,
@@ -74,6 +78,7 @@ actor WorkoutStub: WatchStrengthControlling {
                 self.activeKcal = nil
                 self.lastConfirmedReps = nil
                 self.restUntil = nil
+                self.activeCardioPaceSecondsPerKm = nil
                 self.extras = .empty
             }
 
@@ -86,6 +91,7 @@ actor WorkoutStub: WatchStrengthControlling {
             self.activeKcal = 188
             self.lastConfirmedReps = 10
             self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = nil
             self.extras = WatchWorkoutExtras(
                 linkState: .linked(sessionID: syntheticSessionID, clockOffsetMs: 120),
                 wearSide: .left,
@@ -105,6 +111,7 @@ actor WorkoutStub: WatchStrengthControlling {
             self.activeKcal = nil
             self.lastConfirmedReps = nil
             self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = nil
             self.extras = WatchWorkoutExtras(
                 linkState: .unlinked,
                 wearSide: .left,
@@ -124,6 +131,7 @@ actor WorkoutStub: WatchStrengthControlling {
             self.activeKcal = nil
             self.lastConfirmedReps = nil
             self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = nil
             self.extras = .empty
 
         case .restActive:
@@ -135,6 +143,7 @@ actor WorkoutStub: WatchStrengthControlling {
             self.activeKcal = 96
             self.lastConfirmedReps = 10
             self.restUntil = now.addingTimeInterval(75)
+            self.activeCardioPaceSecondsPerKm = nil
             self.extras = WatchWorkoutExtras(
                 linkState: .linked(sessionID: syntheticSessionID, clockOffsetMs: 120),
                 wearSide: .left,
@@ -161,6 +170,7 @@ actor WorkoutStub: WatchStrengthControlling {
             self.activeKcal = 54
             self.lastConfirmedReps = nil
             self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = nil
             self.extras = WatchWorkoutExtras(
                 linkState: .pendingConfirmation(handshake),
                 wearSide: .left,
@@ -169,6 +179,70 @@ actor WorkoutStub: WatchStrengthControlling {
                 requiresUpgrade: false,
                 isRecoveringReceipt: false,
                 healthSaveMessage: nil
+            )
+
+        case .runningCardio:
+            let resolvedPhase = initialPhase ?? .running
+            self.sessionID = syntheticSessionID
+            self.phase = resolvedPhase
+            self.baseElapsedMs = 395_000
+            self.runningSince = resolvedPhase == .running ? .now : nil
+            self.heartRateBPM = 152
+            self.activeKcal = 112
+            self.lastConfirmedReps = nil
+            self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = 318
+            self.extras = WatchWorkoutExtras(
+                linkState: .unlinked,
+                wearSide: .left,
+                telemetrySummary: .unavailable,
+                lastConfirmedExerciseID: nil,
+                requiresUpgrade: false,
+                isRecoveringReceipt: false,
+                healthSaveMessage: nil,
+                activityKind: .running,
+                cardioMetrics: CardioMetrics(
+                    distanceMeters: 1_240,
+                    paceSecondsPerKm: resolvedPhase == .paused ? nil : 318,
+                    stepCount: 1_480,
+                    cadenceStepsPerMinute: 168,
+                    gpsPointCount: 42,
+                    isLocationAvailable: true
+                ),
+                repCandidate: nil
+            )
+
+        case .strengthCandidate:
+            let resolvedPhase = initialPhase ?? .running
+            self.sessionID = syntheticSessionID
+            self.phase = resolvedPhase
+            self.baseElapsedMs = 265_000
+            self.runningSince = resolvedPhase == .running ? .now : nil
+            self.heartRateBPM = 130
+            self.activeKcal = 64
+            self.lastConfirmedReps = nil
+            self.restUntil = nil
+            self.activeCardioPaceSecondsPerKm = nil
+            self.extras = WatchWorkoutExtras(
+                linkState: .unlinked,
+                wearSide: .left,
+                telemetrySummary: activeTelemetry,
+                lastConfirmedExerciseID: nil,
+                requiresUpgrade: false,
+                isRecoveringReceipt: false,
+                healthSaveMessage: nil,
+                activityKind: .strength,
+                cardioMetrics: nil,
+                repCandidate: WatchRepCandidateSummary(
+                    exerciseID: SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue,
+                    candidateReps: 7,
+                    isCalibrated: true,
+                    isPendingReview: true,
+                    stillnessSeconds: 4.6,
+                    cadenceSecondsPerRep: 2.3,
+                    wearSide: .left,
+                    hasGaps: false
+                )
             )
         }
     }
@@ -188,10 +262,15 @@ actor WorkoutStub: WatchStrengthControlling {
     }
 
     func startStrength() {
+        startWorkout(kind: .strength, exerciseID: nil)
+    }
+
+    func startWorkout(kind: WorkoutActivityKind, exerciseID: String?) {
         guard phase == .idle else { return }
 
         if scenario == .denied {
             phase = .failed(.denied)
+            activeCardioPaceSecondsPerKm = nil
             extras = .empty
             refreshTicker()
             publishSnapshot()
@@ -203,37 +282,105 @@ actor WorkoutStub: WatchStrengthControlling {
         phase = .running
         baseElapsedMs = 0
         runningSince = .now
-        heartRateBPM = 128
-        activeKcal = 42
         lastConfirmedReps = nil
         restUntil = nil
-        extras = WatchWorkoutExtras(
-            linkState: .unlinked,
-            wearSide: .left,
-            telemetrySummary: WristTelemetrySummary(
-                requestedRateHz: 50,
-                actualRateHz: 49.9,
-                sampleCount: 500,
-                maxGapMs: 22,
-                droppedPackets: 0,
-                currentAngularVelocityDegPerSec: 18.0,
-                peakAngularVelocityDegPerSec: 142.0,
-                hasGap: false
-            ),
-            lastConfirmedExerciseID: nil,
-            requiresUpgrade: false,
-            isRecoveringReceipt: false,
-            healthSaveMessage: nil
-        )
+
+        if kind.isCardio {
+            heartRateBPM = kind == .running ? 148 : 112
+            activeKcal = kind == .running ? 92 : 48
+            activeCardioPaceSecondsPerKm = 318
+            extras = WatchWorkoutExtras(
+                linkState: .unlinked,
+                wearSide: .left,
+                telemetrySummary: .unavailable,
+                lastConfirmedExerciseID: nil,
+                requiresUpgrade: false,
+                isRecoveringReceipt: false,
+                healthSaveMessage: nil,
+                activityKind: kind,
+                cardioMetrics: CardioMetrics(
+                    distanceMeters: 1_240,
+                    paceSecondsPerKm: 318,
+                    stepCount: 1_480,
+                    cadenceStepsPerMinute: 168,
+                    gpsPointCount: 36,
+                    isLocationAvailable: true
+                ),
+                repCandidate: nil
+            )
+        } else {
+            heartRateBPM = 128
+            activeKcal = 42
+            activeCardioPaceSecondsPerKm = nil
+            let candidate: WatchRepCandidateSummary? = scenario == .strengthCandidate
+                ? WatchRepCandidateSummary(
+                    exerciseID: exerciseID ?? SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue,
+                    candidateReps: 7,
+                    isCalibrated: true,
+                    isPendingReview: true,
+                    stillnessSeconds: 4.6,
+                    cadenceSecondsPerRep: 2.3,
+                    wearSide: .left,
+                    hasGaps: false
+                )
+                : nil
+            extras = WatchWorkoutExtras(
+                linkState: .unlinked,
+                wearSide: .left,
+                telemetrySummary: WristTelemetrySummary(
+                    requestedRateHz: 50,
+                    actualRateHz: 49.9,
+                    sampleCount: 500,
+                    maxGapMs: 22,
+                    droppedPackets: 0,
+                    currentAngularVelocityDegPerSec: 18.0,
+                    peakAngularVelocityDegPerSec: 142.0,
+                    hasGap: false
+                ),
+                lastConfirmedExerciseID: nil,
+                requiresUpgrade: false,
+                isRecoveringReceipt: false,
+                healthSaveMessage: nil,
+                activityKind: .strength,
+                cardioMetrics: nil,
+                repCandidate: candidate
+            )
+        }
+
         refreshTicker()
-        publishSnapshot()
         publishExtras()
+        publishSnapshot()
     }
 
     func pause() {
         guard phase == .running else { return }
         freezeElapsed()
         phase = .paused
+        if extras.activityKind.isCardio, let cardio = extras.cardioMetrics {
+            if let existingPace = cardio.paceSecondsPerKm {
+                activeCardioPaceSecondsPerKm = existingPace
+            }
+            extras = WatchWorkoutExtras(
+                linkState: extras.linkState,
+                wearSide: extras.wearSide,
+                telemetrySummary: extras.telemetrySummary,
+                lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
+                requiresUpgrade: extras.requiresUpgrade,
+                isRecoveringReceipt: extras.isRecoveringReceipt,
+                healthSaveMessage: extras.healthSaveMessage,
+                activityKind: extras.activityKind,
+                cardioMetrics: CardioMetrics(
+                    distanceMeters: cardio.distanceMeters,
+                    paceSecondsPerKm: nil,
+                    stepCount: cardio.stepCount,
+                    cadenceStepsPerMinute: cardio.cadenceStepsPerMinute,
+                    gpsPointCount: cardio.gpsPointCount,
+                    isLocationAvailable: cardio.isLocationAvailable
+                ),
+                repCandidate: extras.repCandidate
+            )
+            publishExtras()
+        }
         refreshTicker()
         publishSnapshot()
     }
@@ -242,6 +389,28 @@ actor WorkoutStub: WatchStrengthControlling {
         guard phase == .paused else { return }
         runningSince = .now
         phase = .running
+        if extras.activityKind.isCardio, let cardio = extras.cardioMetrics {
+            extras = WatchWorkoutExtras(
+                linkState: extras.linkState,
+                wearSide: extras.wearSide,
+                telemetrySummary: extras.telemetrySummary,
+                lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
+                requiresUpgrade: extras.requiresUpgrade,
+                isRecoveringReceipt: extras.isRecoveringReceipt,
+                healthSaveMessage: extras.healthSaveMessage,
+                activityKind: extras.activityKind,
+                cardioMetrics: CardioMetrics(
+                    distanceMeters: cardio.distanceMeters,
+                    paceSecondsPerKm: activeCardioPaceSecondsPerKm ?? 318,
+                    stepCount: cardio.stepCount,
+                    cadenceStepsPerMinute: cardio.cadenceStepsPerMinute,
+                    gpsPointCount: cardio.gpsPointCount,
+                    isLocationAvailable: cardio.isLocationAvailable
+                ),
+                repCandidate: extras.repCandidate
+            )
+            publishExtras()
+        }
         refreshTicker()
         publishSnapshot()
     }
@@ -251,6 +420,16 @@ actor WorkoutStub: WatchStrengthControlling {
         freezeElapsed()
         restUntil = nil
         phase = .saved
+        let finalizedCardio: CardioMetrics? = extras.cardioMetrics.map { cardio in
+            CardioMetrics(
+                distanceMeters: cardio.distanceMeters,
+                paceSecondsPerKm: nil,
+                stepCount: cardio.stepCount,
+                cadenceStepsPerMinute: cardio.cadenceStepsPerMinute,
+                gpsPointCount: cardio.gpsPointCount,
+                isLocationAvailable: cardio.isLocationAvailable
+            )
+        }
         extras = WatchWorkoutExtras(
             linkState: extras.linkState,
             wearSide: extras.wearSide,
@@ -258,7 +437,10 @@ actor WorkoutStub: WatchStrengthControlling {
             lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
             requiresUpgrade: extras.requiresUpgrade,
             isRecoveringReceipt: false,
-            healthSaveMessage: nil
+            healthSaveMessage: nil,
+            activityKind: extras.activityKind,
+            cardioMetrics: finalizedCardio,
+            repCandidate: extras.repCandidate
         )
         refreshTicker()
         publishExtras()
@@ -286,7 +468,10 @@ actor WorkoutStub: WatchStrengthControlling {
             lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
             requiresUpgrade: extras.requiresUpgrade,
             isRecoveringReceipt: extras.isRecoveringReceipt,
-            healthSaveMessage: extras.healthSaveMessage
+            healthSaveMessage: extras.healthSaveMessage,
+            activityKind: extras.activityKind,
+            cardioMetrics: extras.cardioMetrics,
+            repCandidate: extras.repCandidate
         )
         publishExtras()
     }
@@ -299,7 +484,10 @@ actor WorkoutStub: WatchStrengthControlling {
             lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
             requiresUpgrade: extras.requiresUpgrade,
             isRecoveringReceipt: extras.isRecoveringReceipt,
-            healthSaveMessage: extras.healthSaveMessage
+            healthSaveMessage: extras.healthSaveMessage,
+            activityKind: extras.activityKind,
+            cardioMetrics: extras.cardioMetrics,
+            repCandidate: extras.repCandidate
         )
         publishExtras()
     }
@@ -328,6 +516,7 @@ actor WorkoutStub: WatchStrengthControlling {
             activeKcal = nil
             lastConfirmedReps = nil
             restUntil = nil
+            activeCardioPaceSecondsPerKm = nil
             extras = .empty
             refreshTicker()
             publishExtras()
@@ -339,6 +528,54 @@ actor WorkoutStub: WatchStrengthControlling {
 
     func recoverIfNeeded() {
         // 合成桩默认无待恢复磁盘收据；各场景通过 `Scenario` 直接配置。
+    }
+
+    func resetCandidateForNextSet() {
+        guard let existing = extras.repCandidate else { return }
+        let cleared = WatchRepCandidateSummary(
+            exerciseID: existing.exerciseID,
+            candidateReps: 0,
+            isCalibrated: existing.isCalibrated,
+            isPendingReview: false,
+            stillnessSeconds: 0,
+            cadenceSecondsPerRep: nil,
+            wearSide: existing.wearSide,
+            hasGaps: false
+        )
+        extras = WatchWorkoutExtras(
+            linkState: extras.linkState,
+            wearSide: extras.wearSide,
+            telemetrySummary: extras.telemetrySummary,
+            lastConfirmedExerciseID: extras.lastConfirmedExerciseID,
+            requiresUpgrade: extras.requiresUpgrade,
+            isRecoveringReceipt: extras.isRecoveringReceipt,
+            healthSaveMessage: extras.healthSaveMessage,
+            activityKind: extras.activityKind,
+            cardioMetrics: extras.cardioMetrics,
+            repCandidate: cleared
+        )
+        publishExtras()
+    }
+
+    func exportMTraceFile() -> URL? {
+        guard let sessionID,
+              extras.activityKind == .strength,
+              let candidate = extras.repCandidate else {
+            return nil
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lymma-stub-\(sessionID.uuidString).mtrace.jsonl")
+        guard let payload = try? MTraceExporter.encodeJSONL(
+            sessionID: sessionID,
+            exerciseID: candidate.exerciseID,
+            wearSide: candidate.wearSide,
+            samples: [],
+            summary: candidate
+        ) else {
+            return nil
+        }
+        try? payload.write(to: url, options: .atomic)
+        return url
     }
 
     // MARK: - Internal Helpers

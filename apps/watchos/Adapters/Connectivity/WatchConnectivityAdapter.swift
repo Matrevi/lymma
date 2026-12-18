@@ -35,6 +35,8 @@ protocol WatchSessionTransport: Sendable {
     func activate()
     func outstandingEventIDs() -> Set<UUID>
     func transferEventData(_ data: Data)
+    func transferSegmentData(_ data: Data)
+    func transferFile(_ fileURL: URL, metadata: [String: String])
     func updateContextMirrorData(_ data: Data) throws
     func sendControlData(
         _ data: Data,
@@ -44,6 +46,11 @@ protocol WatchSessionTransport: Sendable {
         _ data: Data,
         completion: @escaping @Sendable (Bool) -> Void
     )
+}
+
+extension WatchSessionTransport {
+    func transferSegmentData(_ data: Data) {}
+    func transferFile(_ fileURL: URL, metadata: [String: String]) {}
 }
 
 /// 保证 WatchConnectivity 回复闭包在 Swift 6 严格并发下安全跨隔离域且最多调用一次。
@@ -206,6 +213,16 @@ final class SystemWatchSessionTransport: NSObject, WCSessionDelegate, WatchSessi
     func transferEventData(_ data: Data) {
         guard WCSession.isSupported() else { return }
         WCSession.default.transferUserInfo([ConnectivityKeys.eventUserInfoKey: data])
+    }
+
+    func transferSegmentData(_ data: Data) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        WCSession.default.transferUserInfo([ConnectivityKeys.segmentUserInfoKey: data])
+    }
+
+    func transferFile(_ fileURL: URL, metadata: [String: String]) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        WCSession.default.transferFile(fileURL, metadata: metadata)
     }
 
     func updateContextMirrorData(_ data: Data) throws {
@@ -384,6 +401,10 @@ actor WatchConnectivityAdapter {
     private var ackRetryTask: Task<Void, Never>?
     private var scheduledAckRetryAt: Date?
 
+    // 隔离辅助通道（lymmaSegment 复盘草稿摘要 & transferFile 路线/mtrace 文件，绝不混入 lymmEvent）
+    private var pendingSegmentPayloads: [Data] = []
+    private var pendingAuxiliaryFiles: [(url: URL, metadata: [String: String])] = []
+
     // Plane 2: 镜像节流与 50 Hz 遥测背压
     private var latestQueuedMirror: WatchContextSnapshot?
     private var lastPublishedMirror: WatchContextSnapshot?
@@ -441,6 +462,7 @@ actor WatchConnectivityAdapter {
         transport.activate()
         if transport.isActivated {
             pumpPendingAcks()
+            flushPendingAuxiliaryTransfers()
             if let mirror = latestQueuedMirror {
                 publishContextMirror(mirror, force: true)
             }
@@ -480,6 +502,50 @@ actor WatchConnectivityAdapter {
                 case .barrier(let done):
                     done.resume()
                 }
+            }
+        }
+    }
+
+    // MARK: - Auxiliary Isolated Channels (lymmaSegment & transferFile)
+
+    /// 经完全隔离的 `transferUserInfo["lymmaSegment"]` 通道上报腕部组级候选摘要。
+    /// 仅供手机端待核对预览，绝不混入 `lymmaEvent` 队列，也无需对端回发 `ack`。
+    func sendSegmentSummary(_ summary: MotionSegmentSummary) {
+        guard let encoded = try? summary.encoded() else { return }
+        guard transport.isActivated else {
+            pendingSegmentPayloads.append(encoded)
+            return
+        }
+        transport.transferSegmentData(encoded)
+    }
+
+    /// 经 `WCSession.transferFile` 传输辅助二进制/轨迹文件（如 `lwr1` 有氧路线、`mtrace` 可选导出）。
+    func transferAuxiliaryFile(_ fileURL: URL, kind: String, sessionID: UUID) {
+        let metadata: [String: String] = [
+            ConnectivityKeys.fileKindKey: kind,
+            ConnectivityKeys.fileSessionIDKey: sessionID.uuidString,
+        ]
+        guard transport.isActivated else {
+            pendingAuxiliaryFiles.append((url: fileURL, metadata: metadata))
+            return
+        }
+        transport.transferFile(fileURL, metadata: metadata)
+    }
+
+    private func flushPendingAuxiliaryTransfers() {
+        guard transport.isActivated else { return }
+        if !pendingSegmentPayloads.isEmpty {
+            let queuedSegments = pendingSegmentPayloads
+            pendingSegmentPayloads.removeAll()
+            for payload in queuedSegments {
+                transport.transferSegmentData(payload)
+            }
+        }
+        if !pendingAuxiliaryFiles.isEmpty {
+            let queuedFiles = pendingAuxiliaryFiles
+            pendingAuxiliaryFiles.removeAll()
+            for item in queuedFiles {
+                transport.transferFile(item.url, metadata: item.metadata)
             }
         }
     }
@@ -648,6 +714,7 @@ actor WatchConnectivityAdapter {
             if isActivated {
                 resetBackoffForRetry()
                 pumpPendingAcks()
+                flushPendingAuxiliaryTransfers()
                 if let mirror = latestQueuedMirror {
                     publishContextMirror(mirror, force: true)
                 }
@@ -885,5 +952,8 @@ actor WatchConnectivityAdapter {
             || previous.lastConfirmedReps != current.lastConfirmedReps
             || previous.restUntilUTC != current.restUntilUTC
             || previous.wearSide != current.wearSide
+            || previous.activityKind != current.activityKind
+            || previous.candidateReps != current.candidateReps
+            || previous.candidatePendingReview != current.candidatePendingReview
     }
 }

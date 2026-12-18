@@ -13,6 +13,8 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
             || args.contains("-test-watch-stub-rest")
             || args.contains("-test-watch-stub-link")
             || args.contains("-test-watch-stub-interrupted")
+            || args.contains("-test-watch-stub-running")
+            || args.contains("-test-watch-stub-candidate")
         #else
         return false
         #endif
@@ -61,6 +63,14 @@ struct WatchApp: App {
         }
         if args.contains("-test-watch-stub-interrupted") {
             training = WorkoutStub(scenario: .interrupted)
+            return
+        }
+        if args.contains("-test-watch-stub-running") {
+            training = WorkoutStub(scenario: .runningCardio)
+            return
+        }
+        if args.contains("-test-watch-stub-candidate") {
+            training = WorkoutStub(scenario: .strengthCandidate)
             return
         }
         if args.contains("-test-watch-stub") {

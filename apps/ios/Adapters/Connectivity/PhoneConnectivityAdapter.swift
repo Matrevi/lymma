@@ -12,6 +12,8 @@ enum PhoneWatchTransportEvent: Sendable {
     case watchStateChanged
     case reachabilityChanged(Bool)
     case receivedUserInfo([String: Data])
+    case receivedSegmentData(Data)
+    case receivedAuxiliaryFile(url: URL, kind: String, sessionID: UUID?)
     case receivedApplicationContext([String: Data])
     case receivedMessage([String: Data], reply: (@Sendable ([String: Data]) -> Void)?)
     case receivedMessageData(Data)
@@ -41,6 +43,22 @@ protocol PhoneWatchTransport: Sendable {
 /// 可注入的 iPhone 侧手表冷启动抽象，封装 `HKHealthStore.startWatchApp(with:)`。
 protocol WatchAppLaunching: Sendable {
     func launchStrengthWorkout() async throws(TrainingFailure)
+    func launchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure)
+}
+
+extension WatchAppLaunching {
+    func launchStrengthWorkout() async throws(TrainingFailure) {
+        try await launchWorkout(kind: .strength)
+    }
+
+    func launchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
+        switch kind {
+        case .strength:
+            try await launchStrengthWorkout()
+        case .walking, .running:
+            throw .unavailable
+        }
+    }
 }
 
 // MARK: - System Implementations
@@ -76,7 +94,27 @@ private final class OnceRawReplyHandler: @unchecked Sendable {
 
 /// 真实的 iOS `WCSession` 传输封装。
 final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTransport, @unchecked Sendable {
+    struct PersistedAuxiliaryFile: Sendable, Equatable {
+        let url: URL
+        let kind: String
+        let sessionID: UUID?
+    }
+
     private let eventHandler = OSAllocatedUnfairLock<(@Sendable (PhoneWatchTransportEvent) -> Void)?>(initialState: nil)
+    private let receivedFilesFolder: URL
+
+    override convenience init() {
+        self.init(
+            receivedFilesFolder: URL.applicationSupportDirectory
+                .appending(path: "training", directoryHint: .isDirectory)
+                .appending(path: "received", directoryHint: .isDirectory)
+        )
+    }
+
+    init(receivedFilesFolder: URL) {
+        self.receivedFilesFolder = receivedFilesFolder
+        super.init()
+    }
 
     var isSupported: Bool {
         WCSession.isSupported()
@@ -211,7 +249,25 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        emit(.receivedUserInfo(Self.extractDataDictionary(userInfo)))
+        for event in Self.routeReceivedUserInfo(userInfo) {
+            emit(event)
+        }
+    }
+
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        // 必须在 delegate 返回前同步移出临时目录，系统在回调结束后会立即删除 file.fileURL。
+        guard let persisted = Self.persistReceivedAuxiliaryFile(
+            from: file.fileURL,
+            metadata: file.metadata,
+            into: receivedFilesFolder
+        ) else {
+            return
+        }
+        emit(.receivedAuxiliaryFile(
+            url: persisted.url,
+            kind: persisted.kind,
+            sessionID: persisted.sessionID
+        ))
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -261,6 +317,98 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         handler?(event)
     }
 
+    static func routeReceivedUserInfo(_ userInfo: [String: Any]) -> [PhoneWatchTransportEvent] {
+        let dataDict = extractDataDictionary(userInfo)
+        var events: [PhoneWatchTransportEvent] = []
+        if let eventData = dataDict[ConnectivityKeys.eventUserInfoKey] {
+            events.append(.receivedUserInfo([ConnectivityKeys.eventUserInfoKey: eventData]))
+        }
+        if let segmentData = dataDict[ConnectivityKeys.segmentUserInfoKey] {
+            events.append(.receivedSegmentData(segmentData))
+        }
+        return events
+    }
+
+    /// 将 WatchConnectivity `didReceive file:` 临时文件同步移入受保护且排除备份的 `received/` 目录。
+    static func persistReceivedAuxiliaryFile(
+        from sourceURL: URL,
+        metadata: [String: Any]?,
+        into destinationFolder: URL,
+        fileManager: FileManager = .default
+    ) -> PersistedAuxiliaryFile? {
+        guard let rawKind = metadata?[ConnectivityKeys.fileKindKey] as? String else {
+            return nil
+        }
+        let normalizedKind = rawKind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let fileExtension: String
+        switch normalizedKind {
+        case ConnectivityKeys.routeFileKind:
+            fileExtension = "lwr1"
+        case ConnectivityKeys.mtraceFileKind:
+            fileExtension = "mtrace.jsonl"
+        default:
+            return nil
+        }
+
+        let sessionID: UUID?
+        if let rawSessionID = metadata?[ConnectivityKeys.fileSessionIDKey] as? String {
+            sessionID = UUID(uuidString: rawSessionID.trimmingCharacters(in: .whitespacesAndNewlines))
+        } else {
+            sessionID = nil
+        }
+
+        let sessionToken = sessionID?.uuidString ?? "unscoped"
+        let fileName = "\(normalizedKind)-\(sessionToken)-\(UUID().uuidString).\(fileExtension)"
+        let destinationURL = destinationFolder.appending(path: fileName)
+
+        do {
+            try fileManager.createDirectory(
+                at: destinationFolder,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.completeUnlessOpen]
+            )
+            try applyProtectionAndBackupExclusion(to: destinationFolder, fileManager: fileManager)
+
+            do {
+                try fileManager.moveItem(at: sourceURL, to: destinationURL)
+            } catch {
+                try fileManager.copyItem(at: sourceURL, to: destinationURL)
+            }
+
+            do {
+                try applyProtectionAndBackupExclusion(to: destinationURL, fileManager: fileManager)
+            } catch {
+                try? fileManager.removeItem(at: destinationURL)
+                return nil
+            }
+
+            return PersistedAuxiliaryFile(
+                url: destinationURL,
+                kind: normalizedKind,
+                sessionID: sessionID
+            )
+        } catch {
+            if fileManager.fileExists(atPath: destinationURL.path) {
+                try? fileManager.removeItem(at: destinationURL)
+            }
+            return nil
+        }
+    }
+
+    private static func applyProtectionAndBackupExclusion(
+        to url: URL,
+        fileManager: FileManager
+    ) throws {
+        try fileManager.setAttributes(
+            [.protectionKey: FileProtectionType.completeUnlessOpen],
+            ofItemAtPath: url.path
+        )
+        var target = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try target.setResourceValues(values)
+    }
+
     private static func extractDataDictionary(_ raw: [String: Any]) -> [String: Data] {
         var result: [String: Data] = [:]
         result.reserveCapacity(raw.count)
@@ -280,18 +428,36 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
     }
 }
 
-/// 通过 HealthKit 在配对 Apple Watch 上冷启动力量训练会话。
+/// 通过 HealthKit 在配对 Apple Watch 上冷启动力量、步行或跑步训练会话。
 final class HealthKitWatchAppLauncher: WatchAppLaunching, @unchecked Sendable {
     private let storeLock = OSAllocatedUnfairLock<HKHealthStore?>(initialState: nil)
 
+    static func workoutConfiguration(for kind: WorkoutActivityKind) -> HKWorkoutConfiguration {
+        let configuration = HKWorkoutConfiguration()
+        switch kind {
+        case .strength:
+            configuration.activityType = .traditionalStrengthTraining
+            configuration.locationType = .indoor
+        case .walking:
+            configuration.activityType = .walking
+            configuration.locationType = .outdoor
+        case .running:
+            configuration.activityType = .running
+            configuration.locationType = .outdoor
+        }
+        return configuration
+    }
+
     func launchStrengthWorkout() async throws(TrainingFailure) {
+        try await launchWorkout(kind: .strength)
+    }
+
+    func launchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw .unavailable
         }
         let store = resolveHealthStore()
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
-        configuration.locationType = .indoor
+        let configuration = Self.workoutConfiguration(for: kind)
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 store.startWatchApp(with: configuration) { success, error in
@@ -430,6 +596,14 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     private var telemetryRingBuffer = WristTelemetryRingBuffer()
     private var estimatedClockOffsetMsValue: Int64?
 
+    private static let maxRetainedCandidateSegments = 100
+    private static let maxRetainedAuxiliaryFiles = 100
+
+    private var candidateSegments: [MotionSegmentSummary] = []
+    private var seenCandidateSegmentEventIDs: Set<UUID> = []
+    private var receivedRouteFiles: [URL] = []
+    private var receivedMTraceFiles: [URL] = []
+
     private var activationTask: Task<Void, Never>?
     private var controlEventContinuation: AsyncStream<PhoneWatchTransportEvent>.Continuation?
     private var telemetryEventContinuation: AsyncStream<Data>.Continuation?
@@ -543,13 +717,17 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     // MARK: - Plane 2: Launch, Explicit Handshake & 5 s Timeout RPC
 
     func launchWatchStrengthWorkout() async throws(TrainingFailure) {
+        try await launchWatchWorkout(kind: .strength)
+    }
+
+    func launchWatchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
         guard transport.isSupported, transport.isPaired, transport.isWatchAppInstalled else {
             lastErrorMessage = "未检测到已配对并安装 Lymma 的 Apple Watch。"
             publishSnapshot()
             throw .unavailable
         }
         do {
-            try await launcher.launchStrengthWorkout()
+            try await launcher.launchWorkout(kind: kind)
             lastErrorMessage = nil
             publishSnapshot()
         } catch {
@@ -951,6 +1129,12 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         case .receivedUserInfo(let userInfo):
             await handleReceivedUserInfo(userInfo)
 
+        case .receivedSegmentData(let data):
+            handleReceivedSegmentData(data)
+
+        case .receivedAuxiliaryFile(let url, let kind, let sessionID):
+            handleReceivedAuxiliaryFile(url: url, kind: kind, sessionID: sessionID)
+
         case .receivedApplicationContext(let context):
             applyContextMirror(context)
 
@@ -1187,6 +1371,56 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         publishSnapshot()
     }
 
+    /// 隔离接收表端 `transferUserInfo["lymmaSegment"]` 腕部候选摘要。
+    /// 严格只读/复核预览：绝不修改 `PhoneSyncOutbox`、`LocalJournal` 或触发任何写盘副作用。
+    private func handleReceivedSegmentData(_ data: Data) {
+        guard let summary = try? MotionSegmentSummary.decode(data) else {
+            return
+        }
+        guard seenCandidateSegmentEventIDs.insert(summary.eventID).inserted else {
+            return
+        }
+        candidateSegments.append(summary)
+        if candidateSegments.count > Self.maxRetainedCandidateSegments {
+            let overflow = candidateSegments.count - Self.maxRetainedCandidateSegments
+            for dropped in candidateSegments.prefix(overflow) {
+                seenCandidateSegmentEventIDs.remove(dropped.eventID)
+            }
+            candidateSegments.removeFirst(overflow)
+        }
+        publishSnapshot()
+    }
+
+    /// 接收表端经 `transferFile` 同步的辅助文件（`lwr1` 路线或 `mtrace` 轨迹），按类型去重并发布快照。
+    private func handleReceivedAuxiliaryFile(url: URL, kind: String, sessionID: UUID?) {
+        _ = sessionID
+        let normalizedKind = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalizedKind {
+        case ConnectivityKeys.routeFileKind:
+            guard !receivedRouteFiles.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) else {
+                return
+            }
+            receivedRouteFiles.append(url)
+            if receivedRouteFiles.count > Self.maxRetainedAuxiliaryFiles {
+                receivedRouteFiles.removeFirst(receivedRouteFiles.count - Self.maxRetainedAuxiliaryFiles)
+            }
+            publishSnapshot()
+
+        case ConnectivityKeys.mtraceFileKind:
+            guard !receivedMTraceFiles.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) else {
+                return
+            }
+            receivedMTraceFiles.append(url)
+            if receivedMTraceFiles.count > Self.maxRetainedAuxiliaryFiles {
+                receivedMTraceFiles.removeFirst(receivedMTraceFiles.count - Self.maxRetainedAuxiliaryFiles)
+            }
+            publishSnapshot()
+
+        default:
+            return
+        }
+    }
+
     private func handleReceivedMessageData(_ data: Data) {
         guard foregroundGate.withLock({ $0.isActive }) else { return }
         guard let packet = try? WristTelemetryPacket.decode(data) else { return }
@@ -1374,7 +1608,10 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             requiresUpgrade: requiresUpgrade,
             watchMirror: watchMirror,
             telemetrySummary: telemetryRingBuffer.summary,
-            lastErrorMessage: lastErrorMessage
+            lastErrorMessage: lastErrorMessage,
+            candidateSegments: candidateSegments,
+            receivedRouteFiles: receivedRouteFiles,
+            receivedMTraceFiles: receivedMTraceFiles
         )
     }
 

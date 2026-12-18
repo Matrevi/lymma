@@ -12,6 +12,10 @@
     <array>
         <string>workout-processing</string>
     </array>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>location</string>
+    </array>
     <key>NSHealthShareUsageDescription</key>
     <string>Lymma 在您主动开始训练时读取心率与活动能量，用于腕上实时展示，不上传云端。</string>
     <key>NSHealthUpdateUsageDescription</key>

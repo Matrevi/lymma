@@ -42,4 +42,12 @@ import SwiftUI
 #Preview("前台计时回退") {
     WorkoutView(training: ForegroundTimer())
 }
+
+#Preview("跑步有氧 · 第二页") {
+    WorkoutView(training: WorkoutStub(scenario: .runningCardio), initialPage: .telemetryAndLink)
+}
+
+#Preview("腕部候选 · 待核对") {
+    WorkoutView(training: WorkoutStub(scenario: .strengthCandidate), initialPage: .telemetryAndLink)
+}
 #endif

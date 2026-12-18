@@ -94,4 +94,39 @@ final class LaunchTests: XCTestCase {
 
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
+
+    @MainActor func testCardioSelectionStartAndSave() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-watch-stub"]
+        app.launch()
+
+        let running = app.buttons["activity_running"]
+        XCTAssertTrue(running.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        running.tap()
+
+        let start = app.buttons["startTimer"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+
+        let pause = app.buttons["pauseTimer"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+
+        let end = app.buttons["endTimer"]
+        XCTAssertTrue(end.waitForExistence(timeout: 4))
+        end.tap()
+
+        let confirm = app.buttons["confirmEnd"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+
+        XCTAssertTrue(app.staticTexts["已存到 Apple 健康"].waitForExistence(timeout: 5))
+
+        let done = app.buttons["doneSaved"]
+        XCTAssertTrue(done.waitForExistence(timeout: 4))
+        done.tap()
+
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
 }

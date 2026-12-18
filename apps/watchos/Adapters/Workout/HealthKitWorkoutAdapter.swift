@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import HealthKit
 import TrainingCore
@@ -26,6 +27,37 @@ struct WorkoutLaunchConfig: Sendable, Equatable {
         activityRawValue: HKWorkoutActivityType.traditionalStrengthTraining.rawValue,
         locationRawValue: HKWorkoutSessionLocationType.indoor.rawValue
     )
+
+    static func forActivity(_ kind: WorkoutActivityKind) -> WorkoutLaunchConfig {
+        switch kind {
+        case .strength:
+            return WorkoutLaunchConfig(
+                activityRawValue: HKWorkoutActivityType.traditionalStrengthTraining.rawValue,
+                locationRawValue: HKWorkoutSessionLocationType.indoor.rawValue
+            )
+        case .walking:
+            return WorkoutLaunchConfig(
+                activityRawValue: HKWorkoutActivityType.walking.rawValue,
+                locationRawValue: HKWorkoutSessionLocationType.outdoor.rawValue
+            )
+        case .running:
+            return WorkoutLaunchConfig(
+                activityRawValue: HKWorkoutActivityType.running.rawValue,
+                locationRawValue: HKWorkoutSessionLocationType.outdoor.rawValue
+            )
+        }
+    }
+
+    var inferredActivityKind: WorkoutActivityKind {
+        switch HKWorkoutActivityType(rawValue: activityRawValue) {
+        case .walking:
+            return .walking
+        case .running:
+            return .running
+        default:
+            return .strength
+        }
+    }
 
     init(activityRawValue: UInt, locationRawValue: Int) {
         self.activityRawValue = activityRawValue
@@ -79,8 +111,15 @@ protocol WatchWorkoutDriver: Sendable {
     func pauseSession() async
     func resumeSession() async
     func finishAndSaveSession(endDate: Date) async throws(TrainingFailure) -> UUID
+    func finishAndSaveSession(endDate: Date, routeLocations: [CLLocation]) async throws(TrainingFailure) -> UUID
     func recoverActiveSession() async -> WatchWorkoutRecoveryResult
     func verifyWorkoutExists(uuid: UUID) async -> Bool
+}
+
+extension WatchWorkoutDriver {
+    func finishAndSaveSession(endDate: Date, routeLocations: [CLLocation]) async throws(TrainingFailure) -> UUID {
+        try await finishAndSaveSession(endDate: endDate)
+    }
 }
 
 /// 基于 `HKHealthStore`、`HKWorkoutSession` 与 `HKLiveWorkoutBuilder` 的真实系统力量训练驱动。
@@ -114,11 +153,15 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
         guard HKHealthStore.isHealthDataAvailable() else {
             return .unavailable
         }
-        let shareTypes: Set<HKSampleType> = [HKObjectType.workoutType()]
+        let shareTypes: Set<HKSampleType> = [
+            HKObjectType.workoutType(),
+            HKSeriesType.workoutRoute(),
+        ]
         let readTypes: Set<HKObjectType> = [
             HKObjectType.workoutType(),
             HKQuantityType(.heartRate),
             HKQuantityType(.activeEnergyBurned),
+            HKQuantityType(.distanceWalkingRunning),
         ]
         do {
             try await healthStore.requestAuthorization(toShare: shareTypes, read: readTypes)
@@ -149,6 +192,9 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
         let dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: hkConfig)
         dataSource.enableCollection(for: HKQuantityType(.heartRate), predicate: nil)
         dataSource.enableCollection(for: HKQuantityType(.activeEnergyBurned), predicate: nil)
+        if configuration.inferredActivityKind.isCardio {
+            dataSource.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil)
+        }
         newBuilder.dataSource = dataSource
 
         newSession.delegate = self
@@ -184,6 +230,13 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
     }
 
     func finishAndSaveSession(endDate: Date) async throws(TrainingFailure) -> UUID {
+        try await finishAndSaveSession(endDate: endDate, routeLocations: [])
+    }
+
+    func finishAndSaveSession(
+        endDate: Date,
+        routeLocations: [CLLocation]
+    ) async throws(TrainingFailure) -> UUID {
         let (currentSession, currentBuilder) = lock.withLock { () -> (HKWorkoutSession?, HKLiveWorkoutBuilder?) in
             isExpectedFinish = true
             return (session, builder)
@@ -203,6 +256,9 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
                 clearSessionReferences()
                 throw TrainingFailure.saveFailed
             }
+            if !routeLocations.isEmpty {
+                await attachRouteLocations(routeLocations, to: savedWorkout)
+            }
             let savedUUID = savedWorkout.uuid
             clearSessionReferences()
             return savedUUID
@@ -212,6 +268,26 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
         } catch {
             clearSessionReferences()
             throw .saveFailed
+        }
+    }
+
+    /// 尝试为已保存的有氧 `HKWorkout` 附加 GPS 路线；附加失败时静默降级，绝不影响主训练保存结果。
+    func attachRouteLocations(_ locations: [CLLocation], to workout: HKWorkout) async {
+        let validLocations = locations
+            .filter {
+                $0.horizontalAccuracy.isFinite
+                    && $0.horizontalAccuracy > 0
+                    && $0.horizontalAccuracy <= RouteTrackAnalyzer.maxHorizontalAccuracyMeters
+            }
+            .sorted { $0.timestamp < $1.timestamp }
+        guard !validLocations.isEmpty else { return }
+
+        let routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
+        do {
+            try await routeBuilder.insertRouteData(validLocations)
+            _ = try await routeBuilder.finishRoute(with: workout, metadata: nil)
+        } catch {
+            // 附加路线失败绝不撤销或阻断主 HKWorkout 保存。
         }
     }
 
@@ -229,6 +305,9 @@ final class HealthKitSessionDriver: NSObject, HKWorkoutSessionDelegate, HKLiveWo
             let dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: config)
             dataSource.enableCollection(for: HKQuantityType(.heartRate), predicate: nil)
             dataSource.enableCollection(for: HKQuantityType(.activeEnergyBurned), predicate: nil)
+            if config.activityType == .walking || config.activityType == .running {
+                dataSource.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil)
+            }
             recoveredBuilder.dataSource = dataSource
         }
 
@@ -459,7 +538,8 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             driver: HealthKitSessionDriver(),
             sampler: CoreMotionWristSampler(),
             receiptStore: WorkoutReceiptStore(),
-            connectivity: .shared
+            connectivity: .shared,
+            routeTracker: CoreLocationRouteTracker()
         )
     }
 
@@ -471,10 +551,25 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     static let linkConfirmationFailedMessage = "手机未确认关联，请重试"
     static let linkPersistFailedMessage = "本地收据写入失败，请稍后重试关联"
 
+    private static let maxExportMotionSamples = 1_500
+
+    private enum SensorQueueItem: Sendable {
+        case telemetryPacket(WristTelemetryPacket)
+        case telemetrySummary(WristTelemetrySummary)
+        case cardioUpdate(
+            points: [RouteTrackPoint],
+            stepCount: Int?,
+            cadenceStepsPerMinute: Double?,
+            isLocationAvailable: Bool
+        )
+        case barrier(CheckedContinuation<Void, Never>)
+    }
+
     private let driver: any WatchWorkoutDriver
     private let sampler: any WristMotionSampling
     private let receiptStore: WorkoutReceiptStore
     private let connectivity: WatchConnectivityAdapter
+    private let routeTracker: any CardioRouteTracking
     private let now: @Sendable () -> Date
     private let nowInstant: @Sendable () -> ContinuousClock.Instant
 
@@ -486,6 +581,21 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     private var accumulatedActiveDuration: Duration = .zero
     private var heartRateBPM: Double?
     private var activeKcal: Double?
+
+    private var activityKind: WorkoutActivityKind = .strength
+    private var selectedExerciseID: String = SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue
+    private var candidateDetector: WristCandidateDetector?
+    private var repCandidate: WatchRepCandidateSummary?
+    private var lastCandidateSampleMs: Int64?
+    private var sampleTimebaseOffsetMs: Int64 = 0
+    private var recentMotionSamples: [WristMotionSample] = []
+
+    private var cardioPoints: [RouteTrackPoint] = []
+    private var cardioStepCount: Int?
+    private var cardioCadenceSPM: Double?
+    private var isCardioLocationAvailable = false
+    private var cardioRouteTrackerStarted = false
+    private var cardioMetrics: CardioMetrics?
 
     private var receipt: WorkoutReceipt = .empty
     private var receiptLockHeld = false
@@ -503,11 +613,16 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     private var extrasObservers: [UUID: AsyncStream<WatchWorkoutExtras>.Continuation] = [:]
     private var ticker: Task<Void, Never>?
 
+    private let sensorContinuation: AsyncStream<SensorQueueItem>.Continuation
+    private var pendingSensorStream: AsyncStream<SensorQueueItem>?
+    private var sensorPumpTask: Task<Void, Never>?
+
     init(
         driver: any WatchWorkoutDriver,
         sampler: any WristMotionSampling,
         receiptStore: WorkoutReceiptStore,
         connectivity: WatchConnectivityAdapter,
+        routeTracker: any CardioRouteTracking = CoreLocationRouteTracker(),
         now: @escaping @Sendable () -> Date = Date.init,
         nowInstant: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
@@ -515,13 +630,19 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         self.sampler = sampler
         self.receiptStore = receiptStore
         self.connectivity = connectivity
+        self.routeTracker = routeTracker
         self.now = now
         self.nowInstant = nowInstant
+        let (stream, continuation) = AsyncStream<SensorQueueItem>.makeStream(bufferingPolicy: .unbounded)
+        self.sensorContinuation = continuation
+        self.pendingSensorStream = stream
     }
 
     deinit {
         ticker?.cancel()
         recoveryTask?.cancel()
+        sensorContinuation.finish()
+        sensorPumpTask?.cancel()
     }
 
     // MARK: - Streams (Multi-Observer, Immediate Current Yield, Cancel Does Not End Workout)
@@ -554,10 +675,17 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     // MARK: - WatchTraining & Remote Cold Launch
 
     func startStrength() async {
-        await startStrength(configuration: .indoorStrength)
+        await startWorkout(kind: .strength, exerciseID: nil)
     }
 
-    /// 供手机端 `HKHealthStore.startWatchApp(with:)` 唤起手表力量训练时调用。
+    func startWorkout(kind: WorkoutActivityKind, exerciseID: String?) async {
+        await startWorkout(
+            configuration: WorkoutLaunchConfig.forActivity(kind),
+            exerciseID: exerciseID
+        )
+    }
+
+    /// 供手机端 `HKHealthStore.startWatchApp(with:)` 唤起手表力量或有氧训练时调用。
     func handleRemoteWorkoutConfiguration(_ configuration: HKWorkoutConfiguration) async {
         await handleRemoteWorkoutLaunch(WorkoutLaunchConfig(configuration))
     }
@@ -570,10 +698,10 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             await recoverIfNeeded()
         }
         guard phase == .idle else { return }
-        await startStrength(configuration: launchConfig)
+        await startWorkout(configuration: launchConfig, exerciseID: nil)
     }
 
-    private func startStrength(configuration: WorkoutLaunchConfig) async {
+    private func startWorkout(configuration: WorkoutLaunchConfig, exerciseID: String?) async {
         if let activeRecovery = recoveryTask {
             await activeRecovery.value
         }
@@ -627,6 +755,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             receipt = loadedReceipt
             sessionID = loadedReceipt.activeSessionID
             startedAtUTC = loadedReceipt.startedAtUTC
+            activityKind = loadedReceipt.activityKind
             if let linkedID = loadedReceipt.syncLedger.linkedSessionID {
                 linkState = .linked(sessionID: linkedID, clockOffsetMs: 0)
             }
@@ -637,6 +766,16 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             return
         }
 
+        let targetKind = configuration.inferredActivityKind
+        let trimmedExercise = exerciseID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let targetExerciseID = trimmedExercise.isEmpty
+            ? SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue
+            : trimmedExercise
+
+        activityKind = targetKind
+        selectedExerciseID = targetExerciseID
+        cardioMetrics = nil
+        repCandidate = nil
         phase = .requestingAccess
         healthSaveMessage = nil
         publishAll()
@@ -653,7 +792,9 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             return
         case .unavailable:
             phase = .failed(.unavailable)
-            healthSaveMessage = "当前设备不支持 Apple 健康力量训练"
+            healthSaveMessage = targetKind.isCardio
+                ? "当前设备不支持 Apple 健康有氧训练"
+                : "当前设备不支持 Apple 健康力量训练"
             publishAll()
             await publishContextMirror(force: true)
             return
@@ -677,6 +818,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             nextReceipt.hkWorkoutUUID = nil
             nextReceipt.syncLedger = WatchSyncLedger()
             nextReceipt.requiresUpgrade = false
+            nextReceipt.activityKind = targetKind
             do {
                 try await self.receiptStore.save(nextReceipt)
                 self.receipt = nextReceipt
@@ -725,6 +867,8 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         receipt = nextReceipt
         sessionID = newSessionID
         startedAtUTC = startUTC
+        activityKind = targetKind
+        selectedExerciseID = targetExerciseID
         accumulatedActiveDuration = .zero
         activeRunStart = nowInstant()
         heartRateBPM = nil
@@ -734,10 +878,34 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         wearSide = sampler.wearSide
         telemetrySummary = .unavailable
         healthSaveMessage = startupWarning
+        lastCandidateSampleMs = nil
+        sampleTimebaseOffsetMs = 0
+        recentMotionSamples.removeAll(keepingCapacity: false)
+        cardioPoints = []
+        cardioStepCount = nil
+        cardioCadenceSPM = nil
+        isCardioLocationAvailable = false
+        cardioRouteTrackerStarted = false
         phase = .running
 
-        sampler.resetSession()
-        startMotionSampler(for: newSessionID)
+        if targetKind.isCardio {
+            // 有氧步行/跑步：启动定位与计步追踪，不运行力量腕部候选检测。
+            candidateDetector = nil
+            repCandidate = nil
+            cardioMetrics = .empty
+            routeTracker.reset()
+            startCardioRouteTracker(activityKind: targetKind, startDate: startUTC)
+        } else {
+            // 力量训练严格隔离：绝不启动 routeTracker，cardioMetrics 恒为 nil。
+            cardioMetrics = nil
+            candidateDetector = WristCandidateDetector(
+                exerciseID: targetExerciseID,
+                wearSide: wearSide
+            )
+            repCandidate = candidateDetector?.currentSummary
+            sampler.resetSession()
+            startMotionSampler(for: newSessionID)
+        }
 
         refreshTicker()
         publishAll()
@@ -745,17 +913,33 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
 
         // 若手机当前可达，发起显式关联提议（绝不自动认领，等用户在手机确认后回发 confirmLink）。
         Task { [weak self] in
-            await self?.proposeLinkToPhoneIfReachable(sessionID: newSessionID, startedAt: startUTC)
+            await self?.proposeLinkToPhoneIfReachable(
+                sessionID: newSessionID,
+                activityKind: targetKind,
+                startedAt: startUTC
+            )
         }
     }
 
     func pause() async {
         guard phase == .running else { return }
+        await drainSensorQueue()
+        guard phase == .running else { return }
         freezeElapsedTime()
-        sampler.stop()
+        if activityKind.isCardio {
+            routeTracker.pause()
+        } else {
+            sampler.stop()
+            let interruptMs = max(lastCandidateSampleMs ?? 0, currentElapsedMs())
+            candidateDetector?.markSignalInterrupted(at: interruptMs)
+            repCandidate = candidateDetector?.currentSummary
+        }
         await driver.pauseSession()
         guard phase == .running else { return }
         phase = .paused
+        if activityKind.isCardio {
+            recomputeCardioMetrics()
+        }
         refreshTicker()
         publishAll()
         await publishContextMirror(force: true)
@@ -767,8 +951,17 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         guard phase == .paused, let currentSessionID = sessionID else { return }
         activeRunStart = nowInstant()
         phase = .running
-        let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? currentSessionID
-        startMotionSampler(for: telemetrySessionID)
+        if activityKind.isCardio {
+            if cardioRouteTrackerStarted {
+                routeTracker.resume()
+            } else {
+                startCardioRouteTracker(activityKind: activityKind, startDate: startedAtUTC ?? now())
+            }
+            recomputeCardioMetrics()
+        } else {
+            let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? currentSessionID
+            startMotionSampler(for: telemetrySessionID)
+        }
         refreshTicker()
         publishAll()
         await publishContextMirror(force: true)
@@ -786,13 +979,62 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         isFinishing = true
         defer { isFinishing = false }
 
+        await drainSensorQueue()
+
         freezeElapsedTime()
         phase = .ending
         refreshTicker()
 
-        // 同步刷出最后一包 50 Hz 遥测并立即停止底层 CoreMotion 采样（D05）。
-        let finalPacket = sampler.flushPendingBatch()
-        sampler.stop()
+        var finalPacket: WristTelemetryPacket?
+        var routeLocationsToAttach: [CLLocation] = []
+        let effectiveSessionID = receipt.syncLedger.linkedSessionID ?? sessionID
+
+        if activityKind.isCardio {
+            let (recordedPoints, recordedLocations) = routeTracker.stopAndSnapshotLocations()
+            cardioRouteTrackerStarted = false
+            cardioPoints = recordedPoints
+            routeLocationsToAttach = recordedLocations
+            recomputeCardioMetrics()
+
+            let encodablePoints = recordedPoints.filter(Self.isWireEncodableRoutePoint)
+            if !encodablePoints.isEmpty,
+               let targetSessionID = effectiveSessionID,
+               let encodedRoute = try? RouteTrackCodec.encode(
+                   sessionID: targetSessionID,
+                   activityKind: activityKind,
+                   points: encodablePoints
+               ) {
+                let routeFileURL = FileManager.default.temporaryDirectory.appending(
+                    path: "lymma-route-\(targetSessionID.uuidString.lowercased())-\(UUID().uuidString.prefix(8).lowercased()).lwr1",
+                    directoryHint: .notDirectory
+                )
+                if (try? encodedRoute.write(to: routeFileURL, options: [.atomic])) != nil {
+                    await connectivity.transferAuxiliaryFile(
+                        routeFileURL,
+                        kind: ConnectivityKeys.routeFileKind,
+                        sessionID: targetSessionID
+                    )
+                }
+            }
+        } else {
+            // 同步刷出最后一包 50 Hz 遥测并馈入候选检测器，如有候选次数则经隔离通道 lymmSegment 上报后再停采（D05）。
+            finalPacket = sampler.flushPendingBatch()
+            if let tailSamples = finalPacket?.samples {
+                for sample in tailSamples {
+                    ingestStrengthSample(sample)
+                }
+            }
+            if let targetSessionID = effectiveSessionID,
+               let summary = candidateDetector?.currentSummary,
+               summary.candidateReps > 0,
+               let finalSegment = candidateDetector?.finalizeSegment(
+                   sessionID: targetSessionID,
+                   recordedAtUTC: now()
+               ) {
+                await connectivity.sendSegmentSummary(finalSegment)
+            }
+            sampler.stop()
+        }
 
         // 在调用系统结束保存前先清理活动休息倒计时并持久化 endingIntent = true；若本地落盘失败不阻塞停止与保存。
         var receiptWarning: String? = await withReceiptLock {
@@ -816,7 +1058,10 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         )
 
         do {
-            let savedWorkoutUUID = try await driver.finishAndSaveSession(endDate: now())
+            let savedWorkoutUUID = try await driver.finishAndSaveSession(
+                endDate: now(),
+                routeLocations: routeLocationsToAttach
+            )
             let postSaveWarning: String? = await withReceiptLock {
                 var candidate = self.receipt
                 candidate.endingIntent = false
@@ -845,6 +1090,64 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             publishAll()
             await publishContextMirror(force: true)
         }
+    }
+
+    func resetCandidateForNextSet() async {
+        await ensureBound()
+        await drainSensorQueue()
+        guard !activityKind.isCardio, candidateDetector != nil else { return }
+
+        if let targetSessionID = receipt.syncLedger.linkedSessionID ?? sessionID,
+           let summary = candidateDetector?.currentSummary,
+           summary.candidateReps > 0,
+           let segment = candidateDetector?.finalizeSegment(
+               sessionID: targetSessionID,
+               recordedAtUTC: now()
+           ) {
+            await connectivity.sendSegmentSummary(segment)
+        }
+
+        candidateDetector?.resetForNextSet()
+        repCandidate = candidateDetector?.currentSummary
+        lastCandidateSampleMs = nil
+        publishExtras()
+        await publishContextMirror(force: true)
+    }
+
+    func exportMTraceFile() async -> URL? {
+        await ensureBound()
+        await drainSensorQueue()
+        guard !activityKind.isCardio,
+              let targetSessionID = receipt.syncLedger.linkedSessionID ?? sessionID else {
+            return nil
+        }
+
+        guard let jsonlData = try? MTraceExporter.encodeJSONL(
+            sessionID: targetSessionID,
+            exerciseID: selectedExerciseID,
+            wearSide: wearSide,
+            samples: recentMotionSamples,
+            summary: repCandidate
+        ) else {
+            return nil
+        }
+
+        let fileURL = FileManager.default.temporaryDirectory.appending(
+            path: "lymma-\(targetSessionID.uuidString.lowercased())-\(UUID().uuidString.prefix(8).lowercased()).mtrace.jsonl",
+            directoryHint: .notDirectory
+        )
+        do {
+            try jsonlData.write(to: fileURL, options: [.atomic])
+        } catch {
+            return nil
+        }
+
+        await connectivity.transferAuxiliaryFile(
+            fileURL,
+            kind: ConnectivityKeys.mtraceFileKind,
+            sessionID: targetSessionID
+        )
+        return fileURL
     }
 
     // MARK: - WatchStrengthControlling (Explicit Link, Rest Controls, Recovery, Dismiss)
@@ -922,10 +1225,8 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             healthSaveMessage = nil
         }
 
-        if phase == .running {
-            sampler.stop()
-            sampler.resetSession()
-            startMotionSampler(for: handshake.sessionID)
+        if phase == .running, !activityKind.isCardio {
+            await restartStrengthMotionSampler(for: handshake.sessionID)
         }
 
         publishAll()
@@ -977,6 +1278,9 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
 
         sampler.stop()
         sampler.resetSession()
+        if activityKind.isCardio {
+            routeTracker.reset()
+        }
         sessionID = nil
         startedAtUTC = nil
         activeRunStart = nil
@@ -987,6 +1291,19 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         clockOffsetMs = 0
         telemetrySummary = .unavailable
         healthSaveMessage = nil
+        activityKind = .strength
+        selectedExerciseID = SupportedWatchCandidateExercise.dumbbell_bicep_curl.rawValue
+        candidateDetector = nil
+        repCandidate = nil
+        lastCandidateSampleMs = nil
+        sampleTimebaseOffsetMs = 0
+        recentMotionSamples.removeAll(keepingCapacity: false)
+        cardioPoints = []
+        cardioStepCount = nil
+        cardioCadenceSPM = nil
+        isCardioLocationAvailable = false
+        cardioRouteTrackerStarted = false
+        cardioMetrics = nil
         phase = .idle
 
         // 若因收据损坏进入失败态，绝不覆盖或清空原损坏文件！
@@ -1091,6 +1408,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             }
             sessionID = restoredSessionID
             startedAtUTC = restoredStart
+            activityKind = loaded.activityKind
             accumulatedActiveDuration = .seconds(restoredElapsed)
             wearSide = sampler.wearSide
             if let linkedID = receipt.syncLedger.linkedSessionID {
@@ -1098,14 +1416,34 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             } else {
                 linkState = .unlinked
             }
+            if activityKind.isCardio {
+                candidateDetector = nil
+                repCandidate = nil
+                cardioPoints = []
+                cardioStepCount = nil
+                cardioCadenceSPM = nil
+                isCardioLocationAvailable = false
+                cardioMetrics = .empty
+            } else {
+                cardioMetrics = nil
+                candidateDetector = WristCandidateDetector(
+                    exerciseID: selectedExerciseID,
+                    wearSide: wearSide
+                )
+                repCandidate = candidateDetector?.currentSummary
+            }
             if isPaused {
                 phase = .paused
                 activeRunStart = nil
             } else {
                 phase = .running
                 activeRunStart = nowInstant()
-                let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? restoredSessionID
-                startMotionSampler(for: telemetrySessionID)
+                if activityKind.isCardio {
+                    startCardioRouteTracker(activityKind: activityKind, startDate: restoredStart)
+                } else {
+                    let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? restoredSessionID
+                    startMotionSampler(for: telemetrySessionID)
+                }
             }
             refreshTicker()
             publishAll()
@@ -1147,6 +1485,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             // 无法核实 Apple 健康记录：保持 .interrupted 并提示核对，严禁自动新建第二条训练（PRD02）。
             sessionID = loaded.activeSessionID
             startedAtUTC = loaded.startedAtUTC
+            activityKind = loaded.activityKind
             if let linkedID = loaded.syncLedger.linkedSessionID {
                 linkState = .linked(sessionID: linkedID, clockOffsetMs: 0)
             }
@@ -1316,10 +1655,8 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             case .saved(let previousTelemetrySessionID):
                 clockOffsetMs = offsetMs
                 linkState = .linked(sessionID: handshake.sessionID, clockOffsetMs: offsetMs)
-                if phase == .running, previousTelemetrySessionID != handshake.sessionID {
-                    sampler.stop()
-                    sampler.resetSession()
-                    startMotionSampler(for: handshake.sessionID)
+                if phase == .running, !activityKind.isCardio, previousTelemetrySessionID != handshake.sessionID {
+                    await restartStrengthMotionSampler(for: handshake.sessionID)
                 }
                 publishAll()
                 await publishContextMirror(force: true)
@@ -1347,11 +1684,9 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
                 return (didChange, didUnlinkActive)
             }
             if changed {
-                if unlinkedActiveSession, phase == .running, let currentSessionID = sessionID,
+                if unlinkedActiveSession, phase == .running, !activityKind.isCardio, let currentSessionID = sessionID,
                    currentSessionID != targetSessionID {
-                    sampler.stop()
-                    sampler.resetSession()
-                    startMotionSampler(for: currentSessionID)
+                    await restartStrengthMotionSampler(for: currentSessionID)
                 }
                 publishAll()
                 await publishContextMirror(force: true)
@@ -1444,6 +1779,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     }
 
     private func ensureBound() async {
+        ensureSensorPumpStarted()
         guard !didBind else { return }
         didBind = true
         driver.setEventHandler { [weak self] event in
@@ -1452,6 +1788,39 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             }
         }
         await connectivity.bind(handler: self)
+    }
+
+    private func ensureSensorPumpStarted() {
+        guard sensorPumpTask == nil, let stream = pendingSensorStream else { return }
+        pendingSensorStream = nil
+        sensorPumpTask = Task { [weak self] in
+            for await item in stream {
+                guard let self else { return }
+                switch item {
+                case .telemetryPacket(let packet):
+                    await self.handleTelemetryPacket(packet)
+                case .telemetrySummary(let summary):
+                    await self.handleTelemetrySummary(summary)
+                case .cardioUpdate(let points, let stepCount, let cadenceSPM, let isLocationAvailable):
+                    await self.handleCardioRouteUpdate(
+                        points: points,
+                        stepCount: stepCount,
+                        cadenceStepsPerMinute: cadenceSPM,
+                        isLocationAvailable: isLocationAvailable
+                    )
+                case .barrier(let done):
+                    done.resume()
+                }
+            }
+        }
+    }
+
+    /// 供内部生命周期切换与测试等待所有已排队的传感器回调按 FIFO 处理完毕。
+    func drainSensorQueue() async {
+        ensureSensorPumpStarted()
+        await withCheckedContinuation { continuation in
+            sensorContinuation.yield(.barrier(continuation))
+        }
     }
 
     private func handleDriverEvent(_ event: WatchWorkoutDriverEvent) async {
@@ -1472,8 +1841,18 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             case .paused:
                 if phase == .running {
                     freezeElapsedTime()
-                    sampler.stop()
+                    if activityKind.isCardio {
+                        routeTracker.pause()
+                    } else {
+                        sampler.stop()
+                        let interruptMs = max(lastCandidateSampleMs ?? 0, currentElapsedMs())
+                        candidateDetector?.markSignalInterrupted(at: interruptMs)
+                        repCandidate = candidateDetector?.currentSummary
+                    }
                     phase = .paused
+                    if activityKind.isCardio {
+                        recomputeCardioMetrics()
+                    }
                     refreshTicker()
                     publishAll()
                     await publishContextMirror(force: true)
@@ -1482,8 +1861,17 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
                 if phase == .paused, let currentSessionID = sessionID {
                     activeRunStart = nowInstant()
                     phase = .running
-                    let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? currentSessionID
-                    startMotionSampler(for: telemetrySessionID)
+                    if activityKind.isCardio {
+                        if cardioRouteTrackerStarted {
+                            routeTracker.resume()
+                        } else {
+                            startCardioRouteTracker(activityKind: activityKind, startDate: startedAtUTC ?? now())
+                        }
+                        recomputeCardioMetrics()
+                    } else {
+                        let telemetrySessionID = receipt.syncLedger.linkedSessionID ?? currentSessionID
+                        startMotionSampler(for: telemetrySessionID)
+                    }
                     refreshTicker()
                     publishAll()
                     await publishContextMirror(force: true)
@@ -1505,7 +1893,17 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
 
     private func handleUnexpectedInterruption(message: String) {
         freezeElapsedTime()
-        sampler.stop()
+        if activityKind.isCardio {
+            let recordedPoints = routeTracker.stopAndSnapshot()
+            cardioRouteTrackerStarted = false
+            cardioPoints = recordedPoints
+            recomputeCardioMetrics()
+        } else {
+            sampler.stop()
+            let interruptMs = max(lastCandidateSampleMs ?? 0, currentElapsedMs())
+            candidateDetector?.markSignalInterrupted(at: interruptMs)
+            repCandidate = candidateDetector?.currentSummary
+        }
         phase = .interrupted
         healthSaveMessage = message
         refreshTicker()
@@ -1513,26 +1911,109 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
     }
 
     private func startMotionSampler(for telemetrySessionID: UUID) {
+        let continuation = sensorContinuation
         sampler.start(
             sessionID: telemetrySessionID,
-            onPacket: { [weak self] packet in
-                Task { [weak self] in
-                    await self?.handleTelemetryPacket(packet)
-                }
+            onPacket: { packet in
+                continuation.yield(.telemetryPacket(packet))
             },
-            onSummary: { [weak self] summary in
-                Task { [weak self] in
-                    await self?.handleTelemetrySummary(summary)
-                }
+            onSummary: { summary in
+                continuation.yield(.telemetrySummary(summary))
+            }
+        )
+    }
+
+    private func startCardioRouteTracker(activityKind: WorkoutActivityKind, startDate: Date) {
+        guard activityKind.isCardio else { return }
+        cardioRouteTrackerStarted = true
+        let continuation = sensorContinuation
+        routeTracker.start(
+            activityKind: activityKind,
+            startDate: startDate,
+            onUpdate: { points, stepCount, cadenceSPM, isLocationAvailable in
+                continuation.yield(
+                    .cardioUpdate(
+                        points: points,
+                        stepCount: stepCount,
+                        cadenceStepsPerMinute: cadenceSPM,
+                        isLocationAvailable: isLocationAvailable
+                    )
+                )
             }
         )
     }
 
     private func handleTelemetryPacket(_ packet: WristTelemetryPacket) async {
         guard phase == .running else { return }
+        if !activityKind.isCardio {
+            let matchesSession = (packet.sessionID == sessionID)
+                || (packet.sessionID == receipt.syncLedger.linkedSessionID)
+            if matchesSession {
+                let previousCandidate = repCandidate
+                for sample in packet.samples {
+                    ingestStrengthSample(sample)
+                }
+                if repCandidate != previousCandidate {
+                    publishExtras()
+                    await publishContextMirror(force: false)
+                }
+            }
+        }
         let sent = await connectivity.sendTelemetryPacket(packet)
         if !sent {
             sampler.recordTransportDrop()
+        }
+    }
+
+    private func restartStrengthMotionSampler(for telemetrySessionID: UUID) async {
+        // 先停旧采样并排空入站传感器队列，避免旧会话排队包在偏移更新后毒化候选检测器单调时基。
+        sampler.stop()
+        await drainSensorQueue()
+        guard phase == .running, !activityKind.isCardio else { return }
+        if let lastMs = lastCandidateSampleMs {
+            // 会话关联切换会重置底层采样器时钟原点；推进 200 ms 缺口避免新旧时钟倒退并确保不插值跨次。
+            sampleTimebaseOffsetMs = lastMs + 200
+        }
+        sampler.resetSession()
+        startMotionSampler(for: telemetrySessionID)
+    }
+
+    private func ingestStrengthSample(_ sample: WristMotionSample) {
+        guard !activityKind.isCardio else { return }
+        let adjustedSample: WristMotionSample
+        if sampleTimebaseOffsetMs > 0 && sample.monotonicMs >= 0 {
+            adjustedSample = WristMotionSample(
+                monotonicMs: sample.monotonicMs + sampleTimebaseOffsetMs,
+                qx: sample.qx,
+                qy: sample.qy,
+                qz: sample.qz,
+                qw: sample.qw,
+                rx: sample.rx,
+                ry: sample.ry,
+                rz: sample.rz,
+                ax: sample.ax,
+                ay: sample.ay,
+                az: sample.az,
+                gravityPackedX: sample.gravityPackedX,
+                gravityPackedY: sample.gravityPackedY,
+                gravityPackedZ: sample.gravityPackedZ
+            )
+        } else {
+            adjustedSample = sample
+        }
+        recentMotionSamples.append(adjustedSample)
+        if recentMotionSamples.count > Self.maxExportMotionSamples {
+            recentMotionSamples.removeFirst(recentMotionSamples.count - Self.maxExportMotionSamples)
+        }
+        if adjustedSample.monotonicMs >= 0 {
+            if let existing = lastCandidateSampleMs {
+                lastCandidateSampleMs = max(existing, adjustedSample.monotonicMs)
+            } else {
+                lastCandidateSampleMs = adjustedSample.monotonicMs
+            }
+        }
+        if candidateDetector != nil {
+            repCandidate = candidateDetector?.ingest(adjustedSample)
         }
     }
 
@@ -1541,7 +2022,54 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         publishExtras()
     }
 
-    private func proposeLinkToPhoneIfReachable(sessionID: UUID, startedAt: Date) async {
+    private func handleCardioRouteUpdate(
+        points: [RouteTrackPoint],
+        stepCount: Int?,
+        cadenceStepsPerMinute: Double?,
+        isLocationAvailable: Bool
+    ) async {
+        guard activityKind.isCardio, phase == .running || phase == .paused else { return }
+        cardioPoints = points
+        cardioStepCount = stepCount
+        cardioCadenceSPM = cadenceStepsPerMinute
+        isCardioLocationAvailable = isLocationAvailable
+        recomputeCardioMetrics()
+        publishExtras()
+        await publishContextMirror(force: false)
+    }
+
+    private func recomputeCardioMetrics() {
+        guard activityKind.isCardio else {
+            cardioMetrics = nil
+            return
+        }
+        let clockSeconds = Double(currentElapsedMs()) / 1000.0
+        let routeSpanSeconds = cardioPoints.last?.elapsedSeconds ?? 0.0
+        let activeSeconds = max(clockSeconds, routeSpanSeconds)
+        cardioMetrics = RouteTrackAnalyzer.computeMetrics(
+            points: cardioPoints,
+            activeElapsedSeconds: activeSeconds,
+            isPaused: phase == .paused,
+            stepCount: cardioStepCount,
+            cadenceStepsPerMinute: cardioCadenceSPM,
+            isLocationAvailable: isCardioLocationAvailable
+        )
+    }
+
+    private static func isWireEncodableRoutePoint(_ point: RouteTrackPoint) -> Bool {
+        point.latitude.isFinite && (-90.0...90.0).contains(point.latitude)
+            && point.longitude.isFinite && (-180.0...180.0).contains(point.longitude)
+            && point.elapsedSeconds.isFinite && point.elapsedSeconds >= 0 && Float(point.elapsedSeconds).isFinite
+            && point.altitudeMeters.isFinite && Float(point.altitudeMeters).isFinite
+            && point.horizontalAccuracyMeters.isFinite && Float(point.horizontalAccuracyMeters).isFinite
+            && point.speedMetersPerSecond.isFinite && Float(point.speedMetersPerSecond).isFinite
+    }
+
+    private func proposeLinkToPhoneIfReachable(
+        sessionID: UUID,
+        activityKind: WorkoutActivityKind,
+        startedAt: Date
+    ) async {
         guard phase == .running,
               self.sessionID == sessionID,
               linkState == .unlinked,
@@ -1551,6 +2079,7 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         let handshake = SessionHandshake(
             sessionID: sessionID,
             initiator: .watch,
+            activityType: activityKind.activityIdentifier,
             issuedAtUTC: startedAt,
             senderClockUnixMs: Int64(startedAt.timeIntervalSince1970 * 1000)
         )
@@ -1606,12 +2135,17 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             lastConfirmedExerciseID: receipt.syncLedger.lastConfirmedExerciseID,
             requiresUpgrade: receipt.requiresUpgrade || receipt.syncLedger.requiresUpgrade,
             isRecoveringReceipt: isRecoveringReceipt,
-            healthSaveMessage: healthSaveMessage
+            healthSaveMessage: healthSaveMessage,
+            activityKind: activityKind,
+            cardioMetrics: activityKind.isCardio ? cardioMetrics : nil,
+            repCandidate: activityKind.isCardio ? nil : repCandidate
         )
     }
 
     private func makeContextMirror() -> WatchContextSnapshot {
-        WatchContextSnapshot(
+        let activeCardio = activityKind.isCardio ? cardioMetrics : nil
+        let activeCandidate = activityKind.isCardio ? nil : repCandidate
+        return WatchContextSnapshot(
             sessionID: receipt.syncLedger.linkedSessionID ?? sessionID,
             phaseRaw: phase.phaseRaw,
             elapsedMs: currentElapsedMs(),
@@ -1623,7 +2157,12 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             wearSide: wearSide,
             requestedTelemetryHz: telemetrySummary.requestedRateHz,
             actualTelemetryHz: telemetrySummary.actualRateHz,
-            updatedAtUTC: now()
+            updatedAtUTC: now(),
+            activityKind: activityKind,
+            distanceMeters: activeCardio?.distanceMeters,
+            paceSecondsPerKm: activeCardio?.paceSecondsPerKm,
+            candidateReps: activeCandidate?.candidateReps,
+            candidatePendingReview: activeCandidate?.isPendingReview
         )
     }
 
@@ -1697,6 +2236,10 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
         guard phase == .running else {
             refreshTicker()
             return
+        }
+        if activityKind.isCardio && !cardioPoints.isEmpty {
+            recomputeCardioMetrics()
+            publishExtras()
         }
         publishSnapshot()
         await publishContextMirror(force: false)

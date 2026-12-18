@@ -9,23 +9,29 @@ struct WorkoutView: View {
 
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var snapshot: WorkoutSnapshot?
     @State private var extras: WatchWorkoutExtras = .empty
     @State private var bufferedSnapshot: WorkoutSnapshot?
     @State private var bufferedExtras: WatchWorkoutExtras?
-    @State private var selectedPage: ActivePage = .main
+    @State private var selectedPage: ActivePage
+    @State private var selectedActivity: WorkoutActivityKind = .strength
     @State private var confirmingEnd = false
     @State private var ending = false
     @State private var isStarting = false
+    @State private var isTogglingPause = false
     @State private var isSubmittingLink = false
     @State private var isDismissingTerminal = false
+    @State private var isResettingCandidate = false
+    @State private var isExportingMTrace = false
+    @State private var mTraceStatusMessage: String?
     @State private var activeRestUntil: Date?
     @State private var completedRestDeadlines: Set<Date> = []
     @State private var announcedRestDeadlines: Set<Date> = []
     @State private var lastAnnouncedPhase: WorkoutPhase?
 
-    private enum ActivePage: Hashable {
+    enum ActivePage: Hashable {
         case main
         case telemetryAndLink
         case rest
@@ -49,8 +55,9 @@ struct WorkoutView: View {
         return false
     }
 
-    init(training: any WatchTraining) {
+    init(training: any WatchTraining, initialPage: ActivePage = .main) {
         self.training = training
+        _selectedPage = State(initialValue: initialPage)
     }
 
     nonisolated static func duration(_ milliseconds: Int64) -> String {
@@ -155,19 +162,63 @@ struct WorkoutView: View {
     // MARK: - Idle & Access States
 
     private var idleView: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                Image(systemName: strengthController != nil ? "figure.strengthtraining.traditional" : "stopwatch.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(sun)
-                    .accessibilityHidden(true)
+        let supportsModes = strengthController != nil
+        let headerTitle = supportsModes ? selectedActivity.displayName : "力量训练"
+        let headerIcon = supportsModes ? activityIconName(for: selectedActivity) : "stopwatch.fill"
+        let subtitle: String
+        if !supportsModes {
+            subtitle = "仅计时，不写入健康"
+        } else if selectedActivity.isCardio {
+            subtitle = "室外定位记录距离与配速"
+        } else {
+            subtitle = "写入 Apple 健康 · 支持离线"
+        }
 
-                Text("力量训练")
-                    .font(.headline)
-                    .foregroundStyle(.white)
+        return ScrollView {
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: headerIcon)
+                        .font(.title3)
+                        .foregroundStyle(sun)
+                        .accessibilityHidden(true)
 
-                Text(strengthController != nil ? "写入 Apple 健康 · 支持离线" : "仅计时，不写入健康")
-                    .font(.footnote)
+                    Text(headerTitle)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+
+                Button {
+                    guard !isStarting, !extras.isRecoveringReceipt else { return }
+                    isStarting = true
+                    let chosenKind = selectedActivity
+                    Task {
+                        if let controller = strengthController {
+                            await controller.startWorkout(kind: chosenKind, exerciseID: nil)
+                        } else {
+                            await training.startStrength()
+                        }
+                        isStarting = false
+                    }
+                } label: {
+                    Label("开始训练", systemImage: "play.fill")
+                        .font(.headline)
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(sun)
+                .disabled(isStarting || extras.isRecoveringReceipt)
+                .accessibilityIdentifier("startTimer")
+                .accessibilityLabel(supportsModes ? "开始\(selectedActivity.displayName)" : "开始力量训练")
+
+                if supportsModes {
+                    activityModeSelector
+                }
+
+                Text(subtitle)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
@@ -186,28 +237,49 @@ struct WorkoutView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-
-                Button {
-                    guard !isStarting, !extras.isRecoveringReceipt else { return }
-                    isStarting = true
-                    Task {
-                        await training.startStrength()
-                        isStarting = false
-                    }
-                } label: {
-                    Label("开始训练", systemImage: "play.fill")
-                        .font(.headline)
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(sun)
-                .disabled(isStarting || extras.isRecoveringReceipt)
-                .accessibilityIdentifier("startTimer")
-                .accessibilityLabel("开始力量训练")
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var activityModeSelector: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 4))
+
+        layout {
+            ForEach(WorkoutActivityKind.allCases, id: \.self) { kind in
+                let isSelected = selectedActivity == kind
+                Button {
+                    selectedActivity = kind
+                } label: {
+                    Text(shortActivityLabel(for: kind))
+                        .font(.caption2.weight(isSelected ? .bold : .medium))
+                        .foregroundStyle(isSelected ? .white : .white.opacity(0.8))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(
+                            maxWidth: .infinity,
+                            minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 38
+                        )
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? Color.white.opacity(0.22) : Color.white.opacity(0.10))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isSelected ? sun : Color.clear, lineWidth: 1.5)
+                        )
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isStarting || extras.isRecoveringReceipt)
+                .accessibilityIdentifier(activityIdentifier(for: kind))
+                .accessibilityLabel("训练模式：\(kind.displayName)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
         }
     }
 
@@ -219,7 +291,11 @@ struct WorkoutView: View {
                 .font(.headline)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-            Text("用于记录力量训练、心率与活动能量")
+            Text(
+                selectedActivity.isCardio
+                    ? "用于记录\(selectedActivity.displayName)、心率、距离与路线"
+                    : "用于记录力量训练、心率与活动能量"
+            )
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -292,44 +368,72 @@ struct WorkoutView: View {
                 }
                 .frame(minHeight: 20)
 
-                // Monospaced tabular elapsed time (59:59 -> 1:00:00, never truncates hours, zero jump)
-                Text(isLuminanceReduced ? Self.coarseDuration(current.elapsedMs) : Self.duration(current.elapsedMs))
-                    .font(.system(.title, design: .rounded, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(isLuminanceReduced ? .white.opacity(0.8) : .white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .accessibilityLabel("已训练时长")
-                    .accessibilityValue(accessibleDuration(current.elapsedMs))
+                // Monospaced tabular elapsed time (59:59 -> 1:00:00 via ViewThatFits, zero truncation, zero jump)
+                let timerText = isLuminanceReduced
+                    ? Self.coarseDuration(current.elapsedMs)
+                    : Self.duration(current.elapsedMs)
+
+                ViewThatFits(in: .horizontal) {
+                    Text(timerText)
+                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                        .fixedSize()
+                    Text(timerText)
+                        .font(.system(.title3, design: .rounded, weight: .semibold))
+                        .fixedSize()
+                    Text(timerText)
+                        .font(.system(.body, design: .rounded, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .monospacedDigit()
+                .foregroundStyle(isLuminanceReduced ? .white.opacity(0.8) : .white)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .accessibilityLabel("已用时间")
+                .accessibilityValue(accessibleDuration(current.elapsedMs))
 
                 // Heart Rate row (HeartRed icon, never 0, privacy-masked on AOD)
                 heartRateRow(current.heartRateBPM)
 
-                // Subtle status pill for active rest, link request, or last confirmed reps
+                // Subtle status pill for active rest, link request, pending candidate, or last confirmed reps
                 if !isLuminanceReduced {
                     primaryContextPill(current)
                 }
 
-                // Primary control (Pause / Resume in shared stable slot, >= 44 pt)
+                // Primary control (Pause / Resume in shared stable slot, >= 44 pt, pending guard, watchOS 26+ glass w/ solid fallback)
                 Button {
+                    guard !isTogglingPause, !ending else { return }
+                    let requestedFromPhase = current.phase
+                    isTogglingPause = true
                     Task {
                         if paused {
                             await training.resume()
                         } else {
                             await training.pause()
                         }
+                        if isTogglingPause && snapshot?.phase == requestedFromPhase {
+                            isTogglingPause = false
+                        }
                     }
                 } label: {
-                    Label(paused ? "继续" : "暂停", systemImage: paused ? "play.fill" : "pause.fill")
-                        .font(.headline)
-                        .foregroundStyle(paused ? .black : .white)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 6) {
+                        if isTogglingPause {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: paused ? "play.fill" : "pause.fill")
+                                .accessibilityHidden(true)
+                        }
+                        Text(paused ? "继续" : "暂停")
+                    }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(paused ? sun : Color.white.opacity(0.22))
+                .modifier(WatchStandaloneControlStyle(paused: paused))
+                .opacity(isTogglingPause ? 0.72 : 1.0)
+                .disabled(ending || isTogglingPause)
                 .accessibilityIdentifier(paused ? "resumeTimer" : "pauseTimer")
                 .accessibilityLabel(paused ? "继续训练" : "暂停训练")
+                .accessibilityValue(isTogglingPause ? "请求处理中" : "")
 
                 // Separate End button (opens explicit confirmation sheet)
                 Button(role: .destructive) {
@@ -430,6 +534,30 @@ struct WorkoutView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("openLinkProposal")
             .accessibilityLabel("有手机会话关联请求，前往确认")
+        } else if extras.activityKind == .strength,
+                  let candidate = extras.repCandidate,
+                  candidate.isPendingReview {
+            Button {
+                selectedPage = .telemetryAndLink
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(adjustAmber)
+                        .accessibilityHidden(true)
+                    Text("候选 \(candidate.candidateReps) 次 · 待核对")
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(adjustAmber)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(adjustAmber.opacity(0.18), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openCandidatePreview")
+            .accessibilityLabel("腕部候选 \(candidate.candidateReps) 次，待手机核对，前往查看")
         } else if let reps = current.lastConfirmedReps, reps > 0 {
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill")
@@ -447,7 +575,7 @@ struct WorkoutView: View {
         }
     }
 
-    // MARK: - Page 2: Secondary Metrics, 50 Hz Wrist Trend & Phone Link
+    // MARK: - Page 2: Adaptive Secondary Metrics (Strength Candidate / Cardio GPS) & Phone Link
 
     private func telemetryAndLinkPage(_ current: WorkoutSnapshot) -> some View {
         ScrollView {
@@ -457,11 +585,291 @@ struct WorkoutView: View {
                 }
 
                 activeEnergyCard(current.activeKcal)
-                wristTelemetryCard(current.phase)
+
+                if extras.activityKind.isCardio {
+                    cardioMetricsCard(extras.cardioMetrics ?? .empty, phase: current.phase)
+                } else {
+                    if let candidate = extras.repCandidate {
+                        candidateRepsCard(candidate)
+                    }
+                    wristTelemetryCard(current.phase)
+                }
+
                 phoneLinkCard(current)
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func candidateRepsCard(_ candidate: WatchRepCandidateSummary) -> some View {
+        let exerciseName = SupportedWatchCandidateExercise(rawValue: candidate.exerciseID)?.displayName
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: "gyroscope")
+                    .foregroundStyle(adjustAmber)
+                    .accessibilityHidden(true)
+                Text("腕部候选 · 待手机核对")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            if isLuminanceReduced {
+                Text("—")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("腕落已隐藏腕部候选次数")
+            } else {
+                if let exerciseName {
+                    HStack(spacing: 4) {
+                        Text(exerciseName)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 2)
+                        Text(wearSideLabel(candidate.wearSide))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(candidate.candidateReps) 次")
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                    Text("仅供参考")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("腕部候选 \(candidate.candidateReps) 次，待手机核对，不自动记入日记")
+
+                if let cadence = candidate.cadenceSecondsPerRep, cadence.isFinite, cadence > 0 {
+                    Text(String(format: "节奏 %.1f 秒/次", cadence))
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                if !candidate.isCalibrated {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(adjustAmber)
+                            .accessibilityHidden(true)
+                        Text("校准中")
+                            .font(.caption2)
+                            .foregroundStyle(adjustAmber)
+                    }
+                }
+
+                if candidate.hasGaps {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(adjustAmber)
+                            .accessibilityHidden(true)
+                        Text("存在采样缺口")
+                            .font(.caption2)
+                            .foregroundStyle(adjustAmber)
+                    }
+                }
+
+                if candidate.isPendingReview {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(adjustAmber)
+                            .accessibilityHidden(true)
+                        Text("待核对预览")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(adjustAmber)
+                        if candidate.stillnessSeconds.isFinite && candidate.stillnessSeconds > 0 {
+                            Text(String(format: "· %.1f 秒", candidate.stillnessSeconds))
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(adjustAmber.opacity(0.9))
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(adjustAmber.opacity(0.16), in: Capsule())
+
+                    Text("不自动入账，也不启动正式休息")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    if let controller = strengthController {
+                        Button {
+                            guard !isResettingCandidate else { return }
+                            isResettingCandidate = true
+                            Task {
+                                await controller.resetCandidateForNextSet()
+                                isResettingCandidate = false
+                            }
+                        } label: {
+                            Text("下一组（重置候选）")
+                                .font(.footnote.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(adjustAmber)
+                        .disabled(isResettingCandidate)
+                        .accessibilityIdentifier("resetCandidate")
+                        .accessibilityLabel("下一组，重置腕部候选次数")
+                    }
+                }
+
+                if let controller = strengthController {
+                    Button {
+                        guard !isExportingMTrace else { return }
+                        isExportingMTrace = true
+                        mTraceStatusMessage = nil
+                        Task {
+                            let exportedURL = await controller.exportMTraceFile()
+                            mTraceStatusMessage = exportedURL != nil ? "轨迹文件已准备发送" : "暂无可导出轨迹"
+                            isExportingMTrace = false
+                        }
+                    } label: {
+                        Label("导出腕部轨迹", systemImage: "square.and.arrow.up")
+                            .font(.caption2)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isExportingMTrace)
+                    .accessibilityIdentifier("exportMTrace")
+                    .accessibilityLabel("主动导出腕部运动轨迹文件")
+
+                    if let status = mTraceStatusMessage {
+                        Text(status)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func cardioMetricsCard(_ metrics: CardioMetrics, phase: WorkoutPhase) -> some View {
+        let isDistanceAvailable = metrics.formattedDistanceKm != "—"
+        let distanceDisplay = isDistanceAvailable ? "\(metrics.formattedDistanceKm) 公里" : "—"
+        let isPaceAvailable = phase != .paused && metrics.formattedPaceMinPerKm != "—"
+        let paceDisplay = isPaceAvailable ? "\(metrics.formattedPaceMinPerKm) 分/公里" : "—"
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: activityIconName(for: extras.activityKind))
+                    .foregroundStyle(sun)
+                    .accessibilityHidden(true)
+                Text("\(extras.activityKind.displayName) · 距离与配速")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            if isLuminanceReduced {
+                Text("—")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("腕落已隐藏距离、配速与定位数据")
+            } else {
+                HStack {
+                    Text("距离")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(distanceDisplay)
+                        .font(.footnote.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(isDistanceAvailable ? .white : .secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("距离 \(isDistanceAvailable ? distanceDisplay : "暂无读数")")
+
+                HStack {
+                    Text("配速")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(paceDisplay)
+                        .font(.footnote.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(isPaceAvailable ? .white : .secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("配速 \(isPaceAvailable ? paceDisplay : "暂无读数")")
+
+                if phase == .paused {
+                    Text("暂停期间不计算实时配速")
+                        .font(.caption2)
+                        .foregroundStyle(adjustAmber)
+                }
+
+                if let steps = metrics.stepCount, steps >= 0 {
+                    HStack {
+                        Text("步数")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(steps) 步")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                }
+
+                if let cadence = metrics.cadenceStepsPerMinute, cadence.isFinite, cadence > 0 {
+                    HStack {
+                        Text("步频")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int(cadence.rounded())) 步/分")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                }
+
+                cardioGPSStatusRow(metrics)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func cardioGPSStatusRow(_ metrics: CardioMetrics) -> some View {
+        if !metrics.isLocationAvailable {
+            HStack(alignment: .top, spacing: 4) {
+                Image(systemName: "location.slash.fill")
+                    .foregroundStyle(adjustAmber)
+                    .accessibilityHidden(true)
+                Text("定位未授权 · 仅记时长与心率")
+                    .font(.caption2)
+                    .foregroundStyle(adjustAmber)
+            }
+        } else if metrics.gpsPointCount > 0 {
+            HStack(spacing: 4) {
+                Image(systemName: "location.fill")
+                    .foregroundStyle(restBlue)
+                    .accessibilityHidden(true)
+                Text("GPS 已锁定 · \(metrics.gpsPointCount) 点")
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            HStack(spacing: 4) {
+                Image(systemName: "location")
+                    .foregroundStyle(adjustAmber)
+                    .accessibilityHidden(true)
+                Text("定位中")
+                    .font(.caption2)
+                    .foregroundStyle(adjustAmber)
+            }
         }
     }
 
@@ -768,7 +1176,7 @@ struct WorkoutView: View {
                         .minimumScaleFactor(0.7)
                         .accessibilityLabel("本次训练总时长 \(accessibleDuration(snapshot?.elapsedMs ?? 0))")
 
-                    Text(strengthController != nil ? "结束后将本次力量训练写入 Apple 健康" : "结束当前前台计时")
+                    Text(strengthController != nil ? "结束后将本次\(extras.activityKind.displayName)写入 Apple 健康" : "结束当前前台计时")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -967,6 +1375,9 @@ struct WorkoutView: View {
         let previousPhase = snapshot?.phase
         snapshot = value
 
+        if value.phase != previousPhase, isTogglingPause {
+            isTogglingPause = false
+        }
         if value.phase != .ending, ending {
             ending = false
         }
@@ -975,13 +1386,18 @@ struct WorkoutView: View {
         }
 
         if value.phase == .idle {
+            if isTogglingPause { isTogglingPause = false }
             if isDismissingTerminal { isDismissingTerminal = false }
+            if isResettingCandidate { isResettingCandidate = false }
+            if isExportingMTrace { isExportingMTrace = false }
+            if mTraceStatusMessage != nil { mTraceStatusMessage = nil }
             if confirmingEnd { confirmingEnd = false }
             if selectedPage != .main { selectedPage = .main }
             if activeRestUntil != nil { activeRestUntil = nil }
             if !completedRestDeadlines.isEmpty { completedRestDeadlines.removeAll() }
             if !announcedRestDeadlines.isEmpty { announcedRestDeadlines.removeAll() }
         } else if value.phase != .running && value.phase != .paused {
+            if isTogglingPause { isTogglingPause = false }
             if confirmingEnd { confirmingEnd = false }
             if activeRestUntil != nil { activeRestUntil = nil }
             if selectedPage != .main { selectedPage = .main }
@@ -1008,7 +1424,8 @@ struct WorkoutView: View {
                 value.linkState != extras.linkState ||
                 value.requiresUpgrade != extras.requiresUpgrade ||
                 value.healthSaveMessage != extras.healthSaveMessage ||
-                value.isRecoveringReceipt != extras.isRecoveringReceipt
+                value.isRecoveringReceipt != extras.isRecoveringReceipt ||
+                value.activityKind != extras.activityKind
             guard hasStructuralChange else { return }
         }
 
@@ -1137,6 +1554,39 @@ struct WorkoutView: View {
         }
     }
 
+    private func activityIconName(for kind: WorkoutActivityKind) -> String {
+        switch kind {
+        case .strength:
+            return "dumbbell.fill"
+        case .walking:
+            return "figure.walk"
+        case .running:
+            return "figure.run"
+        }
+    }
+
+    private func shortActivityLabel(for kind: WorkoutActivityKind) -> String {
+        switch kind {
+        case .strength:
+            return "力量"
+        case .walking:
+            return "步行"
+        case .running:
+            return "跑步"
+        }
+    }
+
+    private func activityIdentifier(for kind: WorkoutActivityKind) -> String {
+        switch kind {
+        case .strength:
+            return "activity_strength"
+        case .walking:
+            return "activity_walking"
+        case .running:
+            return "activity_running"
+        }
+    }
+
     private func accessibleDuration(_ milliseconds: Int64) -> String {
         let totalSeconds = max(0, milliseconds / 1000)
         let hours = totalSeconds / 3600
@@ -1149,5 +1599,48 @@ struct WorkoutView: View {
         } else {
             return "\(seconds) 秒"
         }
+    }
+}
+
+/// 独立交互操作控件材质修饰器（对齐 `DESIGN.md` 与 `LymmaControls.StandaloneControl`）。
+/// 仅用于独立可交互按钮（如暂停/继续），绝不用于计时数字、心率读数或错误提示；
+/// 在 watchOS 26+ 标准对比与常亮态下启用 `.buttonStyle(.glass)`，其余场景或腕落/降低透明度/增强对比下回退至高对比实底。
+private struct WatchStandaloneControlStyle: ViewModifier {
+    let paused: Bool
+    var forceSolid: Bool = false
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    private let sun = Color("Sun")
+    private let runningSolidFill = Color(red: 0.18, green: 0.19, blue: 0.21)
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(watchOS 26, *),
+           !forceSolid,
+           !reduceTransparency,
+           contrast == .standard,
+           !isLuminanceReduced {
+            content
+                .buttonStyle(.glass)
+                .foregroundStyle(paused ? sun : .white)
+                .tint(paused ? sun : nil)
+        } else {
+            solidFallback(content)
+        }
+        #else
+        solidFallback(content)
+        #endif
+    }
+
+    private func solidFallback(_ content: Content) -> some View {
+        content
+            .buttonStyle(.plain)
+            .foregroundStyle(paused ? Color.black : Color.white)
+            .background(paused ? sun : runningSolidFill, in: Capsule())
+            .contentShape(Capsule())
     }
 }
