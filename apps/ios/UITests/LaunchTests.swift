@@ -1,0 +1,58 @@
+import XCTest
+
+final class LaunchTests: XCTestCase {
+    @MainActor func testManualSetSurvivesRelaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-journal", UUID().uuidString]
+        app.launch()
+        XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        app.buttons["startManual"].tap()
+        app.buttons["saveSet"].tap()
+        XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 10))
+        app.buttons["history"].tap()
+        let record = app.staticTexts["historySet"]
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        let row = app.cells.containing(.staticText, identifier: "historySet").firstMatch
+        row.swipeLeft()
+        app.buttons["删除"].tap()
+        app.alerts.buttons["删除"].tap()
+        XCTAssertTrue(record.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["savedSet"].exists)
+    }
+
+    @MainActor func testZeroAndDiscardDoNotSave() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-journal", UUID().uuidString]
+        app.launch()
+        app.buttons["startManual"].tap()
+        let field = app.textFields["reps"]
+        for _ in 0..<8 { app.buttons["decrement"].tap() }
+        XCTAssertEqual(field.value as? String, "0")
+        XCTAssertFalse(app.buttons["saveSet"].isEnabled)
+        app.buttons["取消"].tap()
+        app.buttons["放弃记录"].tap()
+        XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["savedSet"].exists)
+    }
+
+    @MainActor func testFailedSaveRetainsCorrection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-review"]
+        app.launch()
+        app.buttons["startManual"].tap()
+        app.buttons["increment"].tap()
+        app.buttons["saveSet"].tap()
+        XCTAssertTrue(app.staticTexts["saveError"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["reps"].value as? String, "8")
+        app.buttons["saveSet"].tap()
+        XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "savedSet").count, 1)
+        XCTAssertTrue(app.staticTexts["savedSet"].label.contains("8"))
+    }
+}

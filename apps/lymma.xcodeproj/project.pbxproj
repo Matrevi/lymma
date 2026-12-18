@@ -1,0 +1,945 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		29514B3F29046DF988433754 /* TrainingCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = A76EF86CFD586DFD03B9B898 /* TrainingCore */;
+		};
+		1535F4FC5E77E060A33841EF /* lymma-watch.app in Embed Watch Content */ = {
+			isa = PBXBuildFile;
+			fileRef = 9F7DB5B231F21A8089FB79EC /* lymma-watch.app */;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		3D0BA98A9AFD59CE8A5734F6 /* TrainingCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 3DADDA30B9BABAF5FDC2395F /* TrainingCore */;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		593B331789230BB94CF0791D /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			remoteInfo = "lymma-watch";
+		};
+		B0BAA5F4C1B21056B4F8A799 /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7120A905183E4EEAAB063CCB /* lymma */;
+			remoteInfo = lymma;
+		};
+		AE80E1BE57381C8BB77E46C5 /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7120A905183E4EEAAB063CCB /* lymma */;
+			remoteInfo = lymma;
+		};
+		33693CD512F203E08135EE52 /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			remoteInfo = "lymma-watch";
+		};
+		C1106E3C361DEAE7E2552273 /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			remoteInfo = "lymma-watch";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CFFF27C96089B93150F3553B /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				1535F4FC5E77E060A33841EF /* lymma-watch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		CDFD9E32084BBFA43CAB041C /* Base.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Base.xcconfig;
+			sourceTree = "<group>";
+		};
+		C1FB96BF879E8C7284D610C5 /* Watch-Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Watch-Info.plist";
+			sourceTree = "<group>";
+		};
+		7EAF77316BD48645654CB5CB /* lymma.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = lymma.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		4EE050EF2F04E8906CBE45C8 /* PhoneTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = PhoneTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		EDBFF1D37A8ADF368045607B /* PhoneUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = PhoneUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		9F7DB5B231F21A8089FB79EC /* lymma-watch.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "lymma-watch.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		F1D974ACD66D11F445F000CF /* WatchTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = WatchTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		25948A06993C62230186A822 /* WatchUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = WatchUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		21241F1BFC3E9EBBACA0A22A /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		DAE2DE923FEEAE3E980526C1 /* Features */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Features;
+			sourceTree = "<group>";
+		};
+		BA3BA71E5D28D0E65D577016 /* Contracts */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Contracts;
+			sourceTree = "<group>";
+		};
+		C52613BE26056C51517A24EF /* Adapters */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Adapters;
+			sourceTree = "<group>";
+		};
+		DF2E837E14D45F67EFB5F74B /* PreviewSupport */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PreviewSupport;
+			sourceTree = "<group>";
+		};
+		CDA6D09A7ED2B21487C77CB8 /* Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		6DE5F24D4B0AF546E7AC4EBA /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A6C5926643DE4BA1FBBA9097 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		6378E45203FC5658A9F7188B /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		64DFE8F09E5F750D16EC9D03 /* Features */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Features;
+			sourceTree = "<group>";
+		};
+		5C556F20E19DBD51EFC9EBA8 /* Contracts */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Contracts;
+			sourceTree = "<group>";
+		};
+		CC9927E73F21206FE3613381 /* Adapters */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Adapters;
+			sourceTree = "<group>";
+		};
+		587E6FCAF9210D1417222904 /* PreviewSupport */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PreviewSupport;
+			sourceTree = "<group>";
+		};
+		C0241FDE8C8FC0318470980E /* Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		34D0EB4CD8A0E70A5A8CFCC1 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		D980361818B93B1025E9989C /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0737FDD347D314EF2DD7DF56 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29514B3F29046DF988433754 /* TrainingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0FB1DF094C8003169A141322 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3F65F58529CB322C05E6938 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2AA9F4FBD8FB710C0CBF8D36 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3D0BA98A9AFD59CE8A5734F6 /* TrainingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		791FEAB8D403524054E1CAD1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C008D1A03DFA2FCCAA035C9F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		61C9254AAEF228A9D79CD93B /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				CDFD9E32084BBFA43CAB041C /* Base.xcconfig */,
+				C1FB96BF879E8C7284D610C5 /* Watch-Info.plist */,
+			);
+			sourceTree = "<group>";
+			path = Config;
+		};
+		EBB854CAF4801B086A325904 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				21241F1BFC3E9EBBACA0A22A /* App */,
+				DAE2DE923FEEAE3E980526C1 /* Features */,
+				BA3BA71E5D28D0E65D577016 /* Contracts */,
+				C52613BE26056C51517A24EF /* Adapters */,
+				DF2E837E14D45F67EFB5F74B /* PreviewSupport */,
+				CDA6D09A7ED2B21487C77CB8 /* Resources */,
+				6DE5F24D4B0AF546E7AC4EBA /* Tests */,
+				A6C5926643DE4BA1FBBA9097 /* UITests */,
+			);
+			sourceTree = "<group>";
+			path = ios;
+		};
+		76771B4F41D76B388FEDA349 /* watchos */ = {
+			isa = PBXGroup;
+			children = (
+				6378E45203FC5658A9F7188B /* App */,
+				64DFE8F09E5F750D16EC9D03 /* Features */,
+				5C556F20E19DBD51EFC9EBA8 /* Contracts */,
+				CC9927E73F21206FE3613381 /* Adapters */,
+				587E6FCAF9210D1417222904 /* PreviewSupport */,
+				C0241FDE8C8FC0318470980E /* Resources */,
+				34D0EB4CD8A0E70A5A8CFCC1 /* Tests */,
+				D980361818B93B1025E9989C /* UITests */,
+			);
+			sourceTree = "<group>";
+			path = watchos;
+		};
+		D83A561CD747EDCF660E3076 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7EAF77316BD48645654CB5CB /* lymma.app */,
+				4EE050EF2F04E8906CBE45C8 /* PhoneTests.xctest */,
+				EDBFF1D37A8ADF368045607B /* PhoneUITests.xctest */,
+				9F7DB5B231F21A8089FB79EC /* lymma-watch.app */,
+				F1D974ACD66D11F445F000CF /* WatchTests.xctest */,
+				25948A06993C62230186A822 /* WatchUITests.xctest */,
+			);
+			sourceTree = "<group>";
+			name = Products;
+		};
+		41446E8BA80EA0E038508B0A /* Lymma */ = {
+			isa = PBXGroup;
+			children = (
+				61C9254AAEF228A9D79CD93B /* Config */,
+				EBB854CAF4801B086A325904 /* ios */,
+				76771B4F41D76B388FEDA349 /* watchos */,
+				D83A561CD747EDCF660E3076 /* Products */,
+			);
+			sourceTree = "<group>";
+			name = Lymma;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7120A905183E4EEAAB063CCB /* lymma */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 863B43A8046BCC39D21547BA /* Build configuration list for lymma */;
+			buildPhases = (
+				5C367F77601ACF12CB32C9BA /* Sources */,
+				0737FDD347D314EF2DD7DF56 /* Frameworks */,
+				9205F7DCD18E423F5F38E56D /* Resources */,
+				CFFF27C96089B93150F3553B /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7663A13DAED5B8EAE04C050C /* lymma-watch */,
+			);
+			fileSystemSynchronizedGroups = (
+				21241F1BFC3E9EBBACA0A22A /* App */,
+				DAE2DE923FEEAE3E980526C1 /* Features */,
+				BA3BA71E5D28D0E65D577016 /* Contracts */,
+				C52613BE26056C51517A24EF /* Adapters */,
+				DF2E837E14D45F67EFB5F74B /* PreviewSupport */,
+				CDA6D09A7ED2B21487C77CB8 /* Resources */,
+			);
+			name = lymma;
+			packageProductDependencies = (
+				A76EF86CFD586DFD03B9B898 /* TrainingCore */,
+			);
+			productName = lymma;
+			productReference = 7EAF77316BD48645654CB5CB /* lymma.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B2C021A003B237CA7B0F60E5 /* PhoneTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7EEC7BB33C91D8395B75F1C3 /* Build configuration list for PhoneTests */;
+			buildPhases = (
+				9F8F6F16A8F59D930510C2F9 /* Sources */,
+				0FB1DF094C8003169A141322 /* Frameworks */,
+				15C3AB42498F8312068799C0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				38161577CE168A6BD8AF6D08 /* lymma */,
+			);
+			fileSystemSynchronizedGroups = (
+				6DE5F24D4B0AF546E7AC4EBA /* Tests */,
+			);
+			name = PhoneTests;
+			packageProductDependencies = (
+			);
+			productName = PhoneTests;
+			productReference = 4EE050EF2F04E8906CBE45C8 /* PhoneTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		F5FEF3FB92E21B3A0CD899C0 /* PhoneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF1A65672BF84D365C7E056B /* Build configuration list for PhoneUITests */;
+			buildPhases = (
+				AB7F7CB2D478B11E141B6B4E /* Sources */,
+				C3F65F58529CB322C05E6938 /* Frameworks */,
+				ABAF023BAF77BA20D24DE40E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D4BD08133BE9A0B2535F3B7D /* lymma */,
+			);
+			fileSystemSynchronizedGroups = (
+				A6C5926643DE4BA1FBBA9097 /* UITests */,
+			);
+			name = PhoneUITests;
+			packageProductDependencies = (
+			);
+			productName = PhoneUITests;
+			productReference = EDBFF1D37A8ADF368045607B /* PhoneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		76F678ABD05A1DD4D2FED1CD /* lymma-watch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F92E1122492B2AC07CAB0654 /* Build configuration list for lymma-watch */;
+			buildPhases = (
+				E5849A154740CD8C816C00A4 /* Sources */,
+				2AA9F4FBD8FB710C0CBF8D36 /* Frameworks */,
+				ACFD9AAE50F20297A5B08060 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				6378E45203FC5658A9F7188B /* App */,
+				64DFE8F09E5F750D16EC9D03 /* Features */,
+				5C556F20E19DBD51EFC9EBA8 /* Contracts */,
+				CC9927E73F21206FE3613381 /* Adapters */,
+				587E6FCAF9210D1417222904 /* PreviewSupport */,
+				C0241FDE8C8FC0318470980E /* Resources */,
+			);
+			name = "lymma-watch";
+			packageProductDependencies = (
+				3DADDA30B9BABAF5FDC2395F /* TrainingCore */,
+			);
+			productName = "lymma-watch";
+			productReference = 9F7DB5B231F21A8089FB79EC /* lymma-watch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		69374B2BB07370A4DF24F5F5 /* WatchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1CDD77EB90707E7E94E4D91 /* Build configuration list for WatchTests */;
+			buildPhases = (
+				B8F44E29F451ACB9413AE032 /* Sources */,
+				791FEAB8D403524054E1CAD1 /* Frameworks */,
+				D438CEE8F3CF93415A0FFAB3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F75F377043415AD0DF5594BC /* lymma-watch */,
+			);
+			fileSystemSynchronizedGroups = (
+				34D0EB4CD8A0E70A5A8CFCC1 /* Tests */,
+			);
+			name = WatchTests;
+			packageProductDependencies = (
+			);
+			productName = WatchTests;
+			productReference = F1D974ACD66D11F445F000CF /* WatchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		0AEB9CE661B4059A2DD883A8 /* WatchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C6F9260793369630092CD746 /* Build configuration list for WatchUITests */;
+			buildPhases = (
+				F1A1ABA54BC07225257FBF40 /* Sources */,
+				C008D1A03DFA2FCCAA035C9F /* Frameworks */,
+				0524A6513B4F9A2CD141ABBC /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D7C5934B80E5232AC05B189D /* lymma-watch */,
+			);
+			fileSystemSynchronizedGroups = (
+				D980361818B93B1025E9989C /* UITests */,
+			);
+			name = WatchUITests;
+			packageProductDependencies = (
+			);
+			productName = WatchUITests;
+			productReference = 25948A06993C62230186A822 /* WatchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				TargetAttributes = {
+					B2C021A003B237CA7B0F60E5 = {
+						TestTargetID = 7120A905183E4EEAAB063CCB /* lymma */;
+					};
+					F5FEF3FB92E21B3A0CD899C0 = {
+						TestTargetID = 7120A905183E4EEAAB063CCB /* lymma */;
+					};
+					69374B2BB07370A4DF24F5F5 = {
+						TestTargetID = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+					};
+					0AEB9CE661B4059A2DD883A8 = {
+						TestTargetID = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+					};
+				};
+			};
+			buildConfigurationList = 128D1971520EF7E0088A5374 /* Build configuration list for Project */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				Base,
+				en,
+			);
+			mainGroup = 41446E8BA80EA0E038508B0A /* Lymma */;
+			packageReferences = (
+				582681C2EAE02B3F3D399C0C /* TrainingCore */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D83A561CD747EDCF660E3076 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7120A905183E4EEAAB063CCB /* lymma */,
+				B2C021A003B237CA7B0F60E5 /* PhoneTests */,
+				F5FEF3FB92E21B3A0CD899C0 /* PhoneUITests */,
+				76F678ABD05A1DD4D2FED1CD /* lymma-watch */,
+				69374B2BB07370A4DF24F5F5 /* WatchTests */,
+				0AEB9CE661B4059A2DD883A8 /* WatchUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9205F7DCD18E423F5F38E56D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		15C3AB42498F8312068799C0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ABAF023BAF77BA20D24DE40E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACFD9AAE50F20297A5B08060 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D438CEE8F3CF93415A0FFAB3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0524A6513B4F9A2CD141ABBC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5C367F77601ACF12CB32C9BA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9F8F6F16A8F59D930510C2F9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB7F7CB2D478B11E141B6B4E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5849A154740CD8C816C00A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8F44E29F451ACB9413AE032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1A1ABA54BC07225257FBF40 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7663A13DAED5B8EAE04C050C /* lymma-watch */ = {
+			isa = PBXTargetDependency;
+			target = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			targetProxy = 593B331789230BB94CF0791D /* Target proxy */;
+		};
+		38161577CE168A6BD8AF6D08 /* lymma */ = {
+			isa = PBXTargetDependency;
+			target = 7120A905183E4EEAAB063CCB /* lymma */;
+			targetProxy = B0BAA5F4C1B21056B4F8A799 /* Target proxy */;
+		};
+		D4BD08133BE9A0B2535F3B7D /* lymma */ = {
+			isa = PBXTargetDependency;
+			target = 7120A905183E4EEAAB063CCB /* lymma */;
+			targetProxy = AE80E1BE57381C8BB77E46C5 /* Target proxy */;
+		};
+		F75F377043415AD0DF5594BC /* lymma-watch */ = {
+			isa = PBXTargetDependency;
+			target = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			targetProxy = 33693CD512F203E08135EE52 /* Target proxy */;
+		};
+		D7C5934B80E5232AC05B189D /* lymma-watch */ = {
+			isa = PBXTargetDependency;
+			target = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
+			targetProxy = C1106E3C361DEAE7E2552273 /* Target proxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		CA811D8D056AD3D26CAAEA4A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				PRODUCT_MODULE_NAME = LymmaPhone;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				ENABLE_PREVIEWS = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+			};
+			name = Debug;
+		};
+		6E444E409529C6D5406BD853 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				PRODUCT_MODULE_NAME = LymmaPhone;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				ENABLE_PREVIEWS = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+			};
+			name = Release;
+		};
+		81CF0C51E46292B34AE742BB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).Tests";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/lymma.app/lymma";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Debug;
+		};
+		D5D5D1BD52CD9C5CEFB60172 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).Tests";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/lymma.app/lymma";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Release;
+		};
+		85CAD00B183D0EFA74F3123F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).UITests";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = lymma;
+			};
+			name = Debug;
+		};
+		C0B00E019AB833573E0B03BA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).UITests";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = lymma;
+			};
+			name = Release;
+		};
+		3C4686DFAA67C52D0C3473AD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				PRODUCT_MODULE_NAME = LymmaWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				ENABLE_PREVIEWS = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		2BF11940C877853D9149F616 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				PRODUCT_MODULE_NAME = LymmaWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				ENABLE_PREVIEWS = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				INFOPLIST_FILE = "Config/Watch-Info.plist";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		3DE1C85EDBF40182459BD31A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.Tests";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/lymma-watch.app/lymma-watch";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Debug;
+		};
+		84C91B790699871EB04723D1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.Tests";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/lymma-watch.app/lymma-watch";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Release;
+		};
+		17985C04B1052AC5C3174CF5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.UITests";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = "lymma-watch";
+			};
+			name = Debug;
+		};
+		D960688395282CD15F7D14E4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.UITests";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = "lymma-watch";
+			};
+			name = Release;
+		};
+		BFD315016DE16320F7E2120C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CDFD9E32084BBFA43CAB041C /* Base.xcconfig */;
+			buildSettings = {
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ONLY_ACTIVE_ARCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+			name = Debug;
+		};
+		1D8C0C6B1D22EA8C7669B263 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CDFD9E32084BBFA43CAB041C /* Base.xcconfig */;
+			buildSettings = {
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		863B43A8046BCC39D21547BA /* Build configuration list for lymma */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA811D8D056AD3D26CAAEA4A /* Debug */,
+				6E444E409529C6D5406BD853 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7EEC7BB33C91D8395B75F1C3 /* Build configuration list for PhoneTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				81CF0C51E46292B34AE742BB /* Debug */,
+				D5D5D1BD52CD9C5CEFB60172 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF1A65672BF84D365C7E056B /* Build configuration list for PhoneUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				85CAD00B183D0EFA74F3123F /* Debug */,
+				C0B00E019AB833573E0B03BA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F92E1122492B2AC07CAB0654 /* Build configuration list for lymma-watch */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3C4686DFAA67C52D0C3473AD /* Debug */,
+				2BF11940C877853D9149F616 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1CDD77EB90707E7E94E4D91 /* Build configuration list for WatchTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3DE1C85EDBF40182459BD31A /* Debug */,
+				84C91B790699871EB04723D1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C6F9260793369630092CD746 /* Build configuration list for WatchUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				17985C04B1052AC5C3174CF5 /* Debug */,
+				D960688395282CD15F7D14E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		128D1971520EF7E0088A5374 /* Build configuration list for Project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BFD315016DE16320F7E2120C /* Debug */,
+				1D8C0C6B1D22EA8C7669B263 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		582681C2EAE02B3F3D399C0C /* TrainingCore */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../packages/training-core";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A76EF86CFD586DFD03B9B898 /* TrainingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TrainingCore;
+			package = 582681C2EAE02B3F3D399C0C /* TrainingCore */;
+		};
+		3DADDA30B9BABAF5FDC2395F /* TrainingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TrainingCore;
+			package = 582681C2EAE02B3F3D399C0C /* TrainingCore */;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

@@ -1,5 +1,7 @@
 # 双端共享的训练记录规则
 
+当前 Swift 6 包已实现 TrainingFailure、GroupingWindow、日记修订裁决与 v1 组确认消息校验。执行 `swift test --package-path packages/training-core` 验证。完整分组、双向重放和实际同步仍按下方目标分阶段接入。参考[手机手记](../../docs/specs/pb-journal-decision.md)和[事件范围](../../docs/specs/wb-training-foundation.md)。
+
 PB 维护公共类型与训练规则，WB 维护跨端消息及相应夹具。变更前核对[接口与重放样例](../../docs/specs/training-interfaces-v1.md)和[目录分工](../../docs/specs/team-collaboration.md)。
 
 一次训练可有多组，一组包含多次动作。手表拥有整场训练，手机拥有最终组记录。共享包接收时间、动作标识、侧别、候选事件和质量标记，计算动作阶段、组边界、统计和去重。相机、传感器、语音、持久化与网络由各端接入。

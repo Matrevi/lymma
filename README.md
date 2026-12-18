@@ -46,6 +46,8 @@ Workout video stays on your iPhone, along with the counts you confirm. [Optional
 
 ## Engineering guide
 
+Open `apps/lymma.xcodeproj` in Xcode. The first build supports offline squat logging on iPhone and a foreground timer on Apple Watch. Camera counting, Apple Health and device sync are planned. See the [setup guide](apps/README.md).
+
 **Target platforms** · iOS 18+ and watchOS 11+<br>
 **Development** · Xcode, Swift, and SwiftUI
 

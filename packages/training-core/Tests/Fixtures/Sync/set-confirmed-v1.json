@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "eventID": "00000000-0000-4000-8000-000000000001",
+  "sessionID": "00000000-0000-4000-8000-000000000002",
+  "source": "phone",
+  "sequence": 1,
+  "recordedAtUTC": "2026-12-18T08:00:09Z",
+  "elapsedMs": 69000,
+  "kind": "setConfirmed",
+  "payload": {
+    "setID": "00000000-0000-4000-8000-000000000003",
+    "revision": 1,
+    "exerciseID": "bodyweight-squat",
+    "exerciseVersion": 1,
+    "confirmedReps": 8,
+    "restUntilUTC": "2026-12-18T08:01:00Z"
+  }
+}
