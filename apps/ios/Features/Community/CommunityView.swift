@@ -3,7 +3,7 @@ import SwiftUI
 struct CommunityView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
-    @State private var scope = CommunityScope.team
+    @State private var scope = CommunityScope.community
     @State private var composing = false
     @State private var bookmarksOnly = false
 
@@ -22,7 +22,6 @@ struct CommunityView: View {
                     }
                     .adaptiveSegments(size)
                     .padding(.horizontal, 8)
-                    .id("feedStart")
 
                     let visible = posts
                     if visible.isEmpty {
@@ -40,14 +39,15 @@ struct CommunityView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
                 .padding(.bottom, 16)
+                .id("feedStart")
             }
             // 详情收起底栏会改变可用高度，返回时让末行保持在原处。
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .onChange(of: scope) { proxy.scrollTo("feedStart", anchor: .top) }
             .onChange(of: bookmarksOnly) { proxy.scrollTo("feedStart", anchor: .top) }
             .sheet(isPresented: $composing) {
-                CommunityComposer(author: PostAuthor(session.nickname)) { post in
+                CommunityComposer(author: PostAuthor(session.nickname), scope: scope) { post in
                     session.posts.insert(post, at: 0)
-                    scope = .team
                     bookmarksOnly = false
                     proxy.scrollTo("feedStart", anchor: .top)
                 }

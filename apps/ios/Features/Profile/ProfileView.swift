@@ -117,7 +117,7 @@ struct PrivacyView: View {
             Section("演示与权限") {
                 Label("计次演示使用合成画面，不访问摄像头。", systemImage: "camera")
                 Label("未接入 Apple 健康或私有备份。", systemImage: "lock")
-                Label("小队动态、饮食与装扮仅在本次会话中预览，不上传。", systemImage: "person.2")
+                Label("社群动态、饮食与装扮仅在本次会话中预览，不上传。", systemImage: "person.2")
             }
         }.navigationTitle("数据与隐私")
     }

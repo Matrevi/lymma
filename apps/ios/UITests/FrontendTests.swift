@@ -143,10 +143,65 @@ final class FrontendTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 5))
         app.buttons["bookmarksOnly"].tap()
-        app.buttons["发现"].tap()
-        XCTAssertTrue(app.buttons["post.trail"].waitForExistence(timeout: 4))
-        XCTAssertFalse(gym.exists)
-        capture(app, "discover")
+    }
+
+    @MainActor func testFriendAndCommunityFeeds() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["社群"].tap()
+        let friends = app.buttons["好友"]
+        let community = app.buttons["社区"]
+        guard friends.waitForExistence(timeout: 4), community.exists else {
+            XCTFail("应显示好友与社区两个分区")
+            return
+        }
+        XCTAssertTrue(community.isSelected)
+        let studio = app.buttons["post.studio"]
+        let jog = app.buttons["post.jog"]
+        XCTAssertTrue(studio.isHittable)
+        XCTAssertFalse(jog.exists)
+        let firstRowY = studio.frame.minY
+        capture(app, "community")
+        friends.tap()
+        XCTAssertTrue(jog.waitForExistence(timeout: 4))
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertFalse(studio.exists)
+        let ball = app.buttons["post.table"]
+        XCTAssertLessThan(jog.frame.maxX, ball.frame.minX)
+        XCTAssertGreaterThan(jog.frame.height, ball.frame.height)
+        XCTAssertTrue(app.buttons["post.trail"].exists)
+        capture(app, "friends")
+        XCTAssertEqual(jog.frame.minY, firstRowY, accuracy: 2)
+        jog.tap()
+        XCTAssertTrue(app.staticTexts["detail.jog"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["detail.jog"].label.contains("操场"))
+        capture(app, "friends-story")
+        app.buttons["bookmark.jog"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["bookmarksOnly"].tap()
+        XCTAssertTrue(jog.isHittable)
+        XCTAssertFalse(ball.exists)
+        community.tap()
+        XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 4))
+        XCTAssertFalse(jog.exists)
+        app.buttons["bookmarksOnly"].tap()
+        XCTAssertTrue(studio.isHittable)
+        friends.tap()
+        app.buttons["newPost"].tap()
+        app.descendants(matching: .any)["postBody"].firstMatch.tap()
+        app.typeText("Track night")
+        app.buttons["previewPost"].tap()
+        let confirm = app.buttons["confirmPost"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        XCTAssertEqual(confirm.label, "添加到好友动态")
+        confirm.tap()
+        let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Track night")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 4))
+        XCTAssertTrue(note.isHittable)
+        community.tap()
+        XCTAssertFalse(note.exists)
+        friends.tap()
+        XCTAssertTrue(note.isHittable)
     }
 
     @MainActor func testPublishPreviewAndHide() {
@@ -166,6 +221,7 @@ final class FrontendTests: XCTestCase {
         app.typeText("Morning ride")
         preview.tap()
         XCTAssertTrue(app.buttons["confirmPost"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["confirmPost"].label, "添加到社区")
         capture(app, "preview-with-photo")
         app.buttons["修改"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
@@ -188,15 +244,15 @@ final class FrontendTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
         app.tabBars.buttons["社群"].tap()
-        let card = app.buttons["post.court"]
+        let card = app.buttons["post.tennis"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         app.swipeUp()
         XCTAssertTrue(card.isHittable)
         capture(app, "feed-bottom")
         let before = card.frame.minY
         card.tap()
-        XCTAssertTrue(app.staticTexts["detail.court"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["detail.court"].label.contains("三对三"))
+        XCTAssertTrue(app.staticTexts["detail.tennis"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["detail.tennis"].label.contains("发球落点"))
         app.buttons["writeComment"].tap()
         app.buttons["取消"].tap()
         XCTAssertTrue(app.staticTexts["暂无评论"].waitForExistence(timeout: 4))

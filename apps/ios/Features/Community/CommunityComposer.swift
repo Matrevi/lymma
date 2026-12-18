@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CommunityComposer: View {
     let author: PostAuthor
+    let scope: CommunityScope
     let add: (CommunityPost) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft = PostDraft()
@@ -37,18 +38,18 @@ struct CommunityComposer: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
-                    Text("晨练小队 · 仅本次打开可见，不联网或附加训练记录。")
+                    Text("\(scope.destination) · 仅本次打开可见，不会上传。")
                         .font(.footnote)
                         .foregroundStyle(Palette.muted)
                     if let preview {
-                        Button("添加到小队") {
+                        Button("添加到\(scope.destination)") {
                             add(preview)
                             dismiss()
                         }
                         .accessibilityIdentifier("confirmPost")
                         .buttonStyle(PrimaryAction())
                     } else {
-                        Button("预览内容") { preview = draft.preview(by: author) }
+                        Button("预览内容") { preview = draft.preview(by: author, in: scope) }
                             .accessibilityIdentifier("previewPost")
                             .buttonStyle(PrimaryAction())
                             .disabled(!draft.canPreview)

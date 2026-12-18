@@ -24,6 +24,14 @@ import UIKit
     let stories = CommunityPost.samples
     #expect(Set(stories.map(\.id)).count == stories.count)
     #expect(Set(stories.compactMap(\.cover)).count == stories.count)
+    #expect(CommunityScope.allCases.map(\.rawValue) == ["好友", "社区"])
+    let friends = stories.filter { $0.scope == .friends }
+    #expect(!friends.isEmpty && friends.allSatisfy { $0.author.isMutual })
+    #expect(stories.filter { $0.scope == .community }.allSatisfy { !$0.author.isMutual })
+    #expect(Set(friends.map { $0.author.name }).count < friends.count)
+    for group in Dictionary(grouping: stories, by: { $0.author.name }).values {
+        #expect(Set(group.map { $0.author.avatar }).count == 1)
+    }
     for scope in CommunityScope.allCases {
         let group = stories.filter { $0.scope == scope }
         #expect(Set(group.map { $0.author.name }).count > 1)
@@ -42,15 +50,16 @@ import UIKit
 @MainActor @Test func postDraftAndReactionsAreLocal() throws {
     let author = PostAuthor("小文")
     var draft = PostDraft(title: "  海边见 ", text: "  \n  ", cover: .coast)
-    #expect(draft.preview(by: author) == nil)
+    #expect(draft.preview(by: author, in: .friends) == nil)
     draft.text = " 骑了十公里。\n明天继续。 "
-    let post = try #require(draft.preview(by: author))
-    #expect(post.scope == .team && post.cover == .coast)
+    let post = try #require(draft.preview(by: author, in: .friends))
+    #expect(post.scope == .friends && post.cover == .coast)
     #expect(post.headline == "海边见" && post.author.name == "小文")
     #expect(post.text == "骑了十公里。\n明天继续。")
     draft.title = ""
     draft.cover = nil
-    let note = try #require(draft.preview(by: author))
+    let note = try #require(draft.preview(by: author, in: .community))
+    #expect(note.scope == .community)
     #expect(note.cover == nil && note.headline == post.text)
     #expect(note.id != post.id)
     #expect(post.addComment("  \n ", by: author) == nil)

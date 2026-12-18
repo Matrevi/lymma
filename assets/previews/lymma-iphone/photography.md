@@ -1,6 +1,6 @@
 # Lymma · iPhone 前端摄影
 
-以下六份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
+以下七份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
 
 ## [lymma-exercises](../../../apps/ios/Resources/Photography.xcassets/lymma-exercises.imageset/lymma-exercises.png)
 
@@ -51,3 +51,11 @@ Create ONE original high-resolution square 1:1 PHOTOGRAPHIC contact sheet for lo
 ## 社群头像与显示方式
 
 十二个头像取自仓库的[角色素材](../../avatars/README.md)，编号 01 到 12。手机资源目录使用同名原图，个人发帖沿用「我的」中的照片。每张训练图集在运行时按象限读取，按各帖构图等比裁切。列表和详情共用封面，发帖选图时才以正方形显示。没有读取用户相册。
+
+## [lymma-posts-friends](../../../apps/ios/Resources/Photography.xcassets/lymma-posts-friends.imageset/lymma-posts-friends.png)
+
+两列两行，按行依次为结伴约跑、乒乓球、骑行间歇与公园拉伸。只用于 iPhone 前端。人物、场景和账号均为虚构。
+
+```text
+Create ONE original high-resolution square 1:1 PHOTOGRAPHIC contact sheet for local iPhone fitness community posts, EXACTLY four individual perfectly equal SQUARE full-bleed photographs in a strict TWO by TWO GRID. Important: four image quadrants meet exactly at center x 50%, y 50%, NO white gutters at all, no edges, no frames, no margins, no text, no symbols, no logos, no watermark, no UI, no letters or captions in any photo. Different fully clothed fictional adult recreational athletes, correct human anatomy, believable isolated training scenes, different natural settings. Authentic lifestyle sports photos taken by friends, candid, tastefully composed, beautiful real colors and lighting, photographic detail on sports kit, realistic daylight. Do not make an illustration or shiny ads. Use atmospheric surroundings and tiny people where appropriate. The subject of each image must fit within its center 70% so it can be cropped to a vertical 4:5 OR horizontal 3:2. Each quadrant MUST BE A DIFFERENT SQUARE PICTURE, no extra divisions, highest resolution. TOP LEFT photo: two adult East Asian women friends with ponytails running side by side away from us, one in a white running hoodie one in a charcoal running hoodie, both in long dark running pants with white running shoes. Whole body visible from the back, both in center of frame, on a vivid red oval athletics track, glowing warm apricot dusk sky, distant small city silhouettes and a stadium light pole; spontaneous shot from another runner, in motion. TOP RIGHT photo: still life close-up of TWO TABLE TENNIS paddles, one red and one black with wooden handles, one white ping-pong ball close to them, on a deep rich blue indoor TABLE TENNIS TABLE, the net is softly out of focus far behind. Warm side light from a high window, shadows of window panes on the table. Both paddles are normal solid smooth rubber ping-pong bats. Bottom LEFT photo: at a morning ride stop, two matte cycling helmets, white and charcoal, resting on a small slatted wooden cafe table with two plain takeaway coffee cups and two road bikes parked by a railing behind, clear morning sunlight, vivid blue sea, still life. Bottom RIGHT photo: adult East Asian woman fully clothed, wearing a sage-green short sleeve exercise top and navy full length athletic pants, doing a side bending upper body stretch while seated cross-legged on a blue yoga mat on a green lawn in a city park with trees, her right arm raised above her head, warm golden sun streaming through foliage, medium-wide action shot. No typography or interface. Balanced warm color photography. Exactly 4 separate squares, two rows two columns touching each other directly.
+```

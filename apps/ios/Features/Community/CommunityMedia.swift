@@ -4,9 +4,14 @@ enum TrainingCover: String, CaseIterable {
     case studio = "窗边训练", river = "江边晨跑", climb = "抱石", pool = "游泳"
     case coast = "海岸骑行", core = "平板支撑", basketball = "篮球", trail = "徒步"
     case badminton = "羽毛球", boxing = "拳击", rope = "跳绳", pull = "引体向上", tennis = "网球"
+    case jog = "结伴夜跑", table = "乒乓球", coffee = "骑行小憩", stretch = "公园拉伸"
 
     var source: (name: String, tile: Int?) {
         switch self {
+        case .jog: ("lymma-posts-friends", 0)
+        case .table: ("lymma-posts-friends", 1)
+        case .coffee: ("lymma-posts-friends", 2)
+        case .stretch: ("lymma-posts-friends", 3)
         case .studio: ("lymma-studio", nil)
         case .river: ("lymma-posts-outdoor", 0)
         case .climb: ("lymma-posts-outdoor", 1)
@@ -26,11 +31,11 @@ enum TrainingCover: String, CaseIterable {
     var ratio: CGFloat {
         switch self {
         case .studio: 1.5
-        case .river, .boxing, .basketball: 0.8
+        case .river, .boxing, .basketball, .jog: 0.8
         case .climb, .badminton, .pull: 0.9
-        case .coast, .tennis: 1.15
-        case .pool, .core, .trail: 1.35
-        case .rope: 1
+        case .coast, .tennis, .coffee: 1.15
+        case .pool, .core, .trail, .table: 1.35
+        case .rope, .stretch: 1
         }
     }
 }

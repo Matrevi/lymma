@@ -2,7 +2,9 @@
 
 涉及范围 `apps`
 
-## 需求与边界
+当前分区、发帖去向和验收以[好友与社区](#好友与社区)为准，首版的设计和验证记录保留供对照。
+
+## 首版需求与边界
 
 在 iPhone 前端把[社群](pf-iphone-frontend.md)的单列动态改为双列瀑布流。用户先看训练照片和短标题，点开感兴趣的内容阅读作者的训练经历，返回原位置继续浏览。参考用户提供的图片只取两列等宽、竖向错开和图片优先的阅读方式。文字、作者和照片均用项目素材或新编的运动内容。
 
@@ -57,3 +59,33 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 ### 未验证项
 
 `xcrun devicectl list devices` 显示已配对的 iPhone 15 Pro Max 不可用，`xcrun xcdevice list` 也报告离线。本次未安装、启动或卸载真机应用。后续在设备连接并解锁后原位安装，复核长图滚动、返回位置、评论和收藏。VoiceOver 顺序、降低透明度、减弱动态效果、iOS 18 运行和手机手表配对验收仍待人工复核。
+
+## 好友与社区
+
+[ImageGen 浅深色对照稿](../../assets/previews/lymma-iphone/lymma-friends-community-design.png) · [运行截图](../../assets/previews/lymma-iphone/index.html)
+
+### 需求与范围
+
+本次调整取代上文的旧分区与发布去向。保留底部「社群」入口和原生分段选择器。从左到右为「好友」「社区」，默认打开社区。先用 ImageGen 对照两栏的浅色与深色，再实现 iPhone 前端。照片主导双列瀑布流，保留完整故事与操作，不加推荐原因、互关徽章、关注按钮或说明条。
+
+- 好友用互相关注的虚构作者展示训练近况。同一个人会再次出现，昵称和头像保持一致。照片以约跑、打球、骑行和户外练习等生活场景为主。社区按预先排好的运动图文展示推荐效果，强调项目和作者的多样性。两栏共用卡片、详情和大字单列回退。
+- 「＋」跟随正在浏览的分区。编辑与预览均显示当前去向和仅本次可见的说明。确认后在该分区首位显示自己的动态并退出收藏筛选。取消不改变列表。收藏筛选只显示该分区内容，切换分区后从列表顶部浏览，仍可退出空收藏。阅读详情后返回原位置。
+- 只使用合成照片、本机预置作者和本次会话的界面状态。不接入关注关系服务、推荐算法、相册、训练数据或真实发布。应用重启后恢复原始图文。其他标签的名称与功能保持不变，同步「我的」里已有的隐私说明。
+
+### 验收条件
+
+1. 明暗两套外观分别查看好友与社区。首屏由不同训练照片组成，互关作者重复出现时资料相同，陌生人的推荐帖不出现在好友列表。只切换内容，不重复标题或另加一层玻璃。
+2. 两栏都能进入对应详情，分别测试收藏、筛选、空状态和发帖回到当前范围。检查纯文字与图片预览，隐私说明标明实际可见范围。
+3. 运行模拟器单测和界面回归，更新离线图库和模块说明，验证真机签名。指定设备可用时直接覆盖安装，报告未验证项。
+
+### 好友与社区验证
+
+2026-12-19，先对照两张旧版模拟器截图生成[双分区概念稿](../../assets/previews/lymma-iphone/lymma-friends-community-design.png)，再单独生成[好友配图](../../assets/previews/lymma-iphone/photography.md#lymma-posts-friends)。列表和详情使用原生 SwiftUI 排版，评审图不进入应用。采用 3 个固定互关身份、7 篇好友近况和 10 篇社区故事。本人预览由当前入口决定，只保留在该分区。作者头像跨帖子复用，17 篇均有独立封面。
+
+- 先运行新增的 `testFriendAndCommunityFeeds`，旧版找不到两个新分区。更新后验证社区默认选中、好友切换、约跑全文、收藏与空状态隔离、发帖预览和新帖归属。社区发帖由 `testPublishPreviewAndHide` 验证。内容变长后以列表末尾的网球帖复核返回位置。
+- 初次切换会把分段选择器对齐滚动区顶部，收起导航大标题。改用包含顶部间距的整个内容区作为滚动目标。新增断言比较切换前后的首张照片起点，允许两点误差。
+- iPhone 17e 模拟器在 `xcrun simctl ui <设备> appearance light` 与 `dark` 下，分别执行 `xcodebuild test` 与 `test-without-building`，指定 `-only-testing:PhoneUITests/FrontendTests/testFriendAndCommunityFeeds` 和 `-only-testing:PhoneUITests/FrontendTests/testTrainingStoriesAndComments`，两组均通过。用 `xcrun xcresulttool export attachments` 取得[实测图](pf-iphone-design-preview.md#好友与社区复核)。
+- 另在隔离工程副本遍历全部 7 篇好友动态，逐一验证可打开、正文内容与配图。将 iPhone 17e 设为深色、增强对比度和最大辅助字号，切换「社区」与「好友」，核实两列改为单列并可读详情，评论和收藏入口可点。复核后恢复原系统设置。额外遍历与辅助字号检查仅用于这次评审。
+- `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'generic/platform=iOS' build` 与 `codesign --verify --deep --strict` 通过。签名信息及个人工程配置均留在本机。
+- `make check` 38 项、`git diff --check` 与 `git diff --cached --check` 通过。`make overlap BASE=origin/main` 对 `25724ef` 重叠路径为 0。使用与本地逐文件比对的 iPhone 源码和仓库原始工程、手表方案执行 `make ci BASE=origin/main`，A、B、C、F 通过。共享包 4 项，iPhone 单测 14 项、界面 15 项，手表单测 2 项、界面 1 项，双端构建、嵌入检查和夹具联测 2 项均通过。E 需要配对真机人工验收，整体退出码 2。
+- `xcrun devicectl list devices` 和 `xcrun xcdevice list` 均显示已配对 iPhone 15 Pro Max 不可用，未覆盖安装、卸载或启动。真机、iOS 18、VoiceOver、降低透明度与减弱动态效果仍待复核。

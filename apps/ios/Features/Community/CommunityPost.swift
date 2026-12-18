@@ -1,16 +1,20 @@
 import SwiftUI
 
 enum CommunityScope: String, CaseIterable {
-    case team = "小队", discovery = "发现"
+    case friends = "好友", community = "社区"
+
+    var destination: String { self == .friends ? "好友动态" : "社区" }
 }
 
 struct PostAuthor {
     let name: String
     let avatar: String?
+    let isMutual: Bool
 
-    init(_ name: String, avatar: String? = nil) {
+    init(_ name: String, avatar: String? = nil, isMutual: Bool = false) {
         self.name = name
         self.avatar = avatar
+        self.isMutual = isMutual
     }
 }
 
@@ -43,14 +47,15 @@ final class CommunityPost: Identifiable {
     var headline: String { title.isEmpty ? text : title }
 
     init(id: String = UUID().uuidString, author: PostAuthor, title: String, text: String,
-         cover: TrainingCover?, scope: CommunityScope = .team, likes: Int = 0,
+         cover: TrainingCover?, previewScope: CommunityScope? = nil, likes: Int = 0,
          comments: [PostComment] = []) {
         self.id = id
         self.author = author
         self.title = title
         self.text = text
         self.cover = cover
-        self.scope = scope
+        // 本人预览跟随发帖入口，预置故事按虚构作者的互关关系分区。
+        scope = previewScope ?? (author.isMutual ? .friends : .community)
         originalLikes = likes
         self.comments = comments
     }
@@ -72,10 +77,11 @@ struct PostDraft {
 
     var canPreview: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    @MainActor func preview(by author: PostAuthor) -> CommunityPost? {
+    @MainActor func preview(by author: PostAuthor, in scope: CommunityScope) -> CommunityPost? {
         guard canPreview else { return nil }
         return CommunityPost(author: author, title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                             text: text.trimmingCharacters(in: .whitespacesAndNewlines), cover: cover)
+                             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                             cover: cover, previewScope: scope)
     }
 }
 
@@ -88,11 +94,11 @@ extension CommunityPost {
         let chuan = PostAuthor("林川", avatar: "06")
         let lu = PostAuthor("露西", avatar: "07")
         let hao = PostAuthor("大浩", avatar: "02")
-        let ye = PostAuthor("叶子", avatar: "08")
-        let ji = PostAuthor("吉米", avatar: "09")
+        let ye = PostAuthor("叶子", avatar: "08", isMutual: true)
+        let ji = PostAuthor("吉米", avatar: "09", isMutual: true)
         let yu = PostAuthor("小鱼", avatar: "11")
         let yang = PostAuthor("杨杨", avatar: "12")
-        let chen = PostAuthor("老陈", avatar: "10")
+        let chen = PostAuthor("老陈", avatar: "10", isMutual: true)
         return [
             CommunityPost(id: "studio", author: nan, title: "窗边的一平米健身房",
                 text: "早上把茶几往旁边挪了一点，正好铺开一张垫子。\n\n今天练了单臂划船和弯举。最后一组换了轻一点的重量，动作反而更稳了。练完正好晒到太阳，差点在垫子上睡着。\n\n你们在家都在哪儿练？",
@@ -119,24 +125,39 @@ extension CommunityPost {
             CommunityPost(id: "court", author: hao, title: "球场亮灯前的最后一投",
                 text: "好久没凑齐人了，今晚刚好能打三对三。说好先进五球就散，结果输了的那边总说再来一局。\n\n照片里的球弹框了。补篮进了，也算赢。",
                 cover: .basketball, likes: 64),
+            CommunityPost(id: "jog", author: ye, title: "边聊边跑，五公里",
+                text: "约好六点在操场门口碰面。她还带了两根发绳，说上次看我跑到一半，一直在跟头发较劲。\n\n从第一圈就开始聊周末去哪儿，聊到操场亮灯。手表上刚好五公里，地方还没定下来。",
+                cover: .jog, likes: 8, comments: [
+                    PostComment(ji, "下次来球馆吧，拍子我带！"),
+                    PostComment(chen, "明晚我也能赶上最后两圈。")
+                ]),
+            CommunityPost(id: "table", author: ji, title: "今晚球台见",
+                text: "今天下班早，抢到了靠窗这张球台。两块球拍，一盒新球，都准备好了。\n\n上回说好打到十一分就换人，结果捡球的时间比打球还长。今晚咱们先试试能不能对拉十个？",
+                cover: .table, likes: 6, comments: [PostComment(ye, "给我留那块红色的！")]),
             CommunityPost(id: "trail", author: ye, title: "翻过山脊，云在脚下",
                 text: "雾大的时候连前面的人都快看不见了。我们干脆在岔路口停了一会儿，分完面包，风把雾吹开了。\n\n后面这段山脊走得特别慢。每走几十步，大家就又掏出了相机。",
-                cover: .trail, scope: .discovery, likes: 96, comments: [PostComment(chuan, "这段路看起来太舒服了。")]),
+                cover: .trail, likes: 14, comments: [PostComment(chen, "这段路看起来太舒服了。")]),
             CommunityPost(id: "shuttle", author: ji, title: "从接不到球，到连续对拉 20 拍",
                 text: "这次和搭档约好，先不计分，看看一颗球能在空中待多久。\n\n第一个球打了三拍就落地，最后一次我们一起数到了二十。开心得比赢一局还大声。",
-                cover: .badminton, scope: .discovery, likes: 38),
+                cover: .badminton, likes: 12),
+            CommunityPost(id: "stretch", author: ye, title: "把垫子搬到树下",
+                text: "跑完没急着回去，找了块树荫坐下来拉伸。风一吹，树影也跟着在垫子上晃。\n\n下次得多带一张垫子。今天有人陪着我坐在草地上，起来时背后全是草。",
+                cover: .stretch, likes: 9),
+            CommunityPost(id: "coffee", author: chen, title: "骑到海边喝杯咖啡",
+                text: "早上六点出发，沿着海边一直往东骑。过了灯塔，那家小店刚好开门。\n\n两辆车靠在栏杆上，我们坐着听了一整首歌的海浪。回程换我在前面挡风。",
+                cover: .coffee, likes: 11, comments: [PostComment(ji, "下周日还走这条线吗？")]),
             CommunityPost(id: "boxing", author: yu, title: "拳馆里的一分钟",
                 text: "第一次跟着铃声练沙袋，前半分钟打得特别起劲，后半分钟光顾着找节奏了。\n\n最后一轮我只练了前手直拳。听到几下清脆的声音，教练在旁边也笑了。",
-                cover: .boxing, scope: .discovery, likes: 61),
+                cover: .boxing, likes: 61),
             CommunityPost(id: "rope", author: yang, title: "一根跳绳，三首老歌",
                 text: "从抽屉里翻出以前的跳绳，带去操场才发现手柄还缠着旧胶带。\n\n第一首歌磕磕绊绊，第二首开始能跟上鼓点，第三首终于又跳出了久违的交叉步。",
-                cover: .rope, scope: .discovery, likes: 23),
+                cover: .rope, likes: 23),
             CommunityPost(id: "pull", author: chen, title: "我的第一个完整引体向上",
                 text: "上个月还得借助弹力带。今天热完身，想试试自己能拉多高，没想到下巴真的过杠了。\n\n第二次只到一半，还是把第一次的视频看了八遍。",
-                cover: .pull, scope: .discovery, likes: 125),
+                cover: .pull, likes: 18),
             CommunityPost(id: "tennis", author: nan, title: "练了半筐球，终于发进内角",
                 text: "今天给自己定了个小目标，把发球落点放在内角。开始不是下网就是出界，后来把抛球放慢，终于连着进了三个。\n\n捡完球才发现，今天在底线站了快一个小时。",
-                cover: .tennis, scope: .discovery, likes: 44)
+                cover: .tennis, likes: 44)
         ]
     }
 }
