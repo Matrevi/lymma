@@ -1,0 +1,533 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4AC3AD4362EC2E559531EC64 /* WatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47704265804E85A1642C6330 /* WatchApp.swift */; };
+		5BB85300F76264EB010CC948 /* RepCore in Frameworks */ = {isa = PBXBuildFile; productRef = BE63E879D22A3100A6C04E77 /* RepCore */; };
+		67357D8D82C5B2CC2104B1B6 /* PhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E840BF1CD871B9FA857E30D /* PhoneApp.swift */; };
+		68C51B98EAD46AE1DA35CCF4 /* SetJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE939EE609783BA6738966FB /* SetJournal.swift */; };
+		A1F80137576092DEBD138817 /* WorkoutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00950CF8B93C6A8FF34FFC43 /* WorkoutRecorder.swift */; };
+		A4E52DFFAF1EB04BD856CF09 /* CameraCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = D996639E238B249B0F14CD92 /* CameraCoach.swift */; };
+		D437DC50B3A3F1358614F89C /* RepMateWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FCDF6465911283A59BAB46E9 /* RepMateWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E3FAEBC36FA76BD23393085C /* HealthReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BDFA2EE7AA132B1125C207 /* HealthReader.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		150195F45171CE04F71756A6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5F2F30D2060FD82A47E15F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DAF0BAC19742EF6BD7D1A214;
+			remoteInfo = RepMateWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5CF89434059787EEA3310501 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				D437DC50B3A3F1358614F89C /* RepMateWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		00950CF8B93C6A8FF34FFC43 /* WorkoutRecorder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutRecorder.swift; sourceTree = "<group>"; };
+		02C002B1D7B7CE21C07217E2 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		10BDFA2EE7AA132B1125C207 /* HealthReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HealthReader.swift; sourceTree = "<group>"; };
+		3AAF3F90CCD4A5A7BC23AAD1 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		46EC7C6D345A0492DD034855 /* RepMate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RepMate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		47704265804E85A1642C6330 /* WatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchApp.swift; sourceTree = "<group>"; };
+		5B89E6E20EBEBA94DF02516B /* Config.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		65FCA3A554CFE57A07567C0B /* Health.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Health.entitlements; sourceTree = "<group>"; };
+		8E840BF1CD871B9FA857E30D /* PhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneApp.swift; sourceTree = "<group>"; };
+		AF4AC3FEDD392C18397F4877 /* Health.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Health.entitlements; sourceTree = "<group>"; };
+		CE939EE609783BA6738966FB /* SetJournal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SetJournal.swift; sourceTree = "<group>"; };
+		D996639E238B249B0F14CD92 /* CameraCoach.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraCoach.swift; sourceTree = "<group>"; };
+		FCDF6465911283A59BAB46E9 /* RepMateWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RepMateWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2FA632504304FDBB6703FDB8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BB85300F76264EB010CC948 /* RepCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		947AF9F9DECE779445D35F05 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1140B539CD6C20B83D397B45 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				46EC7C6D345A0492DD034855 /* RepMate.app */,
+				FCDF6465911283A59BAB46E9 /* RepMateWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		12C29BA2F9A45DF5857F772B /* Apps */ = {
+			isa = PBXGroup;
+			children = (
+				2DFF2C9FB6FE7C1DE748071C /* Phone */,
+				34E354188B5C8841F327BA09 /* Watch */,
+			);
+			name = Apps;
+			path = apps;
+			sourceTree = "<group>";
+		};
+		2DFF2C9FB6FE7C1DE748071C /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				D996639E238B249B0F14CD92 /* CameraCoach.swift */,
+				65FCA3A554CFE57A07567C0B /* Health.entitlements */,
+				10BDFA2EE7AA132B1125C207 /* HealthReader.swift */,
+				02C002B1D7B7CE21C07217E2 /* Info.plist */,
+				8E840BF1CD871B9FA857E30D /* PhoneApp.swift */,
+				CE939EE609783BA6738966FB /* SetJournal.swift */,
+			);
+			name = Phone;
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		34E354188B5C8841F327BA09 /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				AF4AC3FEDD392C18397F4877 /* Health.entitlements */,
+				3AAF3F90CCD4A5A7BC23AAD1 /* Info.plist */,
+				47704265804E85A1642C6330 /* WatchApp.swift */,
+				00950CF8B93C6A8FF34FFC43 /* WorkoutRecorder.swift */,
+			);
+			name = Watch;
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		5EF3EC31AD7E72845B848A2B = {
+			isa = PBXGroup;
+			children = (
+				1140B539CD6C20B83D397B45 /* Products */,
+				9871A0394FA2235E62C90A5E /* Frameworks */,
+				5B89E6E20EBEBA94DF02516B /* Config.xcconfig */,
+				12C29BA2F9A45DF5857F772B /* Apps */,
+			);
+			sourceTree = "<group>";
+		};
+		9871A0394FA2235E62C90A5E /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DAF0BAC19742EF6BD7D1A214 /* RepMateWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 45C3B5F87A9718E23D599F76 /* Build configuration list for PBXNativeTarget "RepMateWatch" */;
+			buildPhases = (
+				FAEF1A292302BC8D929D766E /* Sources */,
+				947AF9F9DECE779445D35F05 /* Frameworks */,
+				106AB8330E81067F57EA3575 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RepMateWatch;
+			productName = RepMateWatch;
+			productReference = FCDF6465911283A59BAB46E9 /* RepMateWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DC18A26806972CE053BFDB3A /* RepMate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9C48099BFD1F4E0EFE9174A3 /* Build configuration list for PBXNativeTarget "RepMate" */;
+			buildPhases = (
+				D893E72FEBF8B66DDF2BB97E /* Sources */,
+				2FA632504304FDBB6703FDB8 /* Frameworks */,
+				1FF79FAC87253900620A0C6C /* Resources */,
+				5CF89434059787EEA3310501 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				853C6B5A1C524F621617B290 /* PBXTargetDependency */,
+			);
+			name = RepMate;
+			packageProductDependencies = (
+				BE63E879D22A3100A6C04E77 /* RepCore */,
+			);
+			productName = RepMate;
+			productReference = 46EC7C6D345A0492DD034855 /* RepMate.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A5F2F30D2060FD82A47E15F8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 9616820F11CE7C946175F612 /* Build configuration list for PBXProject "RepMate" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5EF3EC31AD7E72845B848A2B;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				DDC86DA70D6F2F96880CE90F /* XCLocalSwiftPackageReference "RepCore" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 1140B539CD6C20B83D397B45 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DC18A26806972CE053BFDB3A /* RepMate */,
+				DAF0BAC19742EF6BD7D1A214 /* RepMateWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		106AB8330E81067F57EA3575 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1FF79FAC87253900620A0C6C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D893E72FEBF8B66DDF2BB97E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4E52DFFAF1EB04BD856CF09 /* CameraCoach.swift in Sources */,
+				E3FAEBC36FA76BD23393085C /* HealthReader.swift in Sources */,
+				67357D8D82C5B2CC2104B1B6 /* PhoneApp.swift in Sources */,
+				68C51B98EAD46AE1DA35CCF4 /* SetJournal.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FAEF1A292302BC8D929D766E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4AC3AD4362EC2E559531EC64 /* WatchApp.swift in Sources */,
+				A1F80137576092DEBD138817 /* WorkoutRecorder.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		853C6B5A1C524F621617B290 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = RepMateWatch;
+			target = DAF0BAC19742EF6BD7D1A214 /* RepMateWatch */;
+			targetProxy = 150195F45171CE04F71756A6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		40104A4EF68241AE4B620F58 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B89E6E20EBEBA94DF02516B /* Config.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = apps/Phone/Health.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/Phone/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "练伴";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		499848FEA3D8415DCE86B0AA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		6242D89F68D2CC299D54B8A5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B89E6E20EBEBA94DF02516B /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				CODE_SIGN_ENTITLEMENTS = apps/Watch/Health.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/Watch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "练伴";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_BUNDLE_ID).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		9BA30CCBC33FE219010EC901 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B89E6E20EBEBA94DF02516B /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				CODE_SIGN_ENTITLEMENTS = apps/Watch/Health.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/Watch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "练伴";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_BUNDLE_ID).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		9D037EB0F4E67DDD5ABB37F1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B89E6E20EBEBA94DF02516B /* Config.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = apps/Phone/Health.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/Phone/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "练伴";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B605DD75D78CF147CE890E3C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		45C3B5F87A9718E23D599F76 /* Build configuration list for PBXNativeTarget "RepMateWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9BA30CCBC33FE219010EC901 /* Release */,
+				6242D89F68D2CC299D54B8A5 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9616820F11CE7C946175F612 /* Build configuration list for PBXProject "RepMate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				499848FEA3D8415DCE86B0AA /* Debug */,
+				B605DD75D78CF147CE890E3C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9C48099BFD1F4E0EFE9174A3 /* Build configuration list for PBXNativeTarget "RepMate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9D037EB0F4E67DDD5ABB37F1 /* Release */,
+				40104A4EF68241AE4B620F58 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DDC86DA70D6F2F96880CE90F /* XCLocalSwiftPackageReference "RepCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = packages/RepCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BE63E879D22A3100A6C04E77 /* RepCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DDC86DA70D6F2F96880CE90F /* XCLocalSwiftPackageReference "RepCore" */;
+			productName = RepCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A5F2F30D2060FD82A47E15F8 /* Project object */;
+}
