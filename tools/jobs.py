@@ -102,9 +102,13 @@ def run(job, scopes):
         raise Blocked('需要配对真机验收。按 docs/verification.md 记录提交、机型和结果')
     elif job == 'F':
         targets = scopes & {'services/community', 'services/inference'}
-        if not scopes or 'repo' in scopes or scopes & {'apps', 'packages/training-core'}:
+        if scopes & {'apps', 'packages/training-core'}:
             targets.add('tests/integration')
         for folder in sorted(targets or {'tests/integration'}):
             suite(folder)
+    elif job == 'G':
+        executable('docker')
+        from .containers import verify
+        verify()
     else:
         raise ValueError(f'未知检查项 {job}')

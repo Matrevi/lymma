@@ -1,0 +1,20 @@
+{
+  "uid": "lymma-services",
+  "title": "Lymma 服务状态",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "可采集与基础服务就绪状态（1 正常，0 异常）",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 10},
+      "datasource": {"type": "prometheus", "uid": "lymma"},
+      "targets": [
+        {"refId": "A", "expr": "up{job=\"lymma\"}", "legendFormat": "{{instance}} 可采集"},
+        {"refId": "B", "expr": "lymma_service_ready{job=\"lymma\"}", "legendFormat": "{{instance}} 已就绪"}
+      ]
+    }
+  ]
+}

@@ -13,6 +13,7 @@
 | `make overlap` | [只读比较两条分支的改动路径](../docs/specs/team-collaboration.md)，提示主写和复核人。默认比较本地的 `origin/main`，可用 `BASE` 指定同伴分支 |
 | `make plan BASE=origin/main` | 输出从目标分支到工作区的检查项并集，含未跟踪文件和改名前后的路径 |
 | `make ci BASE=origin/main` | 检查规格并运行本次变更涉及的任务。真机验收需另行记录 |
+| `make docker-config` / `make docker-smoke` | 检查三种配置，或在一次性项目中构建并演练，详见 [Docker 手册](../docker/README.md) |
 | `make dist` / `make verify-dist` | 从干净提交生成仓库包，或对照当前提交校验已有包 |
 
 检查与调度命令的 `BASE` 默认为 `HEAD`，只检查尚未提交的差异。审查已提交的变更请指定真实基线，如 `BASE=HEAD~1` 或目标分支的提交 ID。`BASE=all` 按现有文件全量检查。`build/checks.json` 记录 A 的结果和调度范围，不代表产品验收通过。`make overlap` 单独使用 Git 引用或提交，先 `git fetch origin` 更新本地引用。
@@ -27,11 +28,14 @@
 | D 备份 | 备份接口、存储迁移或客户端映射变更 | 隔离数据库验证白名单、账号隔离、幂等、恢复和删除。协议变更追加客户端兼容测试 |
 | E 真机 | 应用候选或传感器、权限、后台与通信行为变更 | 配对设备执行 D01–D12。界面变更按影响范围补测 UI01–UI08 |
 | F 联测 | 动作、内容、身体摘要、识图或社区变更 | 从 [F01–F17](../docs/verification.md) 选择相关场景。使用合成轨迹、模拟模型响应和隔离服务 |
+| G 容器 | `docker/` 非文档、`tools/containers.py`、社区与推理的 Python 或 Dockerfile、`services/runtime/` 与 `services/.dockerignore` | 合成模板检查、隔离构建、入口探测、卷持久化、快照恢复与清理 |
 
 - 功能实现必须同时更新 `docs/specs/` 下对应范围的规格与执行记录。`SCOPE` 可取 `repo`、`apps`、`packages/training-core` 或对应的 `services/<服务名>`，多个范围用空格分隔。文档和规格草稿可先独立提交。人工评审核对开发顺序与内容。
 - 仓库工具及配置使用 `repo`。业务代码按目录调度。[素材目录](../assets/README.md)中的 `badges/`、`previews/` 和 `media/` 只执行 A。Logo、角色图层和其他应用素材触发双端验证。无法分类的实现走全量检查。
 - B 执行共享包 `swift test`。C 使用 `XCODE_PROJECT`、`IOS_SCHEME`、`WATCH_SCHEME` 选择工程和共享方案，默认值依次为 `apps/lymma.xcodeproj`、`lymma` 和 `lymma-watch`。指定 `IOS_SIMULATOR_ID`、`WATCH_SIMULATOR_ID` 运行模拟器测试、未签名构建和手表嵌入检查。
 - D 调用 `services/sync`，F 调用受影响的社区或识图目录及适用的 `tests/integration`。各目录需实现 `make test-ci` 并写出 `JUNIT_FILE` 指定的报告。零用例、全部跳过或失败均不通过。
+- 社区和推理的 F 使用 Python 3.13 或 3.14、venv 和带哈希的锁文件，各自执行回环 HTTP 测试。共享运行时和构建清单变更同时验证两服务。只有服务、容器和仓库工具变更时不调度跨端联测，应用、训练包、入包素材或联测代码同改时保留对应联测。现有服务测试只覆盖[容器规格](../docs/specs/docker-foundation-v1.md)，不计入 F01–F17 业务证据。
+- G 使用 `linux && docker-isolated` 一次性节点，安装 Docker、Compose、Buildx 和 Python 3.9+。工作区与 Docker 引擎须在同一隔离环境，允许下载公开依赖。不得把共享宿主机的 Docker 接口、真实数据或发布凭据交给 PR。节点销毁时回收临时磁盘。该检查不发布镜像或连接生产。
 - 可单跑 `python3 -m tools.repo job --job B` 等专项检查。Python 入口以 1 表示失败、2 表示受阻。缺少工程或执行环境时不可跳过必需检查。E 依[真机矩阵](../docs/verification.md)人工验收。
 
 ## Gitee 接入 Jenkins

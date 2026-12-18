@@ -1,0 +1,12 @@
+# 仅供发布候选校验。HTTPS 由受控的外部入口终止。
+services:
+  community:
+    image: "${LYMMA_COMMUNITY_REPOSITORY:?missing community repository}@sha256:${LYMMA_COMMUNITY_SHA256:?missing community digest}"
+    restart: unless-stopped
+  inference:
+    image: "${LYMMA_INFERENCE_REPOSITORY:?missing inference repository}@sha256:${LYMMA_INFERENCE_SHA256:?missing inference digest}"
+    restart: unless-stopped
+  gateway:
+    ports:
+      - "127.0.0.1:${LYMMA_PORT:-28080}:8080"
+    restart: unless-stopped

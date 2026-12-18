@@ -1,0 +1,13 @@
+**
+!runtime/
+runtime/*
+!runtime/__init__.py
+!runtime/requirements.lock
+!community/
+community/*
+!community/app.py
+!community/store.py
+!community/backup.py
+!inference/
+inference/*
+!inference/app.py

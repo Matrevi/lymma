@@ -13,6 +13,13 @@ help:
 	@echo 'make doctor     查看工具链与产品工程是否就绪'
 	@echo 'make dist       从干净提交生成仓库交付包'
 	@echo 'make verify-dist  对照当前提交复核交付包'
+	@echo 'make docker-{config,up,ps,monitor,down,smoke}   服务联调与验收'
+	@echo 'make docker-{backup,restore-check,prod-check}    快照、恢复与候选检查'
 
 check test plan overlap ci spec sync-agents doctor dist verify-dist:
 	@$(PYTHON) -m tools.repo $@
+
+DOCKER_TASKS := config up down ps monitor smoke backup restore-check prod-check
+.PHONY: $(addprefix docker-,$(DOCKER_TASKS))
+$(addprefix docker-,$(DOCKER_TASKS)):
+	@$(PYTHON) -m tools.containers $(patsubst docker-%,%,$@)

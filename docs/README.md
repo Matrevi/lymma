@@ -16,6 +16,7 @@
 | --- | --- |
 | 训练中断、重复保存与版本升级 | [端侧实现](production/client.md) · [首个 Swift 任务与测试](production/journal-commit.md) |
 | 账号、社区与模型服务 | [隔离、重放、删除和费用控制](production/services.md) |
+| Docker 服务联调 | [执行手册](../docker/README.md) · [运行范围与验收记录](specs/docker-foundation-v1.md) |
 | 生产候选与值班 | [指标、容量、发布与灾备](production/operations.md) · [PRD01–18 和判定单](production/verification.md) |
 
 ## 按功能查阅
