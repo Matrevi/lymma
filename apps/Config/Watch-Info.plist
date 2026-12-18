@@ -18,5 +18,7 @@
     <string>Lymma 在您确认结束训练后将本次力量训练写入 Apple 健康。</string>
     <key>NSMotionUsageDescription</key>
     <string>Lymma 仅在力量训练进行期间采样腕部运动趋势，暂停或结束后立即停止。</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Lymma 仅在您主动开始室外步行或跑步训练时使用定位记录距离、配速与路线，力量训练不采集定位。</string>
 </dict>
 </plist>

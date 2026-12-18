@@ -1,7 +1,7 @@
 import Foundation
 import TrainingCore
 
-/// 手机端观察到的 Apple Watch 配对、显式会话关联、队列积压与表端镜像快照。
+/// 手机端观察到的 Apple Watch 配对、显式会话关联、队列积压、候选片段、接收文件与表端镜像快照。
 struct PhoneLinkSnapshot: Sendable, Equatable {
     let isSupported: Bool
     let isPaired: Bool
@@ -15,6 +15,43 @@ struct PhoneLinkSnapshot: Sendable, Equatable {
     let watchMirror: WatchContextSnapshot?
     let telemetrySummary: WristTelemetrySummary
     let lastErrorMessage: String?
+    let candidateSegments: [MotionSegmentSummary]
+    let receivedRouteFiles: [URL]
+    let receivedMTraceFiles: [URL]
+
+    init(
+        isSupported: Bool,
+        isPaired: Bool,
+        isWatchAppInstalled: Bool,
+        isReachable: Bool,
+        linkedSessionID: UUID?,
+        pendingWatchProposal: SessionHandshake?,
+        pendingEventCount: Int,
+        isBacklogged: Bool,
+        requiresUpgrade: Bool,
+        watchMirror: WatchContextSnapshot?,
+        telemetrySummary: WristTelemetrySummary,
+        lastErrorMessage: String?,
+        candidateSegments: [MotionSegmentSummary] = [],
+        receivedRouteFiles: [URL] = [],
+        receivedMTraceFiles: [URL] = []
+    ) {
+        self.isSupported = isSupported
+        self.isPaired = isPaired
+        self.isWatchAppInstalled = isWatchAppInstalled
+        self.isReachable = isReachable
+        self.linkedSessionID = linkedSessionID
+        self.pendingWatchProposal = pendingWatchProposal
+        self.pendingEventCount = pendingEventCount
+        self.isBacklogged = isBacklogged
+        self.requiresUpgrade = requiresUpgrade
+        self.watchMirror = watchMirror
+        self.telemetrySummary = telemetrySummary
+        self.lastErrorMessage = lastErrorMessage
+        self.candidateSegments = candidateSegments
+        self.receivedRouteFiles = receivedRouteFiles
+        self.receivedMTraceFiles = receivedMTraceFiles
+    }
 
     static let initial = PhoneLinkSnapshot(
         isSupported: false,
@@ -28,7 +65,10 @@ struct PhoneLinkSnapshot: Sendable, Equatable {
         requiresUpgrade: false,
         watchMirror: nil,
         telemetrySummary: .unavailable,
-        lastErrorMessage: nil
+        lastErrorMessage: nil,
+        candidateSegments: [],
+        receivedRouteFiles: [],
+        receivedMTraceFiles: []
     )
 }
 
@@ -40,6 +80,7 @@ protocol PhoneWatchConnectivity: Sendable {
     func telemetryStream() async -> AsyncStream<WristTelemetryPacket>
     func setForegroundActive(_ active: Bool) async
     func launchWatchStrengthWorkout() async throws(TrainingFailure)
+    func launchWatchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure)
     @discardableResult
     func proposeSessionLink(_ sessionID: UUID) async throws(TrainingFailure) -> WatchControlReply
     @discardableResult
@@ -63,6 +104,19 @@ protocol PhoneWatchConnectivity: Sendable {
 }
 
 extension PhoneWatchConnectivity {
+    func launchWatchStrengthWorkout() async throws(TrainingFailure) {
+        try await launchWatchWorkout(kind: .strength)
+    }
+
+    func launchWatchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
+        switch kind {
+        case .strength:
+            try await launchWatchStrengthWorkout()
+        case .walking, .running:
+            throw .unavailable
+        }
+    }
+
     func sendWatchCommand(
         _ command: WatchControlCommand
     ) async throws(TrainingFailure) -> WatchControlReply {

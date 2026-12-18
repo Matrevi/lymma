@@ -8,7 +8,7 @@ WF 维护本规格，WB 与 PF 复核。遵循 [Apple 平台设计规范](../../
 
 本规格面向 watchOS 11+ 原生 SwiftUI 界面（对齐参考设备 Apple Watch Series 10 46 mm 并兼顾小表盘与辅助大字），仅消费冻结的 [WatchTraining](../../apps/watchos/Contracts/WatchTraining.swift) 与 [WatchStrengthSession](../../apps/watchos/Contracts/WatchStrengthSession.swift) 协议，不在界面层直接导入 HealthKit、CoreMotion 或 WatchConnectivity。
 
-**不包含的工作**：步行/跑步距离与配速页、表端独练自动计次算法、iPhone 侧相机与复盘页面、以及在 watchOS 11 上手工伪造逐帧折射特效。
+**不包含的工作**：iPhone 侧相机与复盘页面、室外地图瓦片绘制、未经核对的自动日记入账，以及在 watchOS 11 上手工伪造逐帧折射特效。有氧距离/配速规则与表端独练候选计次边界见 [Apple Watch 有氧步行跑步、路线压缩与表端独练候选计次](wb-watch-cardio-candidates.md)。
 
 ## 行为与异常
 
@@ -26,7 +26,22 @@ WF 维护本规格，WB 与 PF 复核。遵循 [Apple 平台设计规范](../../
 | 需调整 / 中断 / 升级提示 | `#FFAA66` 三角叹号 | 明确文字说明原因与下一步操作（如会话中断核对或升级客户端） |
 | 保存失败 / 破坏性结束 | `#FF827A` 圆叉 / 系统破坏性角色 | 写明「保存失败」或错误原因，禁止误报已保存 |
 
-在 watchOS 26+ SDK 可用时可按系统默认外观采用原生玻璃控件，watchOS 11+ 保持完全一致的页面层级、按钮角色、焦点顺序与操作语义；数字和状态文字始终保持清晰稳定底色。
+在 watchOS 26+ SDK 可用时可按系统默认外观采用原生玻璃控件（仅限悬浮控制区，且腕落或对比不足时自动回退至稳定实底），watchOS 11+ 保持完全一致的页面层级、按钮角色、焦点顺序与操作语义；数字和状态文字始终保持清晰稳定底色。
+
+### DESIGN.md 对齐扩展（跨小时计时、防连点、材质回退与多模式视图）
+
+为与最新 [Apple 平台设计规范](../../DESIGN.md)（`LymmaWatchTimer` 语义）及 [wb-watch-cardio-candidates.md](wb-watch-cardio-candidates.md) 保持一致，表端界面在既有单页与纵向分页骨架上增量扩展以下行为：
+
+1. **跨小时等宽计时（`ViewThatFits`）**：主屏计时使用 `ViewThatFits(in: .horizontal)` 为 `MM:SS` 与跨小时 `H:MM:SS` 分别提供最适排布并保留等宽数字（`.monospacedDigit()`），确保 `59:59 → 1:00:00` 切换与小表盘辅助大字下不截断、不引发下方主控按钮位移。
+2. **暂停 / 继续请求中防连点（`pending` 状态）**：点击「暂停」或「继续」后在收到新状态快照前进入 `pending` 态：保留当前已确认状态文字、禁用重复点击（防双发并发切换）、显示紧凑处理中指示，并向 VoiceOver 播报/标注「请求处理中」；收到新快照或失败回滚后解除锁定。
+3. **watchOS 26+ `.glass` 与实底回退**：系统支持 watchOS 26+ 时仅对次级操作胶囊等适配位采用 `.glass` 系统材质；当 `isLuminanceReduced == true`（腕落）、开启降低透明度或实测对比不足时立即回退至高对比实底，计时数字与状态标签永不叠折射。
+4. **空闲态活动模式选择器（`.idle`）**：在开始按钮上方提供系统原生选择器，支持用户显式选择「力量训练」「步行」或「跑步」（`WorkoutActivityKind`）。选择「力量训练」时可选预设待核对哑铃动作；选择「步行」或「跑步」时仅展示室外距离/配速与定位用途说明，未点击「开始」前绝不触发 HealthKit 或定位授权弹窗。
+5. **第 2 页 · 有氧距离 / 配速 / GPS 状态视图（`activityKind.isCardio == true`）**：
+   - 当会话为「步行」或「跑步」时，第 2 页展示等宽距离（`公里`，缺测显示「—」）、当前/近期移动配速（`分/公里` 格式 `M'SS"`，暂停、零距离或质量不足时显示「—」）、步数/步频（可用时单列展示）以及定位状态标识（已锁定有效点数 / 定位信号弱 / 未授权定位）。
+   - 腕落（`isLuminanceReduced == true`）时隐藏精细定位与步频细节，仅保留低亮度状态与粗粒度信息。
+6. **第 2 页 · 力量训练腕部候选预览卡（`activityKind == .strength`）**：
+   - 当表端独练检测器给出 `repCandidate` 摘要时，在第 2 页以紧凑非主操作卡片展示「腕部候选 · 待手机核对」、候选次数、校准状态、缺口提示及连续静止待核对状态，并提供「下一组清零」（`resetCandidateForNextSet()`）与用户主动触发的轨迹导出入口（`exportMTraceFile()`）。
+   - **严禁误导**：预览卡绝不使用 `#62DCA2`「已保存」圆勾或 `#78B5FF` 正式休息倒计时样式，明确标注候选仅作核对参考、不会自动记入日记或启动正式休息。
 
 ### 数码表冠纵向分页结构（运行态 / 暂停态）
 
@@ -80,6 +95,7 @@ WF 维护本规格，WB 与 PF 复核。遵循 [Apple 平台设计规范](../../
 4. **全状态与终态区分（对应 [UI08](../verification.md)）**：`.requestingAccess`、`.ending`、`.saved`、`.interrupted`、`.failed(.denied)` 与 `.failed(.saveFailed)` 均有独立文案、符号与恢复引导，断连不误报手表保存失败，失败绝不显示保存成功。
 5. **腕落、无障碍与零触感（对应 [UI06、UI08、F07](../verification.md)）**：`isLuminanceReduced == true` 时隐藏敏感心率/能量读数并降频；VoiceOver 语义完整且计时不抢读；`accessibilityReduceMotion == true` 无非必要动画；全流程采集心率期间无任何主动触感调用。
 6. **契约与编译门禁**：冻结契约 [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift) 在 `lymma-watch`（`watchOS`）下以 Swift 6 严格并发零警告编译通过。
+7. **DESIGN.md 对齐与多模式界面验收**：`ViewThatFits` 在 `59:59 → 1:00:00` 跨小时与辅助大字下按钮不位移；暂停/继续请求中禁用连点并具备 VoiceOver「请求处理中」提示；watchOS 26+ `.glass` 在腕落与降低透明度下回退实底；`.idle` 支持力量/步行/跑步切换；有氧第 2 页清晰展示距离、配速与 GPS 状态且暂停时配速留空；力量第 2 页腕部候选预览卡恒定标明「腕部候选 · 待手机核对」且不伪装为已保存或正式休息。
 
 ## 执行记录
 
@@ -90,4 +106,5 @@ WF 维护本规格，WB 与 PF 复核。遵循 [Apple 平台设计规范](../../
   - 实现 [RestView.swift](../../apps/watchos/Features/Rest/RestView.swift)（`#78B5FF` 正式组间休息倒计时、`TimelineView` 腕落降频、跳过/+30 秒及 VoiceOver 到期单次公告）；
   - 新增 [WorkoutStub.swift](../../apps/watchos/PreviewSupport/WorkoutStub.swift)、扩展 [WorkoutPreview.swift](../../apps/watchos/PreviewSupport/WorkoutPreview.swift) 与 [LaunchTests.swift](../../apps/watchos/UITests/LaunchTests.swift)，并修正 `WorkoutStub`/`ForegroundTimer` 的 `attoseconds` 毫秒换算精度缺陷。
 - 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 与 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -destination "generic/platform=watchOS Simulator" build-for-testing` 均返回 `** BUILD SUCCEEDED **` / `** TEST BUILD SUCCEEDED **`，Swift 6 严格并发下 0 错误、0 告警。
-- 未验证项：当前构建机无已安装的 watchOS Simulator Runtime 与配对真机，小表盘 40/41 mm 辅助大字热区、真实 Always-On Display（`isLuminanceReduced`）、VoiceOver 焦点回到触发按钮、减弱动态效果及心率采集期间零触感的真机验收（`UI05`、`UI06`、`UI08`、`F07`）留待真机安装后补录。
+- 2026-12-18，Wave 2A 增量补充 `DESIGN.md` 对齐规格（`ViewThatFits` 跨小时计时、暂停/继续 `pending` 防连点与 VoiceOver「请求处理中」、watchOS 26+ `.glass` 腕落实底回退、空闲态力量/步行/跑步选择器、第 2 页有氧距离/配速/GPS 视图与力量腕部候选预览卡）并同步冻结契约 [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift)；复跑 `SWIFTPM_MODULECACHE_OVERRIDE=/tmp/lymma-clang-cache swift test --disable-sandbox --package-path packages/training-core --scratch-path /tmp/lymma-tc-build -Xswiftc -warnings-as-errors`（24/24 通过，0 告警）、`CI_SCOPES=apps python3 -m tools.repo job --job F`（4/4 通过）、`plutil -lint apps/Config/Watch-Info.plist`（OK）与 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination generic/platform=iOS -derivedDataPath /tmp/lymma-dd-w2a CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build`（`** BUILD SUCCEEDED **`，0 Swift 告警）。
+- 未验证项：当前构建机无已安装的 watchOS Simulator Runtime 与配对真机，小表盘 40/41 mm 辅助大字热区、真实 Always-On Display（`isLuminanceReduced`）、VoiceOver 焦点回到触发按钮、减弱动态效果及心率采集期间零触感的真机验收（`UI05`、`UI06`、`UI08`、`F07`）留待真机安装后补录；Wave 2A 新增的多模式与候选预览界面待 Wave 2C 落地后复验。

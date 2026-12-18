@@ -59,6 +59,11 @@ public struct WatchContextSnapshot: Codable, Sendable, Equatable {
     public let requestedTelemetryHz: Int
     public let actualTelemetryHz: Double?
     public let updatedAtUTC: Date
+    public let activityKind: WorkoutActivityKind?
+    public let distanceMeters: Double?
+    public let paceSecondsPerKm: Double?
+    public let candidateReps: Int?
+    public let candidatePendingReview: Bool?
 
     public init(
         schema: Int = 1,
@@ -73,7 +78,12 @@ public struct WatchContextSnapshot: Codable, Sendable, Equatable {
         wearSide: WearWristSide = .unknown,
         requestedTelemetryHz: Int = 50,
         actualTelemetryHz: Double? = nil,
-        updatedAtUTC: Date
+        updatedAtUTC: Date,
+        activityKind: WorkoutActivityKind? = nil,
+        distanceMeters: Double? = nil,
+        paceSecondsPerKm: Double? = nil,
+        candidateReps: Int? = nil,
+        candidatePendingReview: Bool? = nil
     ) {
         self.schema = schema
         self.sessionID = sessionID
@@ -88,6 +98,11 @@ public struct WatchContextSnapshot: Codable, Sendable, Equatable {
         self.requestedTelemetryHz = requestedTelemetryHz
         self.actualTelemetryHz = actualTelemetryHz
         self.updatedAtUTC = updatedAtUTC
+        self.activityKind = activityKind
+        self.distanceMeters = distanceMeters
+        self.paceSecondsPerKm = paceSecondsPerKm
+        self.candidateReps = candidateReps
+        self.candidatePendingReview = candidatePendingReview
     }
 
     public func encoded() throws -> Data {
@@ -183,4 +198,9 @@ public enum ConnectivityKeys {
     public static let eventUserInfoKey = "lymmaEvent"
     public static let controlMessageKey = "lymmaControl"
     public static let contextMirrorKey = "lymmaContext"
+    public static let segmentUserInfoKey = "lymmaSegment"
+    public static let fileKindKey = "kind"
+    public static let fileSessionIDKey = "sessionID"
+    public static let routeFileKind = "lwr1"
+    public static let mtraceFileKind = "mtrace"
 }
