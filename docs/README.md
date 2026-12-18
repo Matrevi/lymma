@@ -6,6 +6,16 @@
 
 [Issue 与 PR 规则](../CONTRIBUTING.md) · [Spec 模板](specs/TEMPLATE.md) · [仓库工具规格](specs/repository-automation.md) · [动作规则与口诀](specs/exercise-rules-v1.md) · [周计划与器材购物车](specs/workout-plan-cart-v1.md) · [24道菜谱种子库](specs/recipes-seed-v1.md) · [广场内容种子库](specs/community-seed-v1.md) · [本地命令](../Makefile)
 
+## 工业级优化与生产化计划
+
+从[分阶段路线图](production/README.md)查看现状、投入、任务和放行条件。[可靠性规格](specs/production-readiness-v1.md)定义目标，当前尚未完成产品验收。
+
+| 工作 | 实施与验证 |
+| --- | --- |
+| 训练中断、重复保存与版本升级 | [端侧实现](production/client.md) · [首个 Swift 任务与测试](production/journal-commit.md) |
+| 账号、社区与模型服务 | [隔离、重放、删除和费用控制](production/services.md) |
+| 生产候选与值班 | [指标、容量、发布与灾备](production/operations.md) · [PRD01–18 和判定单](production/verification.md) |
+
 ## 按功能查阅
 
 | 功能 | 规格与实现边界 | [验收用例](verification.md) |
