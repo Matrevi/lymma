@@ -1,6 +1,6 @@
 # Lymma 角色素材与社区头像
 
-本批交付包含 **12 个用户角色和 1 个主 IP「墨驰」**，共 42 张白底 PNG。社区头像与全身图按同一编号配对。墨驰单独管理，不占用用户头像编号。本目录目前提供二维图片与建模参考，尚未交付可旋转的 3D 模型。
+本批交付包含 **12 个用户角色和 1 个主 IP「墨驰」**，共 54 张白底 PNG。每个用户角色的社区头像、高清头像、正面全身图与三视图共用同一编号。墨驰单独管理，不占用用户头像编号。本目录目前提供二维图片与建模参考，尚未交付可旋转的 3D 模型。
 
 ## 按用途取图
 
@@ -9,28 +9,37 @@
 | 个人主页、社区动态与排行榜头像 | `avatar-community-<id>.png` | 256 × 256 | 12 |
 | 高清头像原稿，供后续出图与重新导出 | [portraits/](./portraits/) | 1254 × 1254 | 12 |
 | 用户角色正面全身参考 | [full-body/](./full-body/) | 1024 × 1536 | 12 |
+| 用户角色三视图 | [turnarounds/](./turnarounds/) | 3072 × 1536 | 12 |
 | 墨驰的头像、全身、三视图与人设卡 | [mochi/](./mochi/) | 见下表 | 6 |
 
 ## 社区头像参考
 
-编号 `01` 到 `12` 保留前导零。编号标识外观，不代表成长等级。换图时沿用同一编号，配对相同角色的头像与全身图。点击角色名可打开应用尺寸的 PNG。
+编号 `01` 到 `12` 保留前导零。编号标识外观，不代表成长等级。更新造型时保留编号，同步核对四份图片。点击角色名可打开应用尺寸的 PNG。
 
-| 编号 | 角色 | 设计体型 | 头像原稿 | 全身图 |
-| --- | --- | --- | --- | --- |
-| 01 | [青柠](./avatar-community-01.png) | 男 · 匀称 | [头像](./portraits/character-01-portrait.png) | [全身](./full-body/character-01-front.png) |
-| 02 | [布丁](./avatar-community-02.png) | 男 · 圆润 | [头像](./portraits/character-02-portrait.png) | [全身](./full-body/character-02-front.png) |
-| 03 | [莓桃](./avatar-community-03.png) | 女 · 纤细 | [头像](./portraits/character-03-portrait.png) | [全身](./full-body/character-03-front.png) |
-| 04 | [海盐](./avatar-community-04.png) | 女 · 健壮 | [头像](./portraits/character-04-portrait.png) | [全身](./full-body/character-04-front.png) |
-| 05 | [云杉](./avatar-community-05.png) | 男 · 纤细 | [头像](./portraits/character-05-portrait.png) | [全身](./full-body/character-05-front.png) |
-| 06 | [栗金](./avatar-community-06.png) | 男 · 健壮 | [头像](./portraits/character-06-portrait.png) | [全身](./full-body/character-06-front.png) |
-| 07 | [轻羽](./avatar-community-07.png) | 女 · 纤细 | [头像](./portraits/character-07-portrait.png) | [全身](./full-body/character-07-front.png) |
-| 08 | [芋圆](./avatar-community-08.png) | 女 · 圆润 | [头像](./portraits/character-08-portrait.png) | [全身](./full-body/character-08-front.png) |
-| 09 | [霜刃](./avatar-community-09.png) | 男 · 精瘦 | [头像](./portraits/character-09-portrait.png) | [全身](./full-body/character-09-front.png) |
-| 10 | [赤焰](./avatar-community-10.png) | 男 · 健壮 | [头像](./portraits/character-10-portrait.png) | [全身](./full-body/character-10-front.png) |
-| 11 | [抹茶](./avatar-community-11.png) | 女 · 匀称 | [头像](./portraits/character-11-portrait.png) | [全身](./full-body/character-11-front.png) |
-| 12 | [蓝莓](./avatar-community-12.png) | 女 · 圆润 | [头像](./portraits/character-12-portrait.png) | [全身](./full-body/character-12-front.png) |
+| 编号 | 角色 | 设计体型 | 头像原稿 | 全身图 | 三视图 |
+| --- | --- | --- | --- | --- | --- |
+| 01 | [青柠](./avatar-community-01.png) | 男 · 匀称 | [头像](./portraits/character-01-portrait.png) | [全身](./full-body/character-01-front.png) | [三视图](./turnarounds/character-01-turnaround.png) |
+| 02 | [布丁](./avatar-community-02.png) | 男 · 圆润 | [头像](./portraits/character-02-portrait.png) | [全身](./full-body/character-02-front.png) | [三视图](./turnarounds/character-02-turnaround.png) |
+| 03 | [莓桃](./avatar-community-03.png) | 女 · 纤细 | [头像](./portraits/character-03-portrait.png) | [全身](./full-body/character-03-front.png) | [三视图](./turnarounds/character-03-turnaround.png) |
+| 04 | [海盐](./avatar-community-04.png) | 女 · 健壮 | [头像](./portraits/character-04-portrait.png) | [全身](./full-body/character-04-front.png) | [三视图](./turnarounds/character-04-turnaround.png) |
+| 05 | [云杉](./avatar-community-05.png) | 男 · 纤细 | [头像](./portraits/character-05-portrait.png) | [全身](./full-body/character-05-front.png) | [三视图](./turnarounds/character-05-turnaround.png) |
+| 06 | [栗金](./avatar-community-06.png) | 男 · 健壮 | [头像](./portraits/character-06-portrait.png) | [全身](./full-body/character-06-front.png) | [三视图](./turnarounds/character-06-turnaround.png) |
+| 07 | [轻羽](./avatar-community-07.png) | 女 · 纤细 | [头像](./portraits/character-07-portrait.png) | [全身](./full-body/character-07-front.png) | [三视图](./turnarounds/character-07-turnaround.png) |
+| 08 | [芋圆](./avatar-community-08.png) | 女 · 圆润 | [头像](./portraits/character-08-portrait.png) | [全身](./full-body/character-08-front.png) | [三视图](./turnarounds/character-08-turnaround.png) |
+| 09 | [霜刃](./avatar-community-09.png) | 男 · 精瘦 | [头像](./portraits/character-09-portrait.png) | [全身](./full-body/character-09-front.png) | [三视图](./turnarounds/character-09-turnaround.png) |
+| 10 | [赤焰](./avatar-community-10.png) | 男 · 健壮 | [头像](./portraits/character-10-portrait.png) | [全身](./full-body/character-10-front.png) | [三视图](./turnarounds/character-10-turnaround.png) |
+| 11 | [抹茶](./avatar-community-11.png) | 女 · 匀称 | [头像](./portraits/character-11-portrait.png) | [全身](./full-body/character-11-front.png) | [三视图](./turnarounds/character-11-turnaround.png) |
+| 12 | [蓝莓](./avatar-community-12.png) | 女 · 圆润 | [头像](./portraits/character-12-portrait.png) | [全身](./full-body/character-12-front.png) | [三视图](./turnarounds/character-12-turnaround.png) |
 
 头像按原规范导出为 256 × 256 px（@2x，对应 128 pt）。圆形显示时，建议在白色圆底内等比居中，图片宽高取圆直径的 84%，每侧留 8%。用 48 px 小图检查耳尖、发梢与肩部是否被裁掉。应用按需打包，高清原稿和建模参考无需随头像一起加载。
+
+## 用户角色三视图
+
+每个角色一张横向 PNG，存放在 `assets/avatars/turnarounds/`，文件名为 `character-<id>-turnaround.png`。从左到右依次为**正面、左侧面（鼻尖朝画面左侧）、背面**。每栏 1024 × 1536 px。正面沿用同编号的全身稿，侧面与背面据此补绘，供造型对照与建模参考。各角度的发束、衣褶和肢体比例可能略有差异，建模前需另行校准。
+
+- **不对称发型**按角色自身左右区分。莓桃的侧马尾、海盐的头巾结和轻羽的蝴蝶结在角色左侧，抹茶的辫子在角色右侧。转到背面时，配饰应跟随角色转向。
+- **闪电标志**固定在原有配饰或服装上。霜刃使用拉链头，赤焰使用发带，栗金使用耳罩。蓝莓的粉色发夹在右侧，左侧视图中被头部遮挡。
+- **使用范围**包括设计复核、后续动作绘制和模型制作。应用展示社区头像时只需加载对应的 256 px 文件。
 
 ## 主 IP · 墨驰
 
@@ -49,7 +58,7 @@
 
 | 素材范围 | 版本 | 设计与制作 | 来源与授权状态 |
 | --- | --- | --- | --- |
-| 01–12 的头像、原稿与全身图 | V3 融合版 | Lymma 项目设计稿，OpenAI 图像工具辅助生成 | 基于团队提供的玩偶马、卡通头像参考和历次角色稿。外部参考的原作者及许可尚待团队核验。 |
+| 01–12 的头像、原稿、全身图与三视图 | V3 融合版 | Lymma 项目设计稿，OpenAI 图像工具辅助生成 | 基于团队提供的玩偶马、卡通头像参考和历次角色稿。外部参考的原作者及许可尚待团队核验。 |
 | 墨驰 6 张图 | 侧扫粗眉版 | Lymma 项目设计稿，OpenAI 图像工具辅助生成与排版 | 基于团队提供的健身马玩偶参考和墨驰改稿。外部参考的原作者及许可尚待团队核验。 |
 
 本批 PNG 未附独立开源授权。对外发布前请补齐作者、来源链接、版本和适用许可记录。二维图片的挂载锚点、肌群材质名均不适用。资产更新时同步维护本页链接与来源记录。
