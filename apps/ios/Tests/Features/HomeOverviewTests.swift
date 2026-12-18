@@ -8,6 +8,15 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     return SavedSet(draft: draft, confirmedReps: 8, revision: 1, restUntil: nil)
 }
 
+@Test func homeDateUsesLocalDayAndWeekday() throws {
+    let china = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    let midnight = try Date("2026-12-31T16:00:00Z", strategy: .iso8601)
+    #expect(TrainingDates.homeLabel(midnight.addingTimeInterval(-1), timeZone: china) == "12月31日 周四")
+    #expect(TrainingDates.homeLabel(midnight, timeZone: china) == "1月1日 周五")
+    #expect(TrainingDates.homeLabel(midnight, timeZone: utc) == "12月31日 周四")
+}
+
 @Test func dailyEnergyUsesOnlyCalories() {
     #expect(EnergyProgress(consumed: 335, goal: 500).percent == 67)
     #expect(EnergyProgress(consumed: 335, goal: 670).percent == 50)

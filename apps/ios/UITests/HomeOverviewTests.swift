@@ -42,8 +42,18 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertTrue(reading.label.contains("已消耗0大卡"))
     }
 
-    @MainActor func testReadOnlyWeatherAndHistory() {
+    @MainActor func testDateAndWeatherAreReadOnlyAndHistoryIsInProfile() {
         let app = launch()
+        let date = app.staticTexts["homeDate"]
+        XCTAssertTrue(date.waitForExistence(timeout: 4))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEE"
+        XCTAssertEqual(date.label, formatter.string(from: .now))
+        XCTAssertGreaterThan(date.frame.midX, app.frame.midX)
+        XCTAssertFalse(app.buttons["homeDate"].exists)
+        XCTAssertFalse(app.buttons["history"].exists)
+        XCTAssertFalse(app.buttons["训练记录"].exists)
         let weather = app.descendants(matching: .any)["todayWeather"]
         XCTAssertTrue(weather.waitForExistence(timeout: 4))
         XCTAssertEqual(weather.label, "晴，18 摄氏度")
@@ -57,7 +67,8 @@ final class HomeOverviewUITests: XCTestCase {
         weather.tap()
         XCTAssertFalse(app.sheets.firstMatch.exists)
         XCTAssertFalse(app.sliders.firstMatch.exists)
-        app.buttons["history"].tap()
+        app.tabBars.buttons["我的"].tap()
+        app.buttons["profileHistory"].tap()
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 4))
     }
 

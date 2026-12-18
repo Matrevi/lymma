@@ -1,6 +1,14 @@
 import SwiftUI
 
 enum TrainingDates {
+    static func homeLabel(_ day: Date, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        day.formatted(Date.VerbatimFormatStyle(
+            format: "\(month: .defaultDigits)月\(day: .defaultDigits)日 \(weekday: .abbreviated)",
+            locale: Locale(identifier: "zh_CN"), timeZone: timeZone,
+            calendar: Calendar(identifier: .gregorian)
+        ))
+    }
+
     static func week(_ day: Date, calendar: Calendar = .current) -> DateInterval {
         var monday = calendar
         monday.firstWeekday = 2

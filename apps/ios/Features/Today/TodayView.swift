@@ -21,7 +21,7 @@ struct TodayView: View {
             let half = max(0, (geometry.size.width - inset * 2 - gap) / 2)
             ScrollView {
                 VStack(spacing: gap) {
-                    HomeHeader()
+                    HomeHeader(today: today)
                     EnergyCard(progress: energy, column: column, stacked: stacked,
                                configure: { openPlan(.goals) }, edit: { showEnergy = true })
                     VStack(spacing: gap) {
@@ -58,34 +58,26 @@ struct TodayView: View {
 }
 
 private struct HomeHeader: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    let today: Date
 
     var body: some View {
+        let date = TrainingDates.homeLabel(today)
         HStack(spacing: 12) {
             Text("Lymma").font(.system(.largeTitle, weight: .black)).italic()
                 .minimumScaleFactor(0.6).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if #available(iOS 26, *), !reduceTransparency, contrast == .standard {
-                history.glassEffect(.regular.interactive(), in: Circle())
-            } else {
-                history.background(Palette.group, in: Circle())
+            ViewThatFits(in: .horizontal) {
+                Text(date).fixedSize()
+                Text(date.replacingOccurrences(of: " ", with: "\n"))
+                    .lineLimit(2).minimumScaleFactor(0.6)
             }
+            .font(.headline)
+            .multilineTextAlignment(.trailing)
+            .accessibilityLabel(date)
+            .accessibilityIdentifier("homeDate")
         }
         .frame(minHeight: 56)
-    }
-
-    private var history: some View {
-        NavigationLink(value: PhoneRoute.history) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.title3.weight(.medium))
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: 48, height: 48)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("history").accessibilityLabel("训练记录")
     }
 }
 
@@ -94,14 +86,19 @@ private struct WeatherCard: View {
     let roomy: Bool
 
     var body: some View {
-        VStack(spacing: 2) {
+        HStack(spacing: roomy ? 16 : 12) {
             Image(systemName: weather.condition.symbol)
-                .font(.system(size: roomy ? 36 : 30, weight: .medium))
+                .resizable().scaledToFit()
+                .frame(width: roomy ? 56 : 46, height: roomy ? 56 : 46)
                 .foregroundStyle(weather.condition == .sunny ? Palette.sun : .primary)
-            Text(weather.degrees).font(.largeTitle.weight(.semibold)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(weather.condition.rawValue).font(.body.weight(.medium))
+            VStack(spacing: 2) {
+                Text(weather.degrees).font(.largeTitle.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(weather.condition.rawValue).font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: roomy ? 108 : 92)
         .padding(.vertical, 10)
         .background(Palette.group, in: .rect(cornerRadius: 20))

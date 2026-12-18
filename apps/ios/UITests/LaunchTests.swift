@@ -1,6 +1,14 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor private func openHistory(_ app: XCUIApplication) {
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["我的"].tap()
+        let history = app.buttons["profileHistory"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        history.tap()
+    }
+
     @MainActor private func openManual(_ app: XCUIApplication, item: String = "manual.curl") {
         XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 12))
         app.tabBars.buttons["运动"].tap()
@@ -25,7 +33,7 @@ final class LaunchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["weeklyProgress"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["weeklyProgress"].label.contains("已训练0天"))
-        app.buttons["history"].tap()
+        openHistory(app)
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
     }
 
@@ -42,7 +50,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(week.waitForExistence(timeout: 10))
         XCTAssertTrue(week.label.contains("已训练1天"))
         XCTAssertTrue(app.buttons["energyReading"].label.contains("335"))
-        app.buttons["history"].tap()
+        openHistory(app)
         let record = app.staticTexts["historySet"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         let row = app.cells.containing(.staticText, identifier: "historySet").firstMatch
@@ -56,13 +64,15 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
         XCTAssertTrue(record.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["history"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["profileHistory"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["首页"].tap()
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
         XCTAssertTrue(week.label.contains("已训练0天"))
         XCTAssertTrue(app.buttons["energyReading"].label.contains("335"))
         app.terminate()
         app.launch()
-        app.buttons["history"].tap()
+        openHistory(app)
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
     }
 
@@ -93,7 +103,7 @@ final class LaunchTests: XCTestCase {
         app.buttons["saveSet"].tap()
         XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: "savedSet").count, 1)
-        app.buttons["history"].tap()
+        openHistory(app)
         let record = app.staticTexts["historySet"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: "historySet").count, 1)
