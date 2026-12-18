@@ -8,6 +8,18 @@
 - 修改首页时同步五种语言的功能范围、示例数字、隐私说明和导航。当前语言加粗，其他四种语言用相对链接。同步翻译产品示意图的替代文本与图注。
 - 五种语言共用 assets 中的本地徽章和产品示意图。徽章标明目标平台与开发工具，变更时同步核对平台说明和技术栈。
 
+## 设计任务与仓库技能
+
+界面工作先读 [DESIGN.md](DESIGN.md)。按任务选择下列技能，普通健康查询、后端协议和文案维护无需加载界面技能。若客户端未自动发现技能，可直接打开对应的 SKILL.md 执行。遵循用户指定的交付范围。
+
+| 任务 | 使用入口 | 调用示例 |
+| --- | --- | --- |
+| 新页面、双端交互、状态与布局 | [luckystar-apple-ui](.agents/skills/luckystar-apple-ui/SKILL.md) | `$luckystar-apple-ui 设计深蹲核对页，包含保存失败与手表离线` |
+| 玻璃材质、组件查找、旧系统回退 | [luckystar-glass](.agents/skills/luckystar-glass/SKILL.md) | `$luckystar-glass 对照 Glisse 和 Liqui Design，给出次数调整器的原生选型` |
+| 评审已有界面或设计说明 | [luckystar-ui-review](.agents/skills/luckystar-ui-review/SKILL.md) | `$luckystar-ui-review 检查训练页在逆光、辅助大字与降低透明度时的表现` |
+
+设计原则以根目录规范为准，平台行为以 Apple 官方资料和目标 SDK 为准。四个第三方参考源用于查找交互与材质，不直接作为原生依赖。改动设计规则时核对相应的 [组件映射](.agents/skills/luckystar-glass/references/component-map.md) 与 UI 验收项。
+
 ## 文件归属
 
 - [iPhone](apps/ios/README.md) 和 [Apple Watch](apps/watchos/README.md) 分别描述设备操作、状态与权限回退。[共享模块](packages/training-core/README.md) 统一计次与去重口径，保持独立于平台和网络。

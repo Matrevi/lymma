@@ -57,7 +57,7 @@ El iPhone procesa las imágenes en el dispositivo y conserva las repeticiones qu
 
 Las guías detalladas están en chino simplificado.
 
-- [Arquitectura](../architecture.md) · [Elección de tecnologías](../tech-stack.md) · [Estructura del repositorio](../README.md)
+- [Guía de diseño](../../DESIGN.md) · [Arquitectura](../architecture.md) · [Elección de tecnologías](../tech-stack.md) · [Estructura del repositorio](../README.md)
 - [Cuenta gratuita y SDK de Apple](../apple-platforms.md) · [Reglas de recuento y sincronización](../../packages/training-core/README.md)
 - [CI/CD](../../ci/README.md) · [Pruebas en dispositivos](../verification.md) · [Recursos](../../assets/README.md)
 

@@ -54,7 +54,7 @@
 
 **目标平台**　iOS 17+ · watchOS 10+　　**开发工具**　Xcode · Swift · SwiftUI
 
-- [系统架构](../architecture.md) · [技术栈与选型](../tech-stack.md) · [目录与模块边界](../README.md)
+- [设计规范](../../DESIGN.md) · [系统架构](../architecture.md) · [技术栈与选型](../tech-stack.md) · [目录与模块边界](../README.md)
 - [免费账号与 Apple SDK](../apple-platforms.md) · [双端统计规则](../../packages/training-core/README.md)
 - [持续集成与交付](../../ci/README.md) · [真机验收](../verification.md) · [素材索引](../../assets/README.md)
 

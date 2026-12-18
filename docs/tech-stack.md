@@ -2,6 +2,8 @@
 
 首要场景是用户在没有网络、手机和手表短暂分离时，仍能完成一次力量训练。技术选择优先保证相机响应、训练记录不丢失和用户对数据的控制。目标系统为 iOS 17 与 watchOS 10 起，团队使用免费 Apple Account。平台资格、分发限制和复签条件见 [Apple 平台说明](apple-platforms.md)。
 
+界面遵循 [Apple 平台设计规范](../DESIGN.md)。系统玻璃效果按设备和 SDK 可用性启用，基础功能覆盖最低目标版本。网页组件只作 [交互与材质对照](../.agents/skills/luckystar-glass/references/component-map.md)。
+
 ## 双端技术选型
 
 | 范围 | 首选方案 | 选择依据与验证重点 |

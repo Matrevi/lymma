@@ -57,7 +57,7 @@
 
 아래 상세 문서는 중국어 간체로 작성되어 있습니다.
 
-- [시스템 구조](../architecture.md) · [기술 선정 기준](../tech-stack.md) · [저장소 구성](../README.md)
+- [디자인 가이드](../../DESIGN.md) · [시스템 구조](../architecture.md) · [기술 선정 기준](../tech-stack.md) · [저장소 구성](../README.md)
 - [무료 Apple 계정과 SDK](../apple-platforms.md) · [횟수 집계 및 동기화 규칙](../../packages/training-core/README.md)
 - [CI/CD](../../ci/README.md) · [실기기 테스트](../verification.md) · [자료 목록](../../assets/README.md)
 

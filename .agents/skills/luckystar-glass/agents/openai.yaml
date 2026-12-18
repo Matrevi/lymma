@@ -1,0 +1,4 @@
+interface:
+  display_name: "luckystar · 玻璃材质与组件选型"
+  short_description: "检索四个 Liquid Glass 参考源，匹配原生组件与兼容方案"
+  default_prompt: "用 $luckystar-glass 为相机工具栏和次数核对面板选择组件，说明原生路径与低版本回退。"

@@ -6,6 +6,7 @@
 
 | 想了解的问题 | 设计依据 | 验证入口 |
 | --- | --- | --- |
+| 训练时的手机与腕上界面如何设计？ | [设计规范](../DESIGN.md) · [控件对照](../.agents/skills/luckystar-glass/references/component-map.md) · [参考来源](../.agents/skills/luckystar-glass/references/sources.md) | [UI01–UI08](verification.md) |
 | 哪些身体指标可以读取，哪些只能估算？ | [健康记录与腕部信号](modules/recording.md) · [Apple 平台限制](apple-platforms.md) | [真机 D03–D06、D10](verification.md) |
 | 拍摄角度、遮挡和多人入镜怎样影响计次？ | [动作与肌群](modules/coach.md) · [共享记录规则](../packages/training-core/README.md) | [真机 D07–D09](verification.md) |
 | 组间计时、训练计划和周复盘如何衔接？ | [计划与复盘](modules/planning.md) · [双端架构](architecture.md) | [离线、重放与跨日](verification.md) |
@@ -20,6 +21,8 @@
 ```text
 .
 ├── README.md                 英文产品首页
+├── DESIGN.md                 Apple 双端设计规范
+├── .agents/skills/           页面设计、组件查找与界面评审
 ├── AGENTS.md / CLAUDE.md     同步的协作约定
 ├── apps/
 │   ├── ios/                  手机交互、相机、健康读取、训练日记
