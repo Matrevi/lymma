@@ -76,7 +76,7 @@ actor ForegroundTimer: WatchTraining {
     private func snapshot() -> WorkoutSnapshot {
         let elapsed = (accumulated + (start?.duration(to: .now) ?? .zero)).components
         return WorkoutSnapshot(sessionID: id, phase: id == nil ? .idle : (start == nil ? .paused : .running),
-                               elapsedMs: elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000,
+                               elapsedMs: elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000,
                                heartRateBPM: nil, activeKcal: nil, lastConfirmedReps: nil, restUntil: nil)
     }
 }

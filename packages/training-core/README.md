@@ -1,6 +1,6 @@
 # 双端共享的训练记录规则
 
-当前 Swift 6 包已实现 TrainingFailure、GroupingWindow、日记修订裁决与 v1 组确认消息校验。执行 `swift test --package-path packages/training-core` 验证。完整分组、双向重放和实际同步仍按下方目标分阶段接入。参考[手机手记](../../docs/specs/pb-journal-decision.md)和[事件范围](../../docs/specs/wb-training-foundation.md)。
+当前 Swift 6 包已实现 `TrainingFailure`、`GroupingWindow`、日记修订裁决、v1 可靠同步信封（`TrainingEvent`、`SyncEnvelope` 覆盖 `setConfirmed` / `setDeleted` / `ack`）、双端确定性状态机（`WatchSyncLedger`、`PhoneSyncOutbox`）、显式会话握手与上下文镜像模型（`SessionLinkControl`），以及 `50 Hz` `576 B` `LWM1` 腕部遥测编解码与有界环形缓冲（`WristTelemetryPacket`）。执行 `swift test --package-path packages/training-core` 验证。参考[手机手记](../../docs/specs/pb-journal-decision.md)、[事件范围](../../docs/specs/wb-training-foundation.md)和[双平面通信与力量会话](../../docs/specs/wb-watch-connectivity-strength.md)。
 
 PB 维护公共类型与训练规则，WB 维护跨端消息及相应夹具。变更前核对[接口与重放样例](../../docs/specs/training-interfaces-v1.md)和[目录分工](../../docs/specs/team-collaboration.md)。
 

@@ -84,5 +84,10 @@ WF 维护本规格，WB 与 PF 复核。遵循 [Apple 平台设计规范](../../
 ## 执行记录
 
 - 2026-12-18，完成 Stage 1 手表力量训练界面规格及冻结契约 [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift)（`WatchLinkState`、`WatchWorkoutExtras`、`WatchStrengthControlling`）。
-- 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -destination "generic/platform=watchOS" -derivedDataPath /tmp/lymma-dd-sync-core CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 返回 `** BUILD SUCCEEDED **`，Swift 6 严格并发下零错误、零 Swift 警告。
-- 未验证项：纵向分页 SwiftUI 界面实现、小表盘/辅助大字排版、真实 Always-On Display（`isLuminanceReduced`）、VoiceOver、减弱动态效果及心率采集期间零触感真机验收（`UI05`、`UI06`、`UI08`、`F07`）由后续 WF 阶段落地并补录。
+- 2026-12-18，完成 Stage 2 手表端全状态界面实现与 `lymma-ui-review` 审计加固：
+  - 新增 `Colors.xcassets` 全部 5 组手表深色功能色（`HeartRed` `#FF6B86`、`SavedGreen` `#62DCA2`、`RestBlue` `#78B5FF`、`AdjustAmber` `#FFAA66`、`FailedRed` `#FF827A`）；
+  - 实现 [WorkoutView.swift](../../apps/watchos/Features/Workout/WorkoutView.swift)（纯黑底、纵向分页 `TabView`、第 1 页状态/等宽跨小时计时/心率/主控与二次确认结束、第 2 页活动能量/50 Hz 腕部趋势/显式手机会话关联确认、全生命周期终态与恢复态、AOD `isLuminanceReduced` 敏感信息脱敏与降频缓冲、零主动触感）；
+  - 实现 [RestView.swift](../../apps/watchos/Features/Rest/RestView.swift)（`#78B5FF` 正式组间休息倒计时、`TimelineView` 腕落降频、跳过/+30 秒及 VoiceOver 到期单次公告）；
+  - 新增 [WorkoutStub.swift](../../apps/watchos/PreviewSupport/WorkoutStub.swift)、扩展 [WorkoutPreview.swift](../../apps/watchos/PreviewSupport/WorkoutPreview.swift) 与 [LaunchTests.swift](../../apps/watchos/UITests/LaunchTests.swift)，并修正 `WorkoutStub`/`ForegroundTimer` 的 `attoseconds` 毫秒换算精度缺陷。
+- 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 与 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -destination "generic/platform=watchOS Simulator" build-for-testing` 均返回 `** BUILD SUCCEEDED **` / `** TEST BUILD SUCCEEDED **`，Swift 6 严格并发下 0 错误、0 告警。
+- 未验证项：当前构建机无已安装的 watchOS Simulator Runtime 与配对真机，小表盘 40/41 mm 辅助大字热区、真实 Always-On Display（`isLuminanceReduced`）、VoiceOver 焦点回到触发按钮、减弱动态效果及心率采集期间零触感的真机验收（`UI05`、`UI06`、`UI08`、`F07`）留待真机安装后补录。

@@ -1,6 +1,6 @@
 # Apple Watch · 腕上交互
 
-**当前可运行范围**见[双端启动说明](../README.md)。当前使用前台独立计时器，暂停、继续与结束确认可用，结束即清空计时。未启用心率、系统训练写入、后台采样和跨端传输。下方内容包含后续产品目标。
+**当前可运行范围**见[双端启动说明](../README.md)。当前已接入力量训练 `HKWorkoutSession` + `HKLiveWorkoutBuilder`（唯一系统训练写入与 `training/receipt.json` 防重崩溃恢复）、`50 Hz` `CMMotionManager` 腕部采样（暂停即停采）、双平面 `WatchConnectivity`（`transferUserInfo["lymmaEvent"]` 可靠组事件与 persist-before-ack、`updateApplicationContext["lymmaContext"]` 状态镜像、`sendMessage["lymmaControl"]` 显式握手与控制指令、`sendMessageData` `576 B` `LWM1` 实时流）以及按 [DESIGN.md](../../DESIGN.md) 实现的黑底纵向双页训练屏、组间休息页与 AOD 腕落降频；保留 `ForegroundTimer` 作为前台计时回归适配器。步行/跑步 GPS 路线与配对真机联调（`D04–D06`、`D10`、`UI05`、`UI06`、`UI08`、`F05`、`F07`）待真机复验。规格见[双平面通信与力量会话](../../docs/specs/wb-watch-connectivity-strength.md)与[手表力量训练界面](../../docs/specs/wf-watch-strength-ui.md)。
 
 开发时由 WF 维护界面与依赖装配，WB 提供训练快照与系统适配。对接见[端内 Swift 签名与合成案例](../../docs/specs/training-interfaces-v1.md)，目录见[四人分工](../../docs/specs/team-collaboration.md)。
 

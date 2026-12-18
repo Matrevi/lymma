@@ -87,7 +87,12 @@ WB 与 PB 协同维护本规格，WF 与 PF 复核。在[双端训练接口 v1](
 ## 执行记录
 
 - 2026-12-18，落地 Stage 1 共享双平面同步核心（`TrainingEvent.swift`、`SyncEnvelope.swift`、`SyncLedger.swift`、`SessionLinkControl.swift`、`WristTelemetryPacket.swift`）、固定夹具（`set-deleted-v1.json`、`ack-v1.json`）、单测与联测以及冻结契约（`WatchStrengthSession.swift`、`PhoneConnectivity.swift`）。
-- 2026-12-18，`swift test --package-path packages/training-core --scratch-path /tmp/lymma-tc-sync-core` 通过全部 **17 项**测试（0.020 s），零编译与 Swift 6 并发警告。
-- 2026-12-18，`CI_SCOPES=apps python3 -m tools.repo job --job F` 通过全部 **4 项**跨端夹具联测（覆盖 `set-confirmed-v1.json`、`set-deleted-v1.json`、`ack-v1.json` 及非法信封拒绝）并生成 JUnit 报告。
-- 2026-12-18，`xcodebuild` 使用 `-derivedDataPath /tmp/lymma-dd-sync-core CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 构建 `lymma`（`generic/platform=iOS`）与 `lymma-watch`（`generic/platform=watchOS`）均返回 `** BUILD SUCCEEDED **`，冻结契约在 Swift 6 严格并发下零错误、零 Swift 警告。
-- 未验证项：真实 `WCSession` / `HKWorkoutSession` / `CMMotionManager` 适配器实现与配对真机联调（`D04–D06`、`D10`、`F07`、真机 50 Hz 实际到样率与强杀 `receipt.json` 恢复）留待后续阶段实施并补录。
+- 2026-12-18，完成 Xcode 能力与权限配置（`Watch-Info.plist` 启用 `WKRunsIndependentlyOfCompanionApp = true` 与 `WKBackgroundModes = ["workout-processing"]`；精简 Personal Team 兼容的 `LymmaWatch.entitlements` / `LymmaPhone.entitlements` 仅保留 `com.apple.developer.healthkit = true`）。
+- 2026-12-18，落地 Stage 2 双端真实适配器并完成独立代码与并发审计加固（修复 `WatchConnectivityAdapter` 超时任务组取消防死锁、`HealthKitWorkoutAdapter` 冷启动恢复去重与未核对收据防覆写、`withReceiptLock` 重入串行化、`pause`/`resume` 态重检、显式握手防未确认绕过、弱引用破循环、手机端 `scheduleNextRetryIfNeeded` 饱和防忙等与前台门控代号防乱序）：
+  - 手表端：`WorkoutReceiptStore.swift`、`WristMotionSampler.swift`、`HealthKitWorkoutAdapter.swift`、`WatchConnectivityAdapter.swift`、`WatchApp.swift` 及 3 套适配器单测；
+  - 手机端：`PhoneOutboxStore.swift`、`PhoneConnectivityAdapter.swift`、`PhoneApp.swift` 及 `PhoneConnectivityTests.swift`。
+- 2026-12-18，`SWIFTPM_MODULECACHE_OVERRIDE=/tmp/lymma-clang-cache swift test --disable-sandbox --package-path packages/training-core --scratch-path /tmp/lymma-tc-build -Xswiftc -warnings-as-errors` 通过全部 **17 项**测试（0.041 s，0 告警）。
+- 2026-12-18，`CI_SCOPES=apps python3 -m tools.repo job --job F` 通过全部 **4 项**跨端夹具联测并生成 JUnit 报告。
+- 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination generic/platform=iOS -derivedDataPath /tmp/lymma-dd-final CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 返回 `** BUILD SUCCEEDED **`（0 告警 0 错误），通过 `ValidateEmbeddedBinary`，并经 `plutil -p` 核验内嵌 `lymma-watch.app/Info.plist` 含 `WKRunsIndependentlyOfCompanionApp = true`、`WKBackgroundModes = ["workout-processing"]` 及健康/运动用途说明。
+- 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -destination "generic/platform=watchOS Simulator" build-for-testing` 与 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination "generic/platform=iOS Simulator" build-for-testing` 均返回 `** TEST BUILD SUCCEEDED **`（0 告警 0 错误），`WatchTests`/`WatchUITests`/`PhoneTests`/`PhoneUITests` 全部在 Swift 6 严格并发下编译通过。
+- 未验证项：当前构建机未连接配对真机且无已安装的 Simulator Runtime，因此未执行模拟器运行时单测执行与配对真机验收（`D04–D06`、`D10`、`F05`、`F07`、真实 `transferUserInfo` 离线重传、真实 `HKWorkoutSession` 锁屏/强杀恢复与 50 Hz 实际到样率/功耗），待接入 Personal Team 真机后按 [verification.md](../verification.md) 实测补录。
