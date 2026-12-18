@@ -29,6 +29,10 @@
 - Issue 和 PR 按[协作规则](CONTRIBUTING.md)关联规格、验收结果与风险。提交前执行 `make check`，完整变更用 `make ci BASE=origin/main` 核对。
 - 开发文档使用简体中文，保留 API 与字段原名。修改本文件时同步 [CLAUDE.md](CLAUDE.md)，两份内容保持一致。
 
+## Git 提交摘要
+
+所有 Git 提交的摘要（`git log --format=%s` 显示的标题）必须使用纯英文，包括普通提交、合并提交、压缩合并和修改后的提交。使用英文标点，保留必要的技术标识、版本号和合并请求编号。例如 `docs(repo): require English commit subjects`。摘要单独占一行，与正文或署名之间留一个空行。此规则不改变正文、作者姓名或署名的语言。
+
 ## Git 提交署名
 
 凡是 Codex 参与完成的工作，在创建或修改相应 Git 提交时，都在提交说明末尾保留一行 `Co-authored-by: Codex <noreply@openai.com>`。已有的作者和其他共同作者署名一并保留。
