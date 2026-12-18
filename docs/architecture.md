@@ -6,7 +6,7 @@
 
 - 两个应用目标分别依赖[共享包](../packages/training-core/README.md)。功能层通过接口访问设备与存储，可注入合成输入。
 - 平台适配层将 Vision、HealthKit 与 Core Motion 的输出转换为带时间、单位和有效性的值。共享规则只依赖 Swift 标准库与 Foundation。
-- 个人数据由本机受保护存储管理，排除自动云备份。[识图](../services/inference/README.md)、[备份](../services/sync/README.md)和[社区](../services/community/README.md)独立授权，服务间不共享用户数据表。
+- 个人数据由本机受保护的轻量原子 JSON / JSONL 存储管理，显式排除自动云备份。[识图](../services/inference/README.md)和[社区](../services/community/README.md)独立授权；[私有备份](../services/sync/README.md)当前阶段暂缓实施。服务间不共享用户数据表。
 
 ## 数据流
 
@@ -24,7 +24,7 @@ flowchart TD
     Today --> Review["手机复盘"]
     Motion -.->|组级摘要| Review
     Journal --> Review
-    Journal -.->|本人同意| Vault[("私有备份")]
+    Journal -.->|后续暂缓| Vault[("私有备份（暂缓）")]
     Review --> Muscles["肌群与周计划"]
     Selected["单独选定的图片或文字"] -.->|逐次授权| Model["识图与文字服务"]
     Model -.-> Draft["器械、重量或餐食候选"]
@@ -33,9 +33,9 @@ flowchart TD
     Journal --> Body["六维本地摘要"]
     Today -.-> Body
     Meals --> Body
-    Body --> Avatar["本人角色与分时菜谱"]
+    Body --> Avatar["本人 3D 角色与分时菜谱"]
     Avatar -.->|仅自选公开装扮| Publish["独立发布预览"]
-    Publish -.->|确认受众与内容| Team[("社区")]
+    Publish -.->|确认受众与内容| Team[("云端社区")]
 ```
 
 ## 组记录事务
@@ -58,7 +58,7 @@ flowchart TD
 
 ## 本机数据模型
 
-`LocalStore` 封装各端存储。手机使用 SwiftData，手表在系统训练之外只暂存待同步摘要。识图请求不进入持久化队列。
+`LocalStore` 以 Swift `actor` 封装各端**轻量原子 JSON / JSONL 文件存储**（`.atomic` 原子替换 + 系统文件保护 + `isExcludedFromBackup = true`），避免快速迭代阶段因字段调整触发数据库迁移崩溃；手表在系统训练之外只暂存待同步摘要。识图请求不进入持久化队列。
 
 | 实体 | 标识与主要字段 | 数据归属 |
 | --- | --- | --- |
@@ -69,12 +69,12 @@ flowchart TD
 | SetDetail | setID、序号、负重与单位、主观用力、休息秒数 | 手机训练详情，可空字段不填零 |
 | MotionSegment | eventID、sessionID、相对时间区间、有效率、幅度与节奏统计 | 表端短期暂存，手机复盘，默认不上云 |
 | Plan / Completion | planID、日期、动作目标、顺序、实际 setID | 用户计划，修改目标不回写已完成记录 |
-| Avatar / Grant | 本人本地 ID、槽位物品 ID、奖励条件版本和来源键 | 本地衣柜，公开资料单独投影 |
+| Avatar / Grant | 本人本地 ID、3D `.usdz` 等级版本、装备挂载 ID、奖励条件版本和来源键 | 本地衣柜，公开资料与社区头像单独投影 |
 | Recipe / Meal | recipeID、版本、食材与单位、过敏原、计划餐次和份数 | 本地饮食区 |
 | FoodEntry / WaterEntry | id、时间与时区、明细、确认份量、来源、revision | 实际摄入。与计划菜单分开，不保存识图原图 |
 | BodySnapshot | 本地日、规则版本、来源修订、覆盖范围、六维结果与缺项 | 仅本机可重算，跨日修改同时失效两日 |
-| CommunityOperation | 账户与队伍范围、操作 ID、受众、公开内容版本、发送状态 | [独立社区队列](../services/community/README.md)，不能读备份任务 |
-| BackupJob | setID、操作、修订号、上次服务端版本、备份世代、状态、重试时间、同意版本、用户命名空间 | 手机队列，仅在自愿开启后生成 |
+| CommunityOperation | 账户与队伍范围、操作 ID、受众、公开内容版本、发送状态 | [云端社区队列](../services/community/README.md)（`outbox.json`），离线排队 |
+| BackupJob | setID、操作、修订号、上次服务端版本、备份世代、状态、重试时间、同意版本、用户命名空间 | 预留契约（当前阶段暂缓实施） |
 
 ## 合成回放
 

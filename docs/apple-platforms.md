@@ -18,8 +18,8 @@
 | 动作 | AVFoundation 前后摄像头与 Vision 2D | 表端仅作补充 | 端侧运行，需相机用途说明。3D 与深度按有效机位逐项验证，基础计次不要求 LiDAR 或云推理 |
 | 双端 | 系统健康记录查询，用 WatchConnectivity 传组摘要 | 产生训练及事件 | 普通配对通信无需远程推送或 App Groups。传输时机由系统决定 |
 | 本地提醒 | 前台计时，后续可选 UserNotifications | 应用内触感 | 不依赖 APNs。通知权限与健康权限分开请求 |
-| 个人备份 | URLSession 访问自有 HTTPS 服务 | 经手机转交 | 不依赖 CloudKit。服务、证书、域名、运营和隐私评估有独立成本 |
-| 社群 | 独立服务账号、主动刷新与可选局域网订阅 | 只读个人挑战进度候选 | 免费基线不绑定 Sign in with Apple、APNs、App Groups、iCloud 或 TestFlight |
+| 个人备份 | 当前阶段暂缓（延后至后续版本） | 经手机转交 | 不依赖 CloudKit；本机个人记录采用原子 JSON 文件并显式排除 iCloud 备份 |
+| 社群 | 云服务器 HTTPS 接口与 WebSocket，可选局域网兜底 | 只读个人挑战进度候选 | 免费基线不绑定 Sign in with Apple、APNs、App Groups、iCloud 或 TestFlight |
 
 [App 审核指南 5.1.3](https://developer.apple.com/app-store/review/guidelines/#health-and-health-research) 限制将个人健康信息存入 iCloud，并限制健康数据用途。Apple 健康自身的系统同步由用户及系统管理，应用不把其内容另存到 CloudKit。即使后续付费也保持这条边界。自建服务须独立完成用户告知、用途、数据保护和适用地区的合规评估。
 
@@ -28,7 +28,7 @@
 - [计步与配速](https://developer.apple.com/documentation/coremotion/cmpedometer)按可用性选择并声明运动用途。请求静息心率、[心率变异性 SDNN](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)与[睡眠](https://developer.apple.com/documentation/healthkit/hkcategorytypeidentifier/sleepanalysis)时逐项说明本机用途。读不到就省略相关趋势。
 - [Vision 3D](https://developer.apple.com/documentation/vision/identifying-3d-human-body-poses-in-images) 提供 17 个关节点，不能单独承担多人排除。前后摄逐种核对深度格式、方向与时间，不能只根据机型断定深度可用。
 - [WatchKit 触感](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:))会干扰心率采集，采心率时不主动播放。手机通过[音频会话](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/duckothers)短时压低其他声音，拒绝或中断时保留文字。
-- [系统选图](https://developer.apple.com/documentation/photosui/photospicker)与外发是两次决定。按 [Apple 隐私要求](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing)明确告知第三方模型接收哪些信息，取得单独许可。导出卡片用 [ImageRenderer](https://developer.apple.com/documentation/swiftui/imagerenderer) 与 [ShareLink](https://developer.apple.com/documentation/swiftui/sharelink)。
+- [系统选图](https://developer.apple.com/documentation/photosui/photospicker)与外发是两次决定。按 [Apple 隐私要求](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing)明确告知第三方模型接收哪些信息，取得单独许可。3D 角色优先使用 iOS 18+ 原生 [RealityView](https://developer.apple.com/documentation/realitykit/realityview)（低版本或资源缺失回退程序化/文字展示）；导出卡片先取快照再经 [ImageRenderer](https://developer.apple.com/documentation/swiftui/imagerenderer) 与 [ShareLink](https://developer.apple.com/documentation/swiftui/sharelink) 合成。
 - 连接局域网服务前核对[本地网络隐私](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)与 `NSLocalNetworkUsageDescription`。使用 Bonjour 时声明所需服务。拒绝时保留本机示例。开放发布前复查[用户生成内容规则](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)。
 - [HealthKit 授权语义](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) 与 [用户隐私](https://developer.apple.com/documentation/healthkit/protecting-user-privacy)。请求成功表示授权流程完成，不代表所有读取获准。
 - [表端训练生命周期](https://developer.apple.com/documentation/healthkit/running-workout-sessions) 和 [Core Motion](https://developer.apple.com/documentation/coremotion/cmmotionmanager)。需要处理失效、抢占、丢样和用户主动停止。

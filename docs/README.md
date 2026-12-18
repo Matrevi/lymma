@@ -13,7 +13,7 @@
 | 训练会话与组记录 | [iPhone](../apps/ios/README.md) · [Apple Watch](../apps/watchos/README.md) · [分组与去重](../packages/training-core/README.md) | D01–D12、F04–F05 |
 | 器械、计次与纠正 | [动作库与负重](modules/equipment.md) · [姿态与提示](modules/coach.md) · [采样与速度](modules/recording.md) | F01–F03、F06–F09 |
 | 训练计划与饮食 | [计划与复盘](modules/planning.md) · [记餐与菜谱](modules/nutrition.md) · [身体状态](modules/body-model.md) | F10–F12 |
-| 数字形象与社群 | [成长与互动](modules/community.md) · [素材分层](../assets/avatars/README.md) · [社区同步](../services/community/README.md) | F13–F15 |
+| 数字形象与社群 | [成长与互动](modules/community.md) · [3D 角色资产](../assets/avatars/README.md) · [云端社区](../services/community/README.md) | F13–F15 |
 | 识图与私有备份 | [识图授权](../services/inference/README.md) · [备份协议](../services/sync/README.md) | F02、F15–F16 |
 | 界面与无障碍 | [设计规范](../DESIGN.md) · [组件对照](../.agents/skills/luckystar-glass/references/component-map.md) | UI01–UI08 |
 

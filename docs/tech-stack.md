@@ -11,18 +11,19 @@
 | 训练与健康 | HealthKit、Core Motion | 手表管理系统训练。手机查询授权汇总。记录真实采样时间和缺口 |
 | 姿态分析 | AVFoundation、Vision 2D/3D、可选深度 | 先用 2D 排除多人。3D 经机位、误差与能耗验证后启用。尺度不足时关闭线速度指标 |
 | 提示 | AVSpeechSynthesizer、AVAudioSession、WatchKit | 端侧语音不等待联网。采集心率时停用主动腕上触感 |
-| 图片与分享 | PhotosPicker、ImageIO、ImageRenderer、ShareLink | 原图、识别草稿和公开分享卡分开。外发前预览并确认 |
-| 本机存储 | SwiftData、系统文件保护 | 组记录与待发送事件同事务提交。分别验证[禁用 CloudKit](https://developer.apple.com/documentation/swiftdata/modelconfiguration/cloudkitdatabase-swift.struct/none)和数据库及附属文件的备份排除 |
+| 3D 角色渲染 | `RealityKit`（`RealityView` + `.usdz`） | 原生 Metal 60–120 FPS，支持命名肌群材质染色与 5 态动画；缺模型或旧系统自动回退程序化占位/文字。禁用 Mixamo 商业授权素材，避免 `WKWebView` + Three.js |
+| 图片与分享 | PhotosPicker、ImageIO、`RealityKit` 快照、ImageRenderer、ShareLink | 原图、识别草稿和公开分享卡分开。3D 海报先取快照再合成，禁用半透明玻璃材质防止渲染黑块，外发前预览确认 |
+| 本机存储 | 轻量原子 JSON / JSONL（`actor LocalStore`）、系统文件保护 | 使用 `.atomic` 原子写与 `decodeIfPresent` 兼容字段演进，避免 48h 频繁改模型触发数据库迁移崩溃；开启 `NSFileProtectionCompleteUnlessOpen` 并显式排除 iCloud 备份（`isExcludedFromBackup = true`） |
 | 双端通信 | WatchConnectivity | 即时提示可丢弃，组摘要和删除事件需持久化、去重及重发。系统健康同步独立处理 |
-| 内容资源 | [版本化动作库](modules/equipment.md)、[分层素材](../assets/avatars/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
+| 内容资源 | [版本化动作库](modules/equipment.md)、[3D 角色资产](../assets/avatars/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
 
-## 可选服务
+## 可选与云端服务
 
 | 服务 | 候选技术 | 约束 |
 | --- | --- | --- |
-| [私有备份](../services/sync/README.md) | 客户端 URLSession、Keychain，服务端 Swift / Vapor、[Fluent 与 PostgreSQL](https://docs.vapor.codes/fluent/overview/) | HTTPS 传输。服务端验证归属，用数据库约束和事务保证幂等 |
-| [识图与文字](../services/inference/README.md) | HTTPS 适配层、兼容 OpenAI 的视觉与文本接口 | 密钥仅在服务端。校验返回结构，超时或取消后保留手填路径 |
-| [社区](../services/community/README.md) | FastAPI、SQLite WAL、WebSocket | 单机部署，数据库与服务同机。通过事件通知变更，断线按游标补齐 |
+| [社区（云端部署）](../services/community/README.md) | FastAPI、SQLite WAL、WebSocket（云服务器 HTTPS，支持局域网与离线兜底） | 承接精选知识、社区发帖/评论/点赞、每日辨误与打卡榜；断线按游标补齐，离线切换本地「示例」种子 |
+| [识图与文字](../services/inference/README.md) | HTTPS 适配层、兼容 OpenAI 的视觉与文本接口 | 可由云端轻网关转发或按环境配置端点；校验返回结构，超时或取消后保留手填路径 |
+| [私有备份（当前阶段暂缓）](../services/sync/README.md) | 延后至后续版本（原候选 Swift / Vapor + PostgreSQL） | 当前聚焦双端训练、3D 数字人、多模态识图与云端社区闭环，暂不实施私有训练云备份 |
 
 ## 测试工具
 

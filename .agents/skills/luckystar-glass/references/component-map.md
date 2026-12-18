@@ -14,7 +14,7 @@
 | 开启备份、控制提醒 | Toggle，必要时附解释页 | [Switch](https://glisse.kelvinzhang.com/docs/components/switch) | [Switch](https://liqui.design/docs/components/switch) | 备份与小队分享分开，不能用一个开关代替系统授权 |
 | 搜索食材、选择排除项 | searchable、List 与 Toggle | [SearchField](https://glisse.kelvinzhang.com/docs/components/search-field) | [Combobox](https://liqui.design/docs/components/combobox) | 已选排除项始终可追溯。结果为空时不自动移除 |
 | 休息倒计时、任务进度 | Text、ProgressView 或 Gauge | [Progress](https://glisse.kelvinzhang.com/docs/components/progress) | [Meter](https://liqui.design/docs/components/meter) | 有上限的完成量可用进度，单次测量保留单位。心率缺测不能填零 |
-| 角色与装备试穿 | Image、ZStack 与具名的装备选项 | [选择器](https://glisse.kelvinzhang.com/docs/components/select) | [Avatar](https://liqui.design/docs/components/avatar) | 头像展示与装备操作分层，预览和公开分享分开 |
+| 3D 角色与装备试穿 | RealityView（.usdz）配合具名装备选项与回退视图 | [选择器](https://glisse.kelvinzhang.com/docs/components/select) | [Avatar](https://liqui.design/docs/components/avatar) | 3D 角色与装备试穿独立承载，分享海报先取快照再合成 |
 | 腕上状态与指标分页 | watchOS TabView 纵向分页、系统表冠交互 | 无需映射 | 无需映射 | 参考 [Apple 分页指南](https://developer.apple.com/design/human-interface-guidelines/page-controls)。不把网页标签栏移到手表 |
 
 ## 选择次序
