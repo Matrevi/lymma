@@ -1,25 +1,23 @@
 # 练伴 RepMate 协作约定
 
-本项目面向个人开发者用 Xcode 在自己的 iPhone 与 Apple Watch 上联调。默认以免费 Apple Account 的 Personal Team 为基线。与用户沟通和写产品文档用简体中文，Swift 类型和接口用英文。先读 [README](README.md)、[架构](docs/architecture.md) 和相关模块的文档。
+## 当前工作范围
 
-## 仓库与职责
+项目处于产品规划阶段。用户明确启动开发前，只维护 Markdown 文档和目录占位，不新增应用代码、Xcode 工程、自动化脚本或设计成品。使用简体中文。先读 [项目首页](README.md) 与 [产品规划](docs/product.md)。
 
-- `apps/Phone` 负责 iPhone 交互、HealthKit 读取和相机。前后摄像头要分别测试。
-- `apps/Watch` 负责用户主动开始的训练会话和腕部采样。只由一端保存同一次系统训练。
-- `packages/RepCore` 保存可重复测试的算法和跨端模型。保持纯 Swift 和 Foundation，禁止依赖相机、数据库、网络、UI 或真机传感器。
-- `RepMate.xcodeproj` 是应用工程。增删文件核对 target membership、相对路径和共享 scheme。团队 ID 与本机 Bundle ID 覆盖写入未跟踪的 `Local.xcconfig`。
-- `services/sync` 管理可选的个人备份协议。新增上传字段先更新白名单、同意说明、删除流程与测试。默认离线可训练。
-- `docs` 是产品与技术决策的记录。模块文档中分清原型、计划和已验证结果。平台能力变化先查 Apple 官方资料，再记录核对日期和两端差异。
-- `marketing` 保存宣讲、海报和演示材料。未设计目录保留 README.md，不放假截图或未验证的指标。
+## 文档职责
 
-## 开发与验证
+- [手机端](apps/Phone/README.md) 和 [手表端](apps/Watch/README.md) 描述页面、状态、操作顺序与设备缺失时的替代路径。
+- [共享规则](packages/RepCore/README.md) 说明计次、去重和数据口径。[备份方案](services/sync/README.md) 记录最小上传范围、同意与删除流程。
+- [架构](docs/architecture.md) 描述数据流和模块边界。[平台文档](docs/apple-platforms.md) 以 Xcode 与免费 Apple Account 为前提，列明 iOS、watchOS 差异和官方依据。
+- 功能细节放在 docs/modules，产品首页保留摘要与链接。素材、宣讲、海报和工具目录用 README.md 占位。
 
-1. 先检查 `git status`，尊重已有改动。按任务范围改动，避免在 Xcode 工程中写入本机绝对路径或签名身份。
-2. 保持 iOS 17、watchOS 10 基线。优先 Apple 公共 SDK。引入依赖要说明用途、许可、离线行为和低版本回退。默认路径不依赖 CloudKit、APNs、App Groups 或付费分发。
-3. 改算法先补正常、噪声、缺失输入和边界样例。执行 `./scripts/check.sh`。应用变动另跑 `./scripts/build.sh`，记录未能执行的步骤。签名、心率、相机、锁屏和双端同步按 [验收表](docs/verification.md) 在配对真机复测。
-4. 修改权限时同步用途文案、entitlements、平台矩阵与拒绝后的替代流程。空结果不能解释成拒绝或零，模拟数据必须有标识。
-5. 只按用户明确操作请求权限。不得提交密钥、个人健康导出、视频、可识别的人体轨迹或带真实身份的调试日志。训练摘要默认私有，社群使用独立字段白名单。姿势和饮食提示不得宣称诊断、治疗或实测肌肉激活。
-6. 行为变更同步模块文档与验收项。本文件为协作规则源，修改后运行 `cp AGENTS.md CLAUDE.md`，两份文本必须逐字一致。
+## 评审与同步
+
+1. 修改前检查工作区，保留已有改动。描述功能时写明用户场景、输入、反馈、异常路径和验收条件。规划、候选参数与实测结果分开表述。
+2. 平台能力有变化时核对 Apple 官方资料，标明日期和需要真机确认的事项。涉及权限时写明触发时机和拒绝后的选择。
+3. 只使用虚构示例。不得提交密钥、个人健康记录、可识别影像或轨迹。训练摘要默认私有，社群另设白名单。动作与饮食建议不得宣称诊断或治疗。
+4. 变更功能范围时同步首页、端侧流程、相关模块和 [验收计划](docs/verification.md)。检查相对链接与目录占位，避免留下指向未创建工程或脚本的操作说明。
+5. 本文件是协作规则源。每次修改同步更新 CLAUDE.md，两份内容须逐字一致。
 
 ## Git 提交署名
 

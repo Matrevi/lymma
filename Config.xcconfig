@@ -1,6 +1,0 @@
-// Only override these two lines in Local.xcconfig, which Git ignores.
-DEVELOPMENT_TEAM =
-BUNDLE_PREFIX = com.example
-#include? "Local.xcconfig"
-
-PHONE_BUNDLE_ID = $(BUNDLE_PREFIX).repmate

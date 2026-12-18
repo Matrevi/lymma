@@ -17,14 +17,17 @@
 
 [App 审核指南 5.1.3](https://developer.apple.com/app-store/review/guidelines/#health-and-health-research) 限制将个人健康信息存入 iCloud，并限制健康数据用途。Apple 健康自身的系统同步由用户及系统管理，应用不把其内容另存到 CloudKit。即使后续付费也保持这条边界。自建服务须独立完成用户告知、用途、数据保护和适用地区的合规评估。
 
-## 安装与复签
+## 未来开发与演示条件
 
-1. 在 Mac 打开完整 Xcode，由本人审阅许可并完成初次安装，安装 iOS、watchOS 平台组件。在 Settings → Accounts 添加 Apple Account。连接受信任的 iPhone 和已配对手表，按设备提示开启开发者模式。
-2. 打开根目录的 `RepMate.xcodeproj`。把 `Config.xcconfig` 注释中的两个设置复制至同级的 `Local.xcconfig`，换成本人的 Team ID 和唯一反向域名前缀，或在本地 Signing & Capabilities 选择同一个 Personal Team。保持 Automatically manage signing。不要提交本机身份。
-3. 确认手机 ID 是 `<前缀>.repmate`，表端是 `<前缀>.repmate.watchkitapp`，表端 WKCompanionAppBundleIdentifier 对应手机 ID。核对两端的 HealthKit 勾选与表端 Background Modes → Workout processing。
-4. 先运行 RepMate 到手机，再选择 RepMateWatch 和配对手表。手机点“连接 Apple 健康”，手表首次点开始时授权。只测相机或手记可以跳过健康授权。
-5. 免费团队的 App ID 最多 10 个、设备最多 3 台，注册有效期 7 天。每台最多安装 3 个此类 App，描述文件从签发起 7 天到期，届时用 Xcode 重新构建安装。演示前一天复签两端并离线重测。避免随意改 ID、卸载或更换团队造成沙盒数据不可用。
-6. 若 Xcode 报签名或 entitlement 错误，先读实际签名日志，检查两端所选团队、ID、能力和剩余配额。无设备时先跑共享包和未签名构建。不要通过手改描述文件解决。不把个人安装当作外部分发方式。
+计划使用 Xcode，以 iOS 17 和 watchOS 10 作为候选最低系统版本。最终版本范围应根据现有设备和双端验证结果确定。以下条件供启动开发时评估。
+
+| 事项 | 对项目的影响 |
+| --- | --- |
+| 设备与签名 | 准备安装完整 Xcode 的 Mac、iPhone 和已配对的 Apple Watch。两个应用目标使用同一 Personal Team，表端指向对应的手机应用标识 |
+| 应用能力 | 两端分别核对 HealthKit，手表验证训练后台处理能力。将设备签名、健康授权、相机权限和运动访问分开验证 |
+| 免费团队配额 | 最多 10 个 App ID、3 台设备，注册有效期 7 天。每台最多安装 3 个此类 App。配额需为两个应用目标预留空间 |
+| 复签与展示 | 描述文件从签发起 7 天到期，届时需通过 Xcode 重新构建安装。现场演示前安排双端复签并离线复测 |
+| 外部分发 | 个人安装用于本人开发测试。计划邀请其他用户试用前，单独评估分发资格与成本 |
 
 ## 开发依据
 
