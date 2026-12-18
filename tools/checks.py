@@ -12,6 +12,7 @@ from .changes import files, spec_errors
 PRIVATE_SUFFIX = ('.p12', '.p8', '.pem', '.key', '.cer', '.ipa', '.mobileprovision',
                   '.provisionprofile', '.db', '.mtrace.jsonl', '.sqlite', '.sqlite-wal',
                   '.sqlite-shm', '.xcuserstate')
+SYNTHETIC_TRACE_PREFIXES = ('tests/fixtures/', 'packages/training-core/tests/fixtures/')
 KEY = re.compile(rb'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----')
 LOGO = re.compile(r'assets/[a-z0-9]+(?:-[a-z0-9]+)*-logo-[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+')
 LINK = re.compile(r'(!?)\[([^\]\n]*)\]\(\s*(<[^>\n]+>|(?:[^\s()]+|\([^()\n]*\))+)(?:\s+["\'][^"\']*["\'])?\s*\)')
@@ -30,6 +31,8 @@ REQUIRED = {*HOMEPAGES, 'assets/README.md', BADGE_INDEX, 'AGENTS.md', 'CLAUDE.md
 
 def private(path):
     lower = path.lower()
+    if lower.endswith('.mtrace.jsonl') and lower.startswith(SYNTHETIC_TRACE_PREFIXES):
+        return False
     name = posixpath.basename(lower)
     return (lower.endswith(PRIVATE_SUFFIX) or name == 'local.xcconfig'
             or (name != '.env.example' and (name == '.env' or name.startswith('.env.')))

@@ -1,9 +1,20 @@
-# 宣讲与演示
+# 宣讲、封面与 BayHack 提交产物
 
 演示使用合成数据，不包含个人健康记录或可识别影像。
 
+## BayHack 2026 根目录必交产物
+
+| 产物 | 仓库位置 | 规格要求 |
+| --- | --- | --- |
+| 开源许可 | `LICENSE`（根目录） | MIT 或 Apache-2.0（第三方开源致谢见 `THIRD_PARTY_NOTICES.md`） |
+| 项目封面 | `cover.jpg`（根目录） | 建议 `1920 × 1080`，最大 `8 MB`，需备妥 HTTPS 直链 |
+| 路演 PDF | `deck.pdf`（根目录） | 最大 `20 MB`，首次正式提交后 1 小时内须在选手中心归档，路演严格 2:00 无答辩 |
+| 演示视频 | B 站公开链接 | 不超过 `2:00`，带 `BayHack` 标签，提交前用无痕窗口核验可打开 |
+
+## 可编辑源稿（留在本目录，不打入应用包）
+
 | 素材 | 文件名示例 |
 | --- | --- |
-| 宣讲稿 | `luckystar-pitch.pptx` |
-| 海报 | `luckystar-poster.pdf` |
-| 演示录屏 | `luckystar-demo.mp4` |
+| 宣讲源稿 | `luckystar-pitch.pptx` |
+| 展位海报 | `luckystar-poster.pdf` |
+| 录屏备份 | `luckystar-demo.mp4` |

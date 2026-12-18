@@ -1,6 +1,6 @@
 # Apple 平台能力与免费签名
 
-最低目标为 iOS 17 和 watchOS 10。免费账户的能力以 [Personal Team 规则](https://developer.apple.com/help/account/basics/about-your-developer-account)、[iOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-ios/) 与 [watchOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-watchos/) 的 Apple Developer 列为准。核对日期为 2026-12-18。
+目标系统锁定为 iOS 18+ 和 watchOS 11+（原生支持 RealityView 与 Swift Vision 姿态 API）。免费账户的能力以 [Personal Team 规则](https://developer.apple.com/help/account/basics/about-your-developer-account)、[iOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-ios/) 与 [watchOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-watchos/) 的 Apple Developer 列为准。核对日期为 2026-12-18。
 
 ## 签名与真机验证
 

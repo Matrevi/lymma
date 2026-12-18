@@ -46,7 +46,7 @@ Workout video stays on your iPhone, along with the counts you confirm. [Optional
 
 ## Engineering guide
 
-**Target platforms** · iOS 17+ and watchOS 10+<br>
+**Target platforms** · iOS 18+ and watchOS 11+<br>
 **Development** · Xcode, Swift, and SwiftUI
 
 The detailed guides below are in Simplified Chinese.

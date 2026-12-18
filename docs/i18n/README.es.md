@@ -46,7 +46,7 @@ El vídeo del entrenamiento y las repeticiones que confirmas se quedan en el iPh
 
 ## Guía de desarrollo
 
-**Plataformas de destino** · iOS 17 o posterior y watchOS 10 o posterior<br>
+**Plataformas de destino** · iOS 18 o posterior y watchOS 11 o posterior<br>
 **Herramientas** · Xcode, Swift y SwiftUI
 
 Las guías detalladas están en chino simplificado.

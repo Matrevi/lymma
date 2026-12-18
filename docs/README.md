@@ -4,7 +4,7 @@
 
 ## 开发入口
 
-[Issue 与 PR 规则](../CONTRIBUTING.md) · [Spec 模板](specs/TEMPLATE.md) · [仓库工具规格](specs/repository-automation.md) · [本地命令](../Makefile)
+[Issue 与 PR 规则](../CONTRIBUTING.md) · [Spec 模板](specs/TEMPLATE.md) · [仓库工具规格](specs/repository-automation.md) · [动作规则与口诀](specs/exercise-rules-v1.md) · [24道菜谱种子库](specs/recipes-seed-v1.md) · [广场内容种子库](specs/community-seed-v1.md) · [本地命令](../Makefile)
 
 ## 按功能查阅
 

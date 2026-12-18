@@ -1,6 +1,6 @@
-# 3D 角色资产与社区头像规范
+# 3D 桌宠角色资产与社区头像规范
 
-[数字角色](../../docs/modules/community.md)采用原生 `RealityKit`（iOS 18+ `RealityView`，低版本可回退 `ARView(.nonAR)` 或程序化占位）加载 `.usdz` 资产渲染。角色代表用户本人，不依赖 `WKWebView` / Three.js。
+[数字角色](../../docs/modules/community.md)采用原生 `RealityKit`（iOS 18+ `RealityView`）加载 `.usdz` 资产渲染。角色定位为**代表用户本人的 3D 桌宠陪伴分身**（反映长期成长、当日肌群负荷与精力状态、输出鼓励气泡与换装互动，**不承担标准健身动作示范人偶职责**），不依赖 `WKWebView` / Three.js。
 
 ## 3D 角色结构与命名
 

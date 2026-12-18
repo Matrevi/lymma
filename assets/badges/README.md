@@ -4,7 +4,7 @@
 
 ## 最低系统版本
 
-![iOS 17+](badge-ios.svg) ![watchOS 10+](badge-watchos.svg)
+![iOS 18+](badge-ios.svg) ![watchOS 11+](badge-watchos.svg)
 
 ## 开发工具与框架
 

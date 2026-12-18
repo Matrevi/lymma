@@ -46,7 +46,7 @@
 
 ## 開発ガイド
 
-**対象 OS** · iOS 17 以降、watchOS 10 以降<br>
+**対象 OS** · iOS 18 以降、watchOS 11 以降<br>
 **開発環境** · Xcode、Swift、SwiftUI
 
 以下の詳細資料は簡体字中国語で記載しています。

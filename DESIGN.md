@@ -34,7 +34,7 @@
 
 只有当控件短时覆盖图片或视频、信息极少且对比可控时，才考虑 **clear**。先在明暗两类背景上比较 regular 与 clear。背景不可预测、文字较多或涉及确认与删除时选 regular 或实底。训练中的次数和暂停提示始终优先使用稳定底色。
 
-**最低目标为 iOS 17 和 watchOS 10。** 系统版本与 SDK 都支持时，iOS 26+、watchOS 26+ 的自定义控件才考虑 `glassEffect`，多个相邻自定义玻璃控件可由 `GlassEffectContainer` 统一管理。早期系统保留同一导航、按钮角色、焦点顺序和操作结果，使用系统默认控件、标准材质或实底。勿在相机或手表上为模拟折射增加逐帧计算。详见 [SwiftUI 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。
+**目标系统为 iOS 18+ 和 watchOS 11+。** 系统版本与 SDK 都支持时，iOS 26+、watchOS 26+ 的自定义控件才考虑 `glassEffect`，多个相邻自定义玻璃控件可由 `GlassEffectContainer` 统一管理。早期版本（iOS 18 / watchOS 11）保留同一导航、按钮角色、焦点顺序和操作结果，使用系统默认控件、标准材质或实底。勿在相机或手表上为模拟折射增加逐帧计算。详见 [SwiftUI 自定义玻璃](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。
 
 ## 3. 颜色、字体与尺寸
 

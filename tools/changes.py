@@ -46,12 +46,13 @@ SCOPES = {
     'services/inference': 'AF',
 }
 REPO_FILES = {'Makefile', 'Jenkinsfile', '.editorconfig', '.gitattributes', '.gitignore'}
+SUBMISSION_ROOT_FILES = {'LICENSE', 'cover.jpg', 'deck.pdf', 'THIRD_PARTY_NOTICES.md'}
 DOC_ASSETS = ('assets/badges/', 'assets/previews/', 'assets/media/')
 SECTIONS = ('需求与边界', '行为与异常', '验收条件', '执行记录')
 
 
 def classify(path):
-    if path.endswith('.md') or path.startswith(('.agents/', '.gitee/')):
+    if path in SUBMISSION_ROOT_FILES or path.endswith('.md') or path.startswith(('.agents/', '.gitee/')):
         return 'A', None
     if path.startswith('assets/'):
         if path.startswith(DOC_ASSETS):

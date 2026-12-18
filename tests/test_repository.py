@@ -55,7 +55,8 @@ class Sandbox(unittest.TestCase):
 class ScopeTests(Sandbox):
     def test_docs_and_assets(self):
         docs = {'apps/ios/README.md', 'assets/badges/badge-ios.svg',
-                'assets/previews/training-preview.svg', 'assets/media/luckystar-pitch.pptx'}
+                'assets/previews/training-preview.svg', 'assets/media/luckystar-pitch.pptx',
+                'LICENSE', 'cover.jpg', 'deck.pdf', 'THIRD_PARTY_NOTICES.md'}
         self.assertEqual(changes.plan(docs), ('A', set()))
         for name in ['avatars/avatar.png', 'content/muscles-front.svg', 'luckystar-logo-icon.png']:
             with self.subTest(name=name):
@@ -203,6 +204,8 @@ class RuleTests(unittest.TestCase):
             self.assertTrue(checks.private(name))
             self.assertFalse(delivery.include(name))
         self.assertFalse(checks.private('.env.example'))
+        self.assertFalse(checks.private('tests/fixtures/squat_clean.mtrace.jsonl'))
+        self.assertFalse(checks.private('packages/training-core/Tests/Fixtures/curl_clean.mtrace.jsonl'))
 
     def test_missing_skill(self):
         self.assertTrue(list(checks.skill('skill', 'example', {})))

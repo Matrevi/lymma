@@ -1,6 +1,6 @@
 # luckystar 开发规则
 
-使用 Xcode、Swift 和 SwiftUI，最低支持 iOS 17、watchOS 10。基础功能须可用免费 Apple Account 在自有设备上验证。平台能力见 [Apple 开发限制](docs/apple-platforms.md)。
+使用 Xcode、Swift 和 SwiftUI，目标系统锁定为 iOS 18+、watchOS 11+（对齐参考设备 iPhone 17 Pro Max 与 Apple Watch Series 10，原生支持 RealityView 与新版 Vision 姿态接口）。基础功能须可用免费 Apple Account 在自有设备上验证。平台能力见 [Apple 开发限制](docs/apple-platforms.md)。
 
 ## 规格优先（Spec First）
 

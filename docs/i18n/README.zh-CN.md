@@ -36,7 +36,7 @@
 | 训练时 | 训练后 |
 | --- | --- |
 | **[运动记录](../modules/recording.md)**　抬腕查看训练时长和心率，回到手机看今日活动。 | **[训练复盘](../modules/planning.md)**　按周查看组数和训练部位，沿用上次计划。 |
-| **[动作与姿态](../modules/coach.md)**　检查机位、辅助计次，分清动作提示和肌群估算。 | **[形象与小队](../modules/community.md)**　为 Q 版角色换装，自选打卡内容和分享对象。 |
+| **[动作与姿态](../modules/coach.md)**　检查机位、辅助计次，分清动作提示和肌群估算。 | **[3D 桌宠与广场](../modules/community.md)**　陪伴成长的 3D 桌宠角色、公开健身广场、干货教程与辨误答题。 |
 | **[手动记录](../../apps/ios/README.md)**　没有手表、未开相机或网络中断，都能记下一组。 | **[菜谱与排餐](../modules/nutrition.md)**　按食材和饮食禁忌选餐，按份量合并采购单。 |
 | **[器械与重量](../modules/equipment.md)** · 从哑铃动作中选择一项，核对重量和单位后再记组。 | **[今日状态](../modules/body-model.md)** · 回看训练和饮食记录，按当前餐次选择菜谱。 |
 
@@ -46,7 +46,7 @@
 
 ## 工程指南
 
-**目标平台**　iOS 17+ · watchOS 10+　　**开发工具**　Xcode · Swift · SwiftUI
+**目标平台**　iOS 18+ · watchOS 11+　　**开发工具**　Xcode · Swift · SwiftUI
 
 - [设计规范](../../DESIGN.md) · [系统架构](../architecture.md) · [技术栈与选型](../tech-stack.md) · [目录与模块边界](../README.md)
 - [免费账号与 Apple SDK](../apple-platforms.md) · [双端统计规则](../../packages/training-core/README.md)
