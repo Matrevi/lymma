@@ -1,0 +1,4 @@
+interface:
+  display_name: "Lymma · 液态玻璃案例对照"
+  short_description: "从 Liquid Glass Design 选案例，分别验证手机与手表的层级、材质和读数"
+  default_prompt: "用 $lymma-glass-reference 为手机导航和腕上计时各选一个参考，给出可迁移的做法、SwiftUI 控件和验证条件。"

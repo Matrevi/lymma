@@ -4,7 +4,7 @@
 
 | 要做的事 | 原生控件或结构 | Glisse 参考 | Liqui Design 参考 | 场景约束 |
 | --- | --- | --- | --- | --- |
-| 切换今日、训练、伙伴、饮食 | iPhone TabView 与各自的 NavigationStack | [TabBar](https://glisse.kelvinzhang.com/docs/components/tab-bar) | [Tab Bar](https://liqui.design/docs/components/tab-bar) | 系统标签栏只承载一级目的地，保留各页返回位置 |
+| 切换首页、运动、社群、我的 | iPhone TabView 与各自的 NavigationStack | [TabBar](https://glisse.kelvinzhang.com/docs/components/tab-bar) | [Tab Bar](https://liqui.design/docs/components/tab-bar) | 系统标签栏只承载一级目的地，保留各页返回位置 |
 | 切换前后摄、肌群正背面、时间范围 | Picker 分段样式 | [SegmentedControl](https://glisse.kelvinzhang.com/docs/components/segmented-control) | [Tabs](https://liqui.design/docs/components/tabs) | 只改变同页的视图。辅助大字放不下时改为菜单 |
 | 退出、结束并核对 | ToolbarItemGroup 或安全区内 Button | [Toolbar](https://glisse.kelvinzhang.com/docs/components/toolbar) | [Toolbar](https://liqui.design/docs/components/toolbar) | 一组操作一个承载面，视频黑白切换仍看得见标签 |
 | 保存、重试、取消 | Button、ProgressView、系统按钮角色 | [Button](https://glisse.kelvinzhang.com/docs/components/button) | [Button](https://liqui.design/docs/components/button) | 区分忙碌、失败、可重试。动作完成后再关闭 |
@@ -16,6 +16,8 @@
 | 休息倒计时、任务进度 | Text、ProgressView 或 Gauge | [Progress](https://glisse.kelvinzhang.com/docs/components/progress) | [Meter](https://liqui.design/docs/components/meter) | 有上限的完成量可用进度，单次测量保留单位。心率缺测不能填零 |
 | 3D 角色与装备试穿 | RealityView（.usdz）配合具名装备选项与回退视图 | [选择器](https://glisse.kelvinzhang.com/docs/components/select) | [Avatar](https://liqui.design/docs/components/avatar) | 3D 角色与装备试穿独立承载，分享海报先取快照再合成 |
 | 腕上状态与指标分页 | watchOS TabView 纵向分页、系统表冠交互 | 无需映射 | 无需映射 | 参考 [Apple 分页指南](https://developer.apple.com/design/human-interface-guidelines/page-controls)。不把网页标签栏移到手表 |
+
+[打开 SwiftUI 调用表](native-controls.md) 查看独立历史按钮、大卡圆环与腕上计时的模板。Web 开发时可离线查 [Glisse 控件参数](../../glisse/components.md) 和 [无障碍说明](../../glisse/rules/accessibility.md)。
 
 ## 选择次序
 
