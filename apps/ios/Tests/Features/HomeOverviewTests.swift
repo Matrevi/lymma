@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LymmaPhone
 
-private func homeSet(_ date: Date, exercise: String = "bodyweight-squat") -> SavedSet {
+private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     let draft = SetDraft(setID: UUID(), sessionID: nil, exerciseID: exercise, exerciseVersion: 1,
                          finishedAt: date, detectedReps: 7)
     return SavedSet(draft: draft, confirmedReps: 8, revision: 1, restUntil: nil)
@@ -42,30 +42,34 @@ private func homeSet(_ date: Date, exercise: String = "bodyweight-squat") -> Sav
     #expect(continued.focus == .arms && continued.days == 0)
 }
 
-@Test func weatherAdviceUsesConditionAndTemperature() {
-    let mild = LocalWeather(temperature: 18, condition: .sunny)
-    let hot = LocalWeather(temperature: 32, condition: .sunny)
-    let rain = LocalWeather(temperature: 18, condition: .rain)
-    #expect(hot.clothing != mild.clothing && hot.activity != mild.activity)
-    #expect(rain.clothing.contains("雨") && rain.activity.contains("室内"))
-    for condition in Sky.allCases {
-        for t in [-30, 0, 10, 18, 25, 32, 45] {
-            let guide = LocalWeather(temperature: t, condition: condition)
-            #expect(!guide.clothing.isEmpty && !guide.activity.isEmpty)
-        }
-    }
+@Test func weatherDisplaysReadOnlySnapshot() {
+    #expect(LocalWeather.today.degrees == "18°")
+    #expect(LocalWeather.today.condition == .sunny)
+    #expect(LocalWeather(temperature: nil, condition: .rain).degrees == "—")
 }
 
-@MainActor @Test func energyAndWeatherStayOnTheirOwnDate() throws {
+@Test func eachSplitHasVariedExercises() {
+    for split in TrainingSplit.allCases {
+        #expect(split.stages.allSatisfy { !$0.exercises.isEmpty })
+        let activities = Set(split.stages.flatMap(\.exercises))
+        #expect(activities.isSuperset(of: [.row, .raise, .calf, .curl, .press, .pushUp]))
+        #expect(activities.allSatisfy { $0.journalID == nil })
+    }
+    #expect(Exercise.filtered("", category: .bodyweight).contains(.crunch))
+    #expect(Exercise.filtered("跳", category: .cardio) == [.rope, .jack])
+    #expect(Exercise.filtered("核心", category: .frequent) == [.crunch])
+    #expect(Exercise.allCases.filter { $0.journalID != nil }.count == 1)
+    #expect(Exercise.allCases.allSatisfy { !$0.cues.isEmpty })
+    #expect(TrainingFocus.backAndArms.exercises == [.row, .curl])
+}
+
+@MainActor @Test func energyStaysOnItsOwnDate() throws {
     let session = FrontendSession()
     let today = Date.now
     let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: today))
     session.energy = .manual(day: today, calories: 120)
     #expect(session.energy.value(on: today) == 120)
     #expect(session.energy.value(on: tomorrow) == nil)
-    session.manualWeather = (today, LocalWeather(temperature: 12, condition: .rain))
-    #expect(session.weather(for: today)?.temperature == 12)
-    #expect(session.weather(for: tomorrow) == nil)
 }
 
 @MainActor @Test func onlyGoalPreferencesSurviveRelaunch() throws {
@@ -81,7 +85,7 @@ private func homeSet(_ date: Date, exercise: String = "bodyweight-squat") -> Sav
     #expect(next.energy == .sample)
     #expect(next.goals.split == .five)
     #expect(next.plan(for: .now, focus: .shoulders).first?.exercise == .raise)
-    #expect(next.plan(for: .now, focus: .back).isEmpty)
+    #expect(next.plan(for: .now, focus: .back).first?.exercise == .row)
     next.plans[Calendar.current.startOfDay(for: .now)] = [PlanEntry(exercise: .curl), PlanEntry(exercise: .press)]
     #expect(next.plan(for: .now, focus: .legs).count == 2)
 }

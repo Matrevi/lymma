@@ -6,12 +6,13 @@ enum TrainingFocus: String, Codable {
 
     var exercises: [Exercise] {
         switch self {
-        case .legs: [.squat]
-        case .chest: [.press]
-        case .chestAndShoulders: [.press, .raise]
-        case .backAndArms, .arms: [.curl]
+        case .legs: [.highKnees, .calf]
+        case .chest: [.press, .pushUp]
+        case .chestAndShoulders: [.press, .raise, .pushUp]
+        case .backAndArms: [.row, .curl]
+        case .arms: [.curl]
         case .shoulders: [.raise]
-        case .back: []
+        case .back: [.row]
         }
     }
 }

@@ -19,17 +19,17 @@
   <a href="../README.md">Documentación</a>
 </p>
 
-![Ejemplo de una sesión de sentadillas. El iPhone marca la sexta repetición, el reloj muestra el tiempo y la frecuencia cardíaca y el resumen indica 24 repeticiones en tres series.](../../assets/previews/training-preview.svg)
+![El iPhone muestra elevaciones laterales y el resumen de tres ejercicios. El reloj muestra el tiempo y la frecuencia cardíaca.](../../assets/previews/training-preview.svg)
 
 <p align="center"><sub>Diseño de interfaz en chino simplificado · Datos de ejemplo</sub></p>
 
-## Desde la primera sentadilla hasta el resumen
+## Combina varios ejercicios
 
-**Coloca el iPhone a tu lado.** Elige la cámara frontal o trasera y coloca el teléfono en vertical. Ponte de perfil de modo que se vean las caderas, las rodillas y los tobillos. El reloj mide el tiempo de toda la sesión y el teléfono cuenta las repeticiones de cada serie.
+**Prepara la sesión.** Añade press de banca y flexiones de bíceps con mancuernas o busca saltos de cuerda y saltos de tijera en la sección de cardio.
 
-**Alguien pasa después de la sexta repetición.** Cuando aparece otra persona en la imagen, el contador se detiene en seis. Vuelve a ponerte de pie para continuar. Así se evita contar como una sentadilla dos movimientos parciales separados por la interrupción.
+**Prueba el remo a una mano.** Si alguien cruza el encuadre tras la sexta repetición, el contador simulado se detiene. Reanuda el ejercicio para completar la séptima.
 
-**El contador marca siete, pero hiciste ocho.** Corrige la cifra antes de guardar la serie. El resumen de tres series de ocho mostrará 24 repeticiones. Selecciona un grupo muscular para ver qué ejercicios y series se le atribuyen.
+**Revisa el recuento.** Ajusta las repeticiones antes de terminar la vista previa. El historial no cambia.
 
 ## Funciones
 
@@ -42,7 +42,7 @@
 
 ## Dónde se guardan tus datos
 
-El vídeo del entrenamiento y las repeticiones que confirmas se quedan en el iPhone. El [reconocimiento opcional](../../services/inference/README.md) solo envía la foto que eliges y autorizas en cada solicitud. El Apple Watch guarda la sesión en la app Salud de Apple. La [copia de seguridad privada](../../services/sync/README.md) está desactivada de forma predeterminada. La primera versión solo admite resúmenes de series confirmadas de sentadillas sin peso adicional. Compartir información con el equipo requiere una confirmación aparte.
+El vídeo del entrenamiento y las repeticiones que confirmas se quedan en el iPhone. El [reconocimiento opcional](../../services/inference/README.md) solo envía la foto que eliges y autorizas en cada solicitud. El Apple Watch guarda la sesión en la app Salud de Apple. La [copia de seguridad privada](../../services/sync/README.md) está desactivada de forma predeterminada. La primera versión solo admite resúmenes de series confirmadas de los ejercicios admitidos. Compartir información con el equipo requiere una confirmación aparte.
 
 ## Guía de desarrollo
 

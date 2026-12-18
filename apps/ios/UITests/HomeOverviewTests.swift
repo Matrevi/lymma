@@ -18,7 +18,7 @@ final class HomeOverviewUITests: XCTestCase {
 
     @MainActor func testEnergyAndPlanGoals() {
         let app = launch()
-        XCTAssertFalse(app.staticTexts["徒手深蹲"].exists)
+        XCTAssertFalse(app.staticTexts["站姿提踵"].exists)
         XCTAssertFalse(app.staticTexts["示例"].exists)
         let reading = app.buttons["energyReading"]
         XCTAssertTrue(reading.label.contains("目标500大卡"))
@@ -42,22 +42,23 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertTrue(reading.label.contains("已消耗0大卡"))
     }
 
-    @MainActor func testWeatherAndCancellation() {
+    @MainActor func testReadOnlyWeatherAndHistory() {
         let app = launch()
-        let weather = app.buttons["todayWeather"]
-        XCTAssertTrue(weather.label.contains("薄长袖"))
-        weather.tap()
-        app.buttons["skyPicker"].tap()
-        app.buttons["下雨"].tap()
-        app.buttons["取消"].tap()
+        let weather = app.descendants(matching: .any)["todayWeather"]
         XCTAssertTrue(weather.waitForExistence(timeout: 4))
-        XCTAssertTrue(weather.label.contains("薄长袖"))
+        XCTAssertEqual(weather.label, "晴，18 摄氏度")
+        XCTAssertFalse(app.buttons["todayWeather"].exists)
+        XCTAssertFalse(app.buttons["手动记录"].exists)
+        XCTAssertFalse(app.buttons["startManual"].exists)
+        let start = app.buttons["startWorkout"]
+        XCTAssertLessThan(weather.frame.maxX, app.frame.midX)
+        XCTAssertLessThan(start.frame.maxX, app.frame.midX)
+        XCTAssertLessThan(weather.frame.maxY, start.frame.minY)
         weather.tap()
-        app.buttons["skyPicker"].tap()
-        app.buttons["下雨"].tap()
-        app.buttons["applyWeather"].tap()
-        XCTAssertTrue(weather.waitForExistence(timeout: 4))
-        XCTAssertTrue(weather.label.contains("室内"))
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        XCTAssertFalse(app.sliders.firstMatch.exists)
+        app.buttons["history"].tap()
+        XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 4))
     }
 
     @MainActor func testChooseTodayAndOpenOneOfSeveralExercises() {

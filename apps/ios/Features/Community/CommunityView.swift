@@ -26,12 +26,12 @@ final class CommunityPost: Identifiable {
     }
 
     static var samples: [CommunityPost] { [
-        CommunityPost(id: "studio", name: "阿南", avatar: .curl, text: "今天换个地方练腿。", photo: true,
+        CommunityPost(id: "studio", name: "阿南", avatar: .curl, text: "今天练划船和弯举。", photo: true,
                       likes: 12, comments: ["好喜欢这里的阳光。", "明早见！", "这块垫子不错。"]),
-        CommunityPost(id: "morning", name: "小禾", avatar: .raise, text: "明天一起练背吗？", likes: 5),
+        CommunityPost(id: "morning", name: "小禾", avatar: .rope, text: "明天一起练背吗？", likes: 5),
         CommunityPost(id: "library", name: "阿南", avatar: .curl, text: "我的居家训练角，一副哑铃和一张垫子就够了。",
                       photo: true, discovery: true, likes: 8),
-        CommunityPost(id: "routine", name: "小禾", avatar: .raise, text: "把常练的动作加入计划车，下次开练就不用重新找了。",
+        CommunityPost(id: "routine", name: "小禾", avatar: .rope, text: "把常练的动作加入计划车，下次开练就不用重新找了。",
                       discovery: true, likes: 6)
     ] }
 }
@@ -83,7 +83,7 @@ struct CommunityView: View {
         .sheet(isPresented: $composing) {
             Composer { text in
                 session.posts.insert(CommunityPost(id: UUID().uuidString, name: session.nickname,
-                    avatar: .squat, text: text), at: 0)
+                    avatar: .raise, text: text), at: 0)
                 discover = false
                 bookmarksOnly = false
             }
@@ -104,12 +104,12 @@ private struct CommunityRow: View {
                     .frame(width: 48, height: 48).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(post.name).font(.headline)
-                    Text(post.discovery ? "发现 · 示例" : "晨练小队 · 示例")
+                    Text(post.discovery ? "发现" : "晨练小队")
                         .font(.footnote).foregroundStyle(Palette.muted)
                 }
                 Spacer()
                 Menu {
-                    Button("隐藏这条示例", systemImage: "eye.slash", action: hide)
+                    Button("隐藏这条动态", systemImage: "eye.slash", action: hide)
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }.accessibilityLabel("动态选项")

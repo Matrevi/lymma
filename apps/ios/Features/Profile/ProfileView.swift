@@ -30,7 +30,7 @@ struct ProfileView: View {
                     editing = true
                 } label: {
                     HStack(spacing: 16) {
-                        ExercisePhoto(exercise: .squat, portrait: true)
+                        ExercisePhoto(exercise: .raise, portrait: true)
                             .frame(width: 104, height: 104).clipShape(Circle())
                         Text(session.nickname).font(.title.bold())
                         Image(systemName: "pencil").foregroundStyle(Palette.muted)
@@ -100,7 +100,7 @@ struct PrivacyView: View {
         List {
             Section("本机日记") {
                 NavigationLink("查看与删除本机记录", value: PhoneRoute.history)
-                Text("只有确认保存的徒手深蹲会写入本机。删除本机组不会影响 Apple 健康。")
+                Text("手记仅在确认保存后写入本机日记。删除本机记录不会影响 Apple 健康。")
             }
             Section("演示与权限") {
                 Label("计次演示使用合成画面，不访问摄像头。", systemImage: "camera")
@@ -123,7 +123,7 @@ struct MealPreview: View {
                 Toggle("排除大豆", isOn: $excludeSoy)
             }
             if excludeSoy {
-                ContentUnavailableView("没有匹配的示例菜谱", systemImage: "fork.knife",
+                ContentUnavailableView("没有匹配的菜谱", systemImage: "fork.knife",
                     description: Text("已保留大豆排除项。"))
             } else {
                 Section("番茄豆腐饭") {
@@ -158,7 +158,7 @@ struct OutfitPreview: View {
                     Text("经典黑").tag("经典黑")
                     Text("日光黄").tag("日光黄")
                 }.adaptiveSegments(size)
-            } footer: { Text("本次会话的试穿示例，不会发布到社群。") }
+            } footer: { Text("试穿仅本次可见，不会发布到社群。") }
             Button("使用这套装扮") { session.outfit = selection; dismiss() }
                 .buttonStyle(PrimaryAction()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }

@@ -1,170 +1,114 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lymma · iPhone 界面评审</title>
-<style>
-* { box-sizing:border-box }
-body { color:#211f1c; background:#f7f7f4; font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; margin:0 }
-a,button { color:inherit; text-decoration:none }
-button { border:0; background:transparent; cursor:pointer; padding:0; font:inherit; min-height:44px }
-button:focus-visible,a:focus-visible { outline:3px solid #884800; outline-offset:3px }
-header,main,footer { width:min(1312px,93%); margin:auto }
-header,.bar,.actions { display:flex; align-items:center; gap:16px; flex-wrap:wrap }
-header { min-height:76px; border-bottom:1px solid #dcdcd6; padding:12px 0 }
-strong { font:italic 900 29px/1 Arial,sans-serif; letter-spacing:-1.4px }
-header span,footer,p { color:#66645f }
-select { margin-left:auto; font:inherit; border:1px solid #cccac0; border-radius:12px; background:white; color:#211f1c; padding:9px }
-section { padding:36px 0 48px; border-bottom:1px solid #dcdcd6 }
-h1,h2 { font-size:clamp(24px,2.4vw,36px); line-height:1.2; margin:0; letter-spacing:-.03em }
-.bar a { margin-left:auto; font-weight:500; font-size:14px; text-decoration:underline; text-underline-offset:5px }
-.number { font:750 14px/1.4 ui-monospace,monospace; background:#ffcb2e; border-radius:6px; padding:5px 9px }
-p { margin:12px 0 24px }
-.grid { display:grid; gap:clamp(12px,1.5vw,26px); grid-template-columns:repeat(var(--count),minmax(0,1fr)); max-width:calc(var(--count) * 360px); margin:auto }
-.tile { font-weight:600; font-size:15px; cursor:zoom-in }
-.shot { display:block; aspect-ratio:1/2; overflow:hidden; border-radius:5%; margin-bottom:10px; background:white }
-.shot img { display:block; width:calc(100% * var(--count)); transform:translateX(var(--shift)) }
-.tile:hover .shot { outline:2px solid #ffcb2e; outline-offset:2px }
-footer { padding:26px 0 44px; font-size:14px }
-footer a { text-decoration:underline }
-dialog { border:none; border-radius:24px; padding:0; width:min(920px,95vw); max-height:95dvh; color:inherit }
-dialog::backdrop { background:#161513bf }
-body:has(dialog[open]) { overflow:hidden }
-.detail { display:grid; grid-template-columns:min(44dvh,46%) 1fr; align-items:center; gap:5%; padding:20px }
-.detail .shot { width:100%; margin:0 }
-aside { padding:28px 12px 28px 0 }
-#close { position:absolute; right:10px; top:10px; width:44px; border-radius:50%; background:#f2f2ef; font-size:25px }
-.actions { gap:10px }
-.actions button { background:#f4f4f1; padding:8px 16px; border-radius:24px; font-weight:550; font-size:15px }
-#next { background:#ffcb2e }
-#position { color:#66645f; font:600 15px ui-monospace,monospace; margin:0 0 16px }
-#related { margin-top:20px; border-top:1px solid #dedcd6; padding-top:12px }
-#related button { color:#884800; font-size:15px; margin-right:20px }
-@media (max-width:760px) {
-  header span { display:none }
-  header { min-height:62px }
-  section { padding:28px 0 }
-  .grid { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; padding:4px 4px 14px }
-  .tile { flex:0 0 min(77vw,325px); scroll-snap-align:center }
-  .detail { display:block; padding:12px }
-  .detail .shot { width:min(87%,31dvh); margin:auto }
-  aside { padding:18px 10px 6px }
-  #position { margin-bottom:6px }
-  #close { position:sticky; top:8px; float:right; margin:0 8px -44px 0; z-index:1 }
-  .bar { gap:8px }
-  p { margin:10px 0 16px }
-}
-</style>
-<header>
-    <strong>Lymma</strong><span>iPhone 界面评审　·　19 屏　/　合成示例</span>
-    <select aria-label="跳到一组图稿" id="jump"><option value="">跳到图组</option></select>
-</header>
-<main></main>
-<footer>点图放大并查看交互说明。键盘 ← → 切换，Esc 关闭。此页仅展示概念稿。　<a href="prompts.md">生成提示词</a></footer>
-<dialog aria-labelledby="name" aria-describedby="note">
-    <button id="close" aria-label="关闭" autofocus>×</button>
-    <div class="detail">
-        <div id="image"></div>
-        <aside>
-            <div aria-live="polite"><div id="position"></div><h2 id="name"></h2><p id="note"></p></div>
-            <div class="actions"><button id="prev">← 上一屏</button><button id="next">下一屏 →</button></div>
-            <div id="related" role="group" aria-label="相关页面"></div>
-        </aside>
-    </div>
-</dialog>
-<script>
-const groups = [
-    ["01-navigation", "四个主入口", "从首页的今日计划开始，或切到运动，自选一个动作。", [
-        ["首页","首页先给出今天的动作和目标。周进度只计已经确认并保存的组。没有计划时，保留自由训练入口。",[5,15]],
-        ["运动","搜索动作或器械。点动作看示范，点加号加入计划车。相机和手记都能直接打开，无需先编排训练。",[5,6,7,16]],
-        ["社群","先看小队动态。点加号选内容，预览并确认后再发布。示例中的昵称、头像、互动均为合成内容。",[17]],
-        ["我的","按月查看个人数据。训练记录、饮食和权限各自管理。这里展示的是本次训练开始前的汇总。",[15,16,18,19]]
-    ]],
-    ["02-workout", "准备与记录", "选择相机、直接手记，或为下次训练排好动作。", [
-        ["动作准备","点播放看示范。切换前后摄后重新校准。只有点「开始计次」才申请相机权限，拒绝后仍可直接手记。",[8,6]],
-        ["手动记录","8 次是可改的建议值。点数字输入，或点加减号微调。只允许正整数，取消需确认放弃。无需相机、手表或网络。",[2,15]],
-        ["训练计划车","点动作改组次，拖动右侧手柄调序。点「采纳」才调整草稿，点「保存到周计划」才更新目标日期。这里展示另一份周三草稿。",[16,2]]
-    ]],
-    ["03-camera", "相机计次", "次数保持在固定位置，画面中断时给出具体原因。", [
-        ["正在计次","完成 6 次后进入下一次下蹲。画面留出髋、膝和脚踝，底部可随时退出或结束并核对。",[9,11]],
-        ["多人入镜","保留 6 次，丢弃未完成的半次。相机暂停计数，手表继续计时。恢复单人画面并站稳后重新校准。",[8,10]],
-        ["待核对","第 7 次后连续有效静止满 4.5 秒可出现此预览。画面示例已停顿 5 秒。继续本组保留次数，此时尚未记账。",[11,8]]
-    ]],
-    ["04-confirm", "核对与休息", "把相机识别的 7 次改成 8 次，写入成功后才开始正式休息。", [
-        ["核对次数","识别值保留在动作名下方。实际次数已改为 8，保存时禁用重复提交。取消时可返回编辑或确认放弃。",[12,13]],
-        ["保存失败","原位保留 8 次并提供重试。沿用同一条草稿，不提前更新汇总、奖励或正式休息。",[13,11]],
-        ["组间休息","第 1 组已经写入本机。假设休息 60 秒，动作结束至保存经过 9 秒，还剩 51 秒。可延长、跳过或开始第 2 组。",[14,15]]
-    ]],
-    ["05-history", "复盘与周计划", "3 组各 8 次，共 24 次。训练时长单独标明来源。", [
-        ["训练复盘","三组均按本人确认的次数汇总。12 分 48 秒来自关联的手表训练，无来源时显示缺测。分享先进入预览。",[15,17]],
-        ["训练记录","本例完成今天的训练后，月累计从 8 天、24 组、192 次变成 9 天、27 组、216 次。点日期查看对应训练。",[14,16]],
-        ["周计划","本周 3 天目标已达成。复制到下周只带入计划目标和偏好，保留此次训练的原始记录。",[7,1]]
-    ]],
-    ["06-personal", "分享、饮食与隐私", "公开内容和个人记录分开管理。", [
-        ["发布预览","先确认晨练小队为接收方，只分享手动选择的文字与图片。取消即退出。评审页不会实际发布。",[3,19]],
-        ["饮食记录","早餐已记录，午餐仅为推荐。豆腐与毛豆含大豆。如果已排除大豆，不应展示这道候选。拍照识别需逐次授权。",[4,19]],
-        ["数据与隐私","相机、健康、识图和小队发布分别管理。训练视频留在本机。私有备份在当前阶段未启用。",[4,17]]
-    ]]
-]
-const get = id => document.getElementById(id)
-const pages = []
-const dialog = document.querySelector('dialog')
-let active = 0
-function openPage(index) {
-    active = (index + pages.length) % pages.length
-    const {title, note, links, shot} = pages[active]
-    get('image').replaceChildren(shot.cloneNode(true))
-    get('name').textContent = title
-    get('position').textContent = String(active + 1).padStart(2, '0') + ' / ' + pages.length
-    get('note').textContent = note
-    if (get('related').contains(document.activeElement)) get('close').focus()
-    get('related').replaceChildren(...links.map(n => {
-        const link = document.createElement('button')
-        link.textContent = pages[n - 1].title + ' ↗'
-        link.onclick = () => openPage(n - 1)
-        return link
-    }))
-    if (!dialog.open) dialog.showModal()
-    dialog.scrollTop = 0
-}
-for (const [id, title, description, items] of groups) {
-    const section = document.createElement('section')
-    const file = 'lymma-' + id + '.png'
-    section.id = id
-    section.innerHTML = '<div class="bar"><span class="number">' + id.slice(0,2) +
-        '</span><h2>' + title + '</h2><a href="' + file + '">整组原图 ↗</a></div><p>' +
-        description + '</p><div class="grid"></div>'
-    const grid = section.querySelector('.grid')
-    grid.style.setProperty('--count',items.length)
-    items.forEach(([title,note,links],i) => {
-        const index = pages.length
-        const tile = document.createElement('button')
-        tile.className = 'tile'
-        tile.setAttribute('aria-haspopup','dialog')
-        tile.innerHTML = '<span class="shot"><img src="' + file + '" alt=""></span>' + title
-        const shot = tile.firstElementChild
-        shot.style.setProperty('--count',items.length)
-        shot.style.setProperty('--shift',-i * 100 / items.length + '%')
-        pages.push({title,note,links,shot})
-        tile.onclick = () => openPage(index)
-        grid.append(tile)
-    })
-    document.querySelector('main').append(section)
-    get('jump').add(new Option(id.slice(0,2) + '　' + title,id))
-}
-get('jump').onchange = e => {
-    if (e.target.value) get(e.target.value).scrollIntoView()
-    e.target.selectedIndex = 0
-}
-get('next').onclick = () => openPage(active + 1)
-get('prev').onclick = () => openPage(active - 1)
-get('close').onclick = () => dialog.close()
-dialog.onclick = e => { if (e.target === dialog) dialog.close() }
-dialog.onkeydown = e => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault()
-        openPage(active + (e.key === 'ArrowRight' ? 1 : -1))
-    }
-}
-</script>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Lymma · iPhone 界面评审</title>
+    <style>
+        :root { color-scheme:light dark; --bg:#f4f4f6; --fg:#191816; --surface:white; --muted:#55545b; }
+        @media(prefers-color-scheme:dark) {
+            :root { --bg:#0d0d0e; --fg:#fdfdfd; --surface:#1c1c1e; --muted:#c9c9cc; }
+        }
+        * { box-sizing:border-box; }
+        body { margin:auto; max-width:1280px; padding:clamp(20px,4vw,64px); font:1rem/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; background:var(--bg); color:var(--fg); }
+        header { display:flex; flex-wrap:wrap; gap:1rem; align-items:baseline; justify-content:space-between; margin-bottom:2rem; }
+        h1 { font-size:clamp(2.6rem,6vw,5rem); font-weight:900; letter-spacing:-.06em; font-style:italic; margin:0; line-height:1; }
+        p { max-width:36em; color:var(--muted); }
+        a { color:inherit; text-underline-offset:4px; }
+        button { background:none; padding:0; border:0; color:inherit; font:inherit; cursor:pointer; border-radius:16px; }
+        :focus-visible { outline:3px solid #bf7900; outline-offset:5px; }
+        main { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px 20px; }
+        .screen img { width:100%; border-radius:9% / 4.2%; box-shadow:0 0 0 1px #8883,0 5px 18px #0001; display:block; }
+        .screen span { display:block; margin-top:12px; font-weight:600; }
+        .screen:hover img { outline:3px solid #ffcb2e; }
+        dialog { width:fit-content; max-width:94vw; border:none; border-radius:24px; background:var(--surface); color:inherit; padding:24px; }
+        dialog::backdrop { background:#000b; }
+        article { display:flex; align-items:center; gap:32px; }
+        #shot { display:block; max-height:82dvh; max-width:min(80vw,420px); border-radius:20px; }
+        aside { max-width:18em; }
+        nav { display:flex; gap:12px; flex-wrap:wrap; }
+        nav button { min-height:44px; padding:0 16px; background:var(--bg); border-radius:24px; }
+        #close { margin-left:auto; color:#211f1c; background:#ffcb2e; }
+        @media(max-width:850px) { main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 12px; } }
+        @media(max-width:680px) { article { flex-direction:column; gap:0; } #shot { max-height:55dvh; } dialog { padding:16px; } h2,p { margin:.5rem 0; } nav { gap:4px; } }
+        @media(max-width:360px) { main { grid-template-columns:1fr; } }
+    </style>
+</head>
+<body>
+    <header>
+        <div><h1>Lymma</h1><p>iPhone 模拟器截图 · 浅深色与多运动流程</p></div>
+        <a href="lymma-home-overview.png">查看 ImageGen 首页概念稿 ↗</a>
+    </header>
+    <main aria-label="选择截图放大">
+        <button class="screen" data-note="今日消耗和本周进度各占一行，中间留出角色位置。天气只展示图标、气温与状况。">
+            <img src="lymma-home-light.png" alt="Lymma 首页 · 浅色界面">
+            <span>首页 · 浅色</span>
+        </button>
+        <button class="screen" data-note="顶部历史按钮沿用系统玻璃。周环只计入日记中已确认的训练天数。">
+            <img src="lymma-home-dark.png" alt="Lymma 首页 · 深色界面">
+            <span>首页 · 深色</span>
+        </button>
+        <button class="screen" data-note="跳绳、弯举、卧推和卷腹共用一套列表布局。选择动作进入准备，点加号加入计划车。">
+            <img src="lymma-library.png" alt="Lymma 运动界面">
+            <span>运动</span>
+        </button>
+        <button class="screen" data-note="从跳绳、开合跳和高抬腿中选择。徒手有氧也能在徒手分类中找到。">
+            <img src="lymma-cardio.png" alt="Lymma 有氧筛选界面">
+            <span>有氧筛选</span>
+        </button>
+        <button class="screen" data-note="选择高抬腿后进入计次画面。这里使用合成状态，未调用摄像头。">
+            <img src="lymma-camera.png" alt="Lymma 计次预览界面">
+            <span>计次预览</span>
+        </button>
+        <button class="screen" data-note="计次暂停并恢复后，核对本组次数。结束预览不写入日记。">
+            <img src="lymma-review.png" alt="Lymma 核对次数界面">
+            <span>核对次数</span>
+        </button>
+        <button class="screen" data-note="小队动态展示不同训练内容。点赞和评论只影响本次会话。">
+            <img src="lymma-community.png" alt="Lymma 社群界面">
+            <span>社群</span>
+        </button>
+        <button class="screen" data-note="月度训练数据来自隔离日记。查看训练记录、计划和个人设置。">
+            <img src="lymma-profile.png" alt="Lymma 我的界面">
+            <span>我的</span>
+        </button>
+    </main>
+    <dialog aria-labelledby="name" aria-describedby="note">
+        <article>
+            <img id="shot" alt="">
+            <aside>
+                <div aria-live="polite"><h2 id="name"></h2><p id="note"></p></div>
+                <nav>
+                    <button id="prev">上一屏</button>
+                    <button id="next">下一屏</button>
+                    <button id="close" autofocus>关闭</button>
+                </nav>
+            </aside>
+        </article>
+    </dialog>
+    <script>
+        const dialog = document.querySelector("dialog");
+        const shot = document.querySelector("#shot");
+        const screens = Array.from(document.querySelectorAll(".screen"));
+        let current = 0;
+        function show(index) {
+            current = (index + screens.length) % screens.length;
+            const card = screens[current];
+            const source = card.querySelector("img");
+            shot.src = source.src;
+            shot.alt = source.alt;
+            document.querySelector("#name").textContent = card.querySelector("span").textContent;
+            document.querySelector("#note").textContent = card.dataset.note;
+            if (!dialog.open) dialog.showModal();
+        }
+        screens.forEach((card, index) => card.addEventListener("click", () => show(index)));
+        document.querySelector("#prev").onclick = () => show(current - 1);
+        document.querySelector("#next").onclick = () => show(current + 1);
+        document.querySelector("#close").onclick = () => dialog.close();
+        dialog.addEventListener("keydown", event => {
+            if (event.key === "ArrowLeft") show(current - 1);
+            if (event.key === "ArrowRight") show(current + 1);
+        });
+    </script>
+</body>
 </html>

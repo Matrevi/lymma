@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PreparationView: View {
     let entry: PlanEntry
-    let start: () -> Void
+    let start: (Exercise) -> Void
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State private var demo = false
@@ -19,27 +19,25 @@ struct PreparationView: View {
                 Text("\(entry.sets) 组 × \(entry.reps) 次 · \(entry.exercise.region)")
                     .foregroundStyle(Palette.muted)
                 Divider()
-                if entry.exercise == .squat {
-                    Label("侧面拍摄", systemImage: "viewfinder").font(.headline)
-                    Text("让髋、膝和脚踝同时入镜。")
-                    Picker("演示机位", selection: $front) {
-                        Text("前置").tag(true)
-                        Text("后置").tag(false)
-                    }.adaptiveSegments(size)
-                    DemoNotice(text: "相机计次仅演示，不打开相机。手动记录可保存到本机。")
-                    Button("手动记录这一组", action: start).buttonStyle(PrimaryAction())
-                    Button("预览相机计次") { demo = true }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .accessibilityIdentifier("previewCamera")
-                } else {
-                    DemoNotice(text: "哑铃动作可预览并编排计划，暂不写入本机日记。")
-                    let added = session.cart.entries.contains { $0.exercise == entry.exercise }
-                    if added {
-                        NavigationLink("查看训练计划车", value: PhoneRoute.cart).buttonStyle(PrimaryAction())
+                Picker("演示机位", selection: $front) {
+                    Text("前置").tag(true)
+                    Text("后置").tag(false)
+                }.adaptiveSegments(size)
+                Button("预览相机计次") { demo = true }
+                    .buttonStyle(PrimaryAction())
+                    .accessibilityIdentifier("previewCamera")
+                HStack {
+                    Button("手动记录") { start(entry.exercise) }
+                    Spacer()
+                    if session.cart.entries.contains(where: { $0.exercise == entry.exercise }) {
+                        NavigationLink("查看计划车", value: PhoneRoute.cart)
                     } else {
-                        Button("加入计划车") { session.cart.entries.append(entry) }.buttonStyle(PrimaryAction())
+                        Button("加入计划车") { session.cart.entries.append(entry) }
                     }
-                }
+                }.frame(minHeight: 44)
+                DemoNotice(text: entry.exercise.journalID == nil
+                    ? "预览不会打开相机或写入日记。"
+                    : "相机仅供预览。手动记录可保存到本机。")
                 Text("动作要点").font(.title2.bold())
                 ForEach(Array(entry.exercise.cues.enumerated()), id: \.offset) { index, text in
                     Label(text, systemImage: "\(index + 1).circle")
@@ -47,12 +45,13 @@ struct PreparationView: View {
             }.padding(20)
         }
         .navigationTitle("动作准备")
-        .fullScreenCover(isPresented: $demo) { CameraPreview(front: front) }
+        .fullScreenCover(isPresented: $demo) { CameraPreview(exercise: entry.exercise, front: front) }
     }
 }
 
 /// 仅呈现静态合成状态，不能调用 PhoneJournal。
 private struct CameraPreview: View {
+    let exercise: Exercise
     let front: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var state = Phase.counting
@@ -68,7 +67,7 @@ private struct CameraPreview: View {
             ScrollView {
                 VStack(spacing: 14) {
                     HStack {
-                        Text("徒手深蹲").font(.title.bold())
+                        Text(exercise.title).font(.title.bold())
                         Text("第 1 组")
                         Spacer()
                         Button { muted.toggle() } label: {
@@ -76,8 +75,8 @@ private struct CameraPreview: View {
                                 .frame(width: 44, height: 44)
                         }.accessibilityLabel(muted ? "取消静音" : "静音")
                     }
-                    Text(front ? "合成演示 · 前置" : "合成演示 · 后置").font(.subheadline)
-                    ExercisePhoto(exercise: .squat).aspectRatio(1, contentMode: .fit)
+                    Text(front ? "预览 · 前置" : "预览 · 后置").font(.subheadline)
+                    ExercisePhoto(exercise: exercise).aspectRatio(1, contentMode: .fit)
                         .frame(maxWidth: 340).scaleEffect(x: front ? -1 : 1, y: 1)
                     HStack(alignment: .firstTextBaseline) {
                         Text("\(completed)")
@@ -85,7 +84,7 @@ private struct CameraPreview: View {
                             .foregroundStyle(Palette.sun)
                         Text("次").font(.title2.bold())
                     }.accessibilityElement(children: .combine)
-                    .accessibilityLabel("徒手深蹲，第 1 组，已完成 \(completed) 次")
+                    .accessibilityLabel("\(exercise.title)，第 1 组，已完成 \(completed) 次")
                     Group {
                         switch state {
                         case .counting, .resumed: Text("正在计次")
@@ -128,10 +127,10 @@ private struct CameraPreview: View {
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 22) {
-                        Text("合成示例 · 相机识别 \(completed) 次")
+                        Text("\(exercise.title) · 相机识别 \(completed) 次")
                         Text("实际完成次数").font(.headline)
                         RepInput(input: $input)
-                        DemoNotice(text: "仅用于体验核对，不会写入训练记录或启动休息。")
+                        DemoNotice(text: "本次核对不会写入日记。")
                         Button("结束演示") { dismiss() }.buttonStyle(PrimaryAction())
                     }.padding(20)
                 }

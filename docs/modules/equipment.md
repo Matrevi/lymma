@@ -30,13 +30,13 @@
 | 3 哑铃卧推 | `dumbbell_bench_press` | `Dumbbell_Bench_Press` | 胸。肘部路径、双侧同步、下降与推起幅度、腕部稳定和向心速度 |
 | 4 哑铃弯举 | `dumbbell_bicep_curl` | `Dumbbell_Bicep_Curl` | 臂。肘前移、借力摆动、前臂旋转趋势和回落节奏 |
 
-二期重点四项已全部锁定：#5 平板支撑（`Plank`，核心）、#6 哑铃深蹲（`Dumbbell_Squat`，腿前）、#7 哑铃直腿/罗马尼亚硬拉（`Stiff-Legged_Dumbbell_Deadlift`，腿后）、#8 站姿哑铃颈后臂屈伸（`Standing_Dumbbell_Triceps_Extension`，臂-三头），详细映射与口诀见[动作规则规格](../specs/exercise-rules-v1.md)。徒手深蹲保留用于自动化回归测试。新增动作须同时定义机位、关键点、阶段、肌群与验收样例。
+二期重点四项已全部锁定：#5 平板支撑（`Plank`，核心）、#6 哑铃深蹲（`Dumbbell_Squat`，腿前）、#7 哑铃直腿/罗马尼亚硬拉（`Stiff-Legged_Dumbbell_Deadlift`，腿后）、#8 站姿哑铃颈后臂屈伸（`Standing_Dumbbell_Triceps_Extension`，臂-三头），详细映射与口诀见[动作规则规格](../specs/exercise-rules-v1.md)。自动化回归应覆盖不同部位和器械。新增动作须同时定义机位、关键点、阶段、肌群与验收样例。
 
 ## 目录与授权
 
 2026 年 12 月 18 日核对 [free-exercise-db 固定提交](https://github.com/yuhonas/free-exercise-db/tree/1970b4a8326c2e2f65d289aca7f9b7420fddf48e/exercises) 的 `exercises/` 目录有 887 个 JSON 文件。该数目是上游文件计数。导入时按稳定 ID 去重并记录通过与拒绝数。四项来自同一目录，不能额外累加。
 
-1. 清单保留上游提交、原 ID、中文名与别名、设备、难度、主辅肌群、步骤、译审状态和版本。保存上游名到内部 ID 的显式映射，例如 `Bodyweight_Squat` 对应既有 `bodyweight-squat`。历史记录锁定原版本。
+1. 清单保留上游提交、原 ID、中文名与别名、设备、难度、主辅肌群、步骤、译审状态和版本。保存上游名到内部 ID 的显式映射，例如 `One-Arm_Dumbbell_Row` 对应 `single_arm_dumbbell_row`。历史记录锁定原版本。
 2. 离线可按肌群、器械、难度搜索，从正背面点选进入列表。每项分开标记「可手记」「有示范」「支持计次」「可给提示」。缺步骤或未经校对的内容不发布指导。所有计次规则默认关闭，逐项验证后开启。
 3. [上游许可说明](https://github.com/yuhonas/free-exercise-db#license--attribution)将 JSON 数据列为 The Unlicense，图片权利另核。不要自动下载、打包或公开其配图。候选 [MuscleMap](https://github.com/melihcolpan/MuscleMap) 为 MIT，拟仅用于 iPhone。引入前锁版本、保留许可、检验部位映射，缺失时回到文字列表。
 

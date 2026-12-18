@@ -1,12 +1,14 @@
 import SwiftUI
 import TrainingCore
 
-extension SetDraft: Identifiable {
-    var id: UUID { setID }
+struct ReviewRequest: Identifiable {
+    let exercise: Exercise
+    var draft: SetDraft?
+    var id: Exercise { exercise }
 }
 
 struct ReviewSheet: View {
-    let draft: SetDraft
+    let request: ReviewRequest
     let journal: any PhoneJournal
     let didSave: (SavedSet) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -15,11 +17,11 @@ struct ReviewSheet: View {
     @State private var failure: TrainingFailure?
     @State private var discarding = false
 
-    init(draft: SetDraft, journal: any PhoneJournal, didSave: @escaping (SavedSet) -> Void) {
-        self.draft = draft
+    init(request: ReviewRequest, journal: any PhoneJournal, didSave: @escaping (SavedSet) -> Void) {
+        self.request = request
         self.journal = journal
         self.didSave = didSave
-        _input = State(initialValue: String(draft.detectedReps ?? 8))
+        _input = State(initialValue: String(request.draft?.detectedReps ?? 8))
     }
 
     private var reps: Int? {
@@ -32,12 +34,12 @@ struct ReviewSheet: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 8) {
-                        ExercisePhoto(exercise: .squat)
+                        ExercisePhoto(exercise: request.exercise)
                             .frame(width: 92, height: 92)
                             .clipShape(.rect(cornerRadius: 20))
-                        Text("徒手深蹲").font(.title2.bold())
-                        if let count = draft.detectedReps {
-                            Text("合成示例 · 相机识别 \(count) 次").foregroundStyle(.secondary)
+                        Text(request.exercise.title).font(.title2.bold())
+                        if let count = request.draft?.detectedReps {
+                            Text("相机识别 \(count) 次").foregroundStyle(.secondary)
                         }
                     }
                     VStack(spacing: 12) {
@@ -53,17 +55,25 @@ struct ReviewSheet: View {
                             : "未保存，次数已保留，请重试。")
                             .accessibilityIdentifier("saveError")
                     }
-                    Button(action: save) {
-                        if saving {
-                            ProgressView().accessibilityLabel("正在保存")
-                        } else {
-                            Text(failure == nil ? "保存这一组" : "重试保存")
+                    if let draft = request.draft {
+                        Button { save(draft) } label: {
+                            if saving {
+                                ProgressView().accessibilityLabel("正在保存")
+                            } else {
+                                Text(failure == nil ? "保存这一组" : "重试保存")
+                            }
                         }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("saveSet")
+                        .disabled(reps == nil)
+                        Label("仅保存在这台 iPhone 上", systemImage: "lock").font(.footnote).foregroundStyle(Palette.muted)
+                    } else {
+                        Text("本次核对不会写入日记。").foregroundStyle(Palette.muted)
+                        Button("完成核对") { dismiss() }
+                            .buttonStyle(PrimaryAction())
+                            .accessibilityIdentifier("finishPreview")
+                            .disabled(reps == nil)
                     }
-                    .buttonStyle(PrimaryAction())
-                    .accessibilityIdentifier("saveSet")
-                    .disabled(reps == nil)
-                    Label("仅保存在这台 iPhone 上", systemImage: "lock").font(.footnote).foregroundStyle(Palette.muted)
                 }
                 .padding(20)
                 .disabled(saving)
@@ -85,7 +95,7 @@ struct ReviewSheet: View {
         .interactiveDismissDisabled()
     }
 
-    private func save() {
+    private func save(_ draft: SetDraft) {
         guard !saving, let reps else { return }
         saving = true
         Task {

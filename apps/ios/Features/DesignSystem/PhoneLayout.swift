@@ -46,15 +46,36 @@ struct ExercisePhoto: View {
     let exercise: Exercise
     var portrait = false
 
+    private var tile: (x: CGFloat, y: CGFloat, rows: CGFloat)? {
+        switch exercise {
+        case .calf: (0, 0, 3)
+        case .curl: (1, 0, 3)
+        case .press: (0, 1, 3)
+        case .raise: (1, 1, 3)
+        case .row: (0, 2, 3)
+        case .pushUp: (1, 2, 3)
+        case .rope: (0, 0, 2)
+        case .jack: (1, 0, 2)
+        case .crunch: (0, 1, 2)
+        case .highKnees: (1, 1, 2)
+        case .squat: nil
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let edge = max(proxy.size.width, proxy.size.height) * (portrait ? 2.5 : 1.01)
-            let right = exercise == .curl || exercise == .raise
-            let bottom = exercise == .press || exercise == .raise
-            Image("lymma-exercises").resizable()
-                .frame(width: edge * 2, height: edge * 2)
-                .offset(x: (right ? -edge : 0) + (proxy.size.width - edge) / 2,
-                        y: (bottom ? -edge : 0) + (portrait ? 0 : (proxy.size.height - edge) / 2))
+            if let tile {
+                Image(tile.rows == 3 ? "lymma-exercises" : "lymma-cardio").resizable()
+                    .frame(width: edge * 2, height: edge * tile.rows)
+                    .offset(x: -tile.x * edge + (proxy.size.width - edge) / 2,
+                            y: -tile.y * edge + (portrait ? 0 : (proxy.size.height - edge) / 2))
+            } else {
+                Image(systemName: "figure.strengthtraining.functional")
+                    .resizable().scaledToFit().padding(edge * 0.2)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .foregroundStyle(.white).background(Palette.ink)
+            }
         }
         .clipped()
         // 裁切只改变显示范围。避免图集中未显示的区域挡住相邻行的触摸。

@@ -19,17 +19,17 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
-![A squat workout on two devices. The iPhone counts rep six, the watch shows elapsed time and heart rate, and the recap shows 24 reps across three sets.](assets/previews/training-preview.svg)
+![Exercise preview, workout time and a three-set recap across iPhone and Apple Watch.](assets/previews/training-preview.svg)
 
 <p align="center"><sub>Interface concept in Simplified Chinese · Sample data</sub></p>
 
-## From the first squat to the last set
+## Build a workout from different exercises
 
-**Position your iPhone.** Choose the front or rear camera and prop the phone upright at your side. Make sure your hips, knees, and ankles are in view. Your watch keeps time for the whole workout while the phone counts reps in the current set.
+**Pick an exercise.** Add a bench press and dumbbell curls to your plan, or filter for cardio to find jump rope and jumping jacks.
 
-**Someone walks past after rep six.** The counter pauses at six when a second person enters the frame. Stand upright again to resume. This keeps two partial movements from counting as one squat.
+**Preview a one-arm row.** The simulated counter pauses at six if someone walks across the frame. Resume to finish the seventh rep.
 
-**The camera counted seven. You did eight.** Correct the count before saving the set. Three sets of eight give you 24 reps in your recap. Select a muscle group to see which exercises and sets contributed to it.
+**Check the count.** Adjust the number in the review screen. Previewing a movement leaves your training history unchanged.
 
 ## Features
 
@@ -42,11 +42,11 @@
 
 ## Where your data goes
 
-Workout video stays on your iPhone, along with the counts you confirm. [Optional image recognition](services/inference/README.md) sends only the photo you select and approve for that request. Apple Watch saves the workout to Apple Health. [Private backup](services/sync/README.md) is off by default. If you opt in, version 1 accepts only confirmed bodyweight squat sets. Sharing with a team requires a separate confirmation.
+Workout video stays on your iPhone, along with the counts you confirm. [Optional image recognition](services/inference/README.md) sends only the photo you select and approve for that request. Apple Watch saves the workout to Apple Health. [Private backup](services/sync/README.md) is off by default. If you opt in, version 1 accepts only confirmed sets on its exercise allowlist. Sharing with a team requires a separate confirmation.
 
 ## Engineering guide
 
-Open `apps/lymma.xcodeproj` in Xcode. The first build supports offline squat logging on iPhone and a foreground timer on Apple Watch. Camera counting, Apple Health and device sync are planned. See the [setup guide](apps/README.md).
+Open `apps/lymma.xcodeproj` in Xcode. The iPhone app previews eleven exercises and keeps existing local logging available for supported sets. Apple Watch has a foreground timer. Camera counting, Apple Health and device sync are planned. See the [setup guide](apps/README.md).
 
 **Target platforms** · iOS 18+ and watchOS 11+<br>
 **Development** · Xcode, Swift, and SwiftUI

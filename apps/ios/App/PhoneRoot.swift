@@ -14,9 +14,9 @@ struct PhoneRoot: View {
     @State private var records: [SavedSet]?
     @State private var today = Date.now
     @State private var lastSave: SavedSet?
-    @State private var draft: SetDraft?
-    @State private var message: String?
+    @State private var review: ReviewRequest?
     @State private var loadingDraft = false
+    @State private var message: String?
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
 
@@ -33,7 +33,7 @@ struct PhoneRoot: View {
         TabView(selection: $page) {
             Tab("首页", systemImage: "house", value: .home) {
                 stack($homePath) {
-                    TodayView(today: today, progress: progress, start: start) { route in
+                    TodayView(today: today, progress: progress) { route in
                         exercisePath = route == .goals ? [.week, .goals] : [route]
                         page = .exercise
                     }
@@ -51,8 +51,8 @@ struct PhoneRoot: View {
         }
         .environment(session)
         .tint(colors == .dark ? Palette.sun : Palette.amber)
-        .sheet(item: $draft) { current in
-            ReviewSheet(draft: current, journal: journal) { saved in
+        .sheet(item: $review) { current in
+            ReviewSheet(request: current, journal: journal) { saved in
                 lastSave = saved
                 homePath = []
                 page = .home
@@ -75,7 +75,7 @@ struct PhoneRoot: View {
         }
         .safeAreaInset(edge: .top) {
             if let lastSave {
-                Label("已保存 · 徒手深蹲", systemImage: "checkmark.circle.fill")
+                Label("已保存", systemImage: "checkmark.circle.fill")
                     .accessibilityIdentifier("savedSet")
                     .font(.callout.bold()).foregroundStyle(Palette.success)
                     .padding(.vertical, 8)
@@ -108,7 +108,7 @@ struct PhoneRoot: View {
             }
             Button("取消", role: .cancel) {}
         } message: { item in
-            Text("将从本机日记中删除徒手深蹲 \(item.confirmedReps) 次。Apple 健康不受影响。")
+            Text("将从本机日记中删除\(Exercise.recordTitle(for: item.draft.exerciseID)) \(item.confirmedReps) 次。Apple 健康不受影响。")
         }
     }
 
@@ -143,13 +143,21 @@ struct PhoneRoot: View {
         }
     }
 
-    private func start() {
-        guard !loadingDraft, draft == nil else { return }
+    private func start(_ exercise: Exercise) {
+        guard !loadingDraft, review == nil else { return }
+        guard let id = exercise.journalID else {
+            review = ReviewRequest(exercise: exercise)
+            return
+        }
         loadingDraft = true
         Task {
             defer { loadingDraft = false }
-            do { draft = try await journal.manualDraft(exerciseID: "bodyweight-squat") }
-            catch { message = "未能开始手记，请重试。" }
+            do {
+                let draft = try await journal.manualDraft(exerciseID: id)
+                review = ReviewRequest(exercise: exercise, draft: draft)
+            } catch {
+                message = "未能开始手记，请重试。"
+            }
         }
     }
 }

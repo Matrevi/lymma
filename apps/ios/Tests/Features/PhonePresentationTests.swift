@@ -11,7 +11,7 @@ import Testing
     #expect(week.start == monday)
     #expect(week.duration == 604800)
     func record(_ time: Date, reps: Int) -> SavedSet {
-        let draft = SetDraft(setID: UUID(), sessionID: nil, exerciseID: "bodyweight-squat",
+        let draft = SetDraft(setID: UUID(), sessionID: nil, exerciseID: "press",
                              exerciseVersion: 1, finishedAt: time, detectedReps: 7)
         return SavedSet(draft: draft, confirmedReps: reps, revision: 1, restUntil: nil)
     }
@@ -28,7 +28,7 @@ import Testing
 @Test func searchAndPlanningAreIndependentOfJournal() {
     #expect(Exercise.filtered("  肩 ", category: .dumbbells) == [.raise])
     #expect(Exercise.filtered("哑铃", category: .bodyweight).isEmpty)
-    #expect(Exercise.filtered("", category: .frequent).count == 4)
+    #expect(Exercise.filtered("", category: .frequent).count == 11)
     var cart = WorkoutCart()
     cart.add(.curl)
     cart.add(.press)

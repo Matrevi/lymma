@@ -26,16 +26,30 @@ struct TrainingSummary {
 }
 
 enum ExerciseCategory: String, CaseIterable {
-    case frequent = "常用", bodyweight = "徒手", dumbbells = "哑铃"
+    case frequent = "常用", bodyweight = "徒手", dumbbells = "哑铃", cardio = "有氧"
 }
 
 enum Exercise: String, CaseIterable, Identifiable {
-    case squat, curl, press, raise
+    case rope, curl, press, crunch, row, jack, squat, raise, pushUp, calf, highKnees
     var id: String { rawValue }
+
+    /// 只有已接入的项目允许向日记申请草稿，UI 标识不能代替存储标识。
+    var journalID: String? { self == .squat ? "bodyweight-squat" : nil }
+
+    static func recordTitle(for id: String) -> String {
+        allCases.first { $0.journalID == id }?.title ?? "本机训练"
+    }
 
     var title: String {
         switch self {
+        case .calf: "站姿提踵"
+        case .rope: "跳绳"
+        case .jack: "开合跳"
+        case .crunch: "卷腹"
+        case .highKnees: "高抬腿"
         case .squat: "徒手深蹲"
+        case .row: "单臂划船"
+        case .pushUp: "俯卧撑"
         case .curl: "哑铃弯举"
         case .press: "哑铃卧推"
         case .raise: "哑铃侧平举"
@@ -44,18 +58,37 @@ enum Exercise: String, CaseIterable, Identifiable {
 
     var region: String {
         switch self {
-        case .squat: "腿部"
+        case .calf, .squat, .highKnees: "腿部"
+        case .crunch: "核心"
+        case .rope, .jack: "全身"
+        case .row: "背部"
         case .curl: "手臂"
-        case .press: "胸部"
+        case .press, .pushUp: "胸部"
         case .raise: "肩部"
         }
     }
 
-    var equipment: ExerciseCategory { self == .squat ? .bodyweight : .dumbbells }
+    var equipment: String {
+        switch self {
+        case .row, .curl, .raise, .press: "哑铃"
+        case .rope: "跳绳"
+        default: "徒手"
+        }
+    }
+
+    var cardio: Bool { self == .rope || self == .jack || self == .highKnees }
+    var detail: String { region + " · " + (cardio ? "有氧" : equipment) }
 
     var cues: [String] {
         switch self {
-        case .squat: ["双脚站稳，屈髋屈膝向下蹲。", "回到站立位，完成一次。"]
+        case .rope: ["手肘靠近身体", "用手腕带动跳绳", "双脚轻轻落地"]
+        case .jack: ["双脚并拢站立", "分腿跳起，同时举起双手", "落回起始位置"]
+        case .crunch: ["仰卧屈膝，双脚着地", "肩胛轻轻离地", "缓慢回落"]
+        case .highKnees: ["上身保持直立", "双腿交替抬膝", "手臂自然摆动"]
+        case .squat: ["双脚站稳，屈髋屈膝", "回到站立位"]
+        case .calf: ["双脚平行站立", "抬起脚跟，稍作停留", "缓慢落下脚跟"]
+        case .row: ["单手扶凳，背部保持平直", "把哑铃拉向腰侧", "缓慢放下，换侧练习"]
+        case .pushUp: ["双手撑地，身体保持一条直线", "屈肘下放", "推起身体回到起始位置"]
         case .curl: ["大臂夹紧贴体侧", "掌心上翻弯举满", "核心收紧腰不晃", "顶峰微停慢放直"]
         case .press: ["沉肩收胛五点稳", "大臂约四十五度", "小臂垂直腕不折", "双臂同步推至顶"]
         case .raise: ["微屈手肘肩前倾", "双肩下沉莫耸肩", "抬至肩平手腕正", "慢下控制保张力"]
@@ -65,8 +98,12 @@ enum Exercise: String, CaseIterable, Identifiable {
     static func filtered(_ query: String, category: ExerciseCategory) -> [Exercise] {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return allCases.filter { item in
-            (category == .frequent || item.equipment == category) &&
-            (key.isEmpty || (item.title + item.region + item.equipment.rawValue).contains(key))
+            let matches = switch category {
+            case .frequent: true
+            case .cardio: item.cardio
+            case .bodyweight, .dumbbells: item.equipment == category.rawValue
+            }
+            return matches && (key.isEmpty || (item.title + item.detail + item.equipment).contains(key))
         }
     }
 }
@@ -125,16 +162,10 @@ final class FrontendSession {
     var cart = WorkoutCart()
     var plans: [Date: [PlanEntry]] = [:]
     var energy = EnergyReading.sample
-    var manualWeather: (day: Date, value: LocalWeather)?
     var nickname = "林一"
     var outfit = "经典黑"
     var posts = CommunityPost.samples
     var mealCount = 0
-
-    func weather(for date: Date) -> LocalWeather? {
-        guard let manualWeather, Calendar.current.isDate(manualWeather.day, inSameDayAs: date) else { return nil }
-        return manualWeather.value
-    }
 
     func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
         let calendar = Calendar.current

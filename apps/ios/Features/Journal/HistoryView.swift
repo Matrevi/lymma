@@ -10,7 +10,7 @@ struct RecordRow: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.success)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text("徒手深蹲").font(.headline)
+                Text(Exercise.recordTitle(for: saved.draft.exerciseID)).font(.headline)
                 Text(saved.draft.finishedAt.formatted(date: showDate ? .abbreviated : .omitted, time: .shortened))
                     .font(.footnote).foregroundStyle(Palette.muted)
             }

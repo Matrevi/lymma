@@ -8,6 +8,13 @@ final class FrontendTests: XCTestCase {
         return app
     }
 
+    @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "Lymma-" + name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
     @MainActor func testTabScreensAndCameraPreview() {
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
@@ -15,31 +22,52 @@ final class FrontendTests: XCTestCase {
             let button = app.tabBars.buttons[tab]
             button.tap()
             XCTAssertTrue(button.isSelected)
-            let image = XCTAttachment(screenshot: app.screenshot())
-            image.name = "Lymma-\(index)"
-            image.lifetime = .keepAlways
-            add(image)
+            capture(app, String(index))
         }
         app.tabBars.buttons["首页"].tap()
         app.buttons["startWorkout"].tap()
+        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "高抬腿")).firstMatch.tap()
         let preview = app.buttons["previewCamera"]
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
         if !preview.isHittable { app.swipeUp() }
         preview.tap()
+        XCTAssertTrue(app.buttons["模拟多人入镜"].waitForExistence(timeout: 5))
+        capture(app, "camera")
         app.buttons["模拟多人入镜"].tap()
         XCTAssertTrue(app.staticTexts["已暂停计数，画面中有多人"].exists)
         app.buttons["模拟恢复并完成第 7 次"].tap()
         app.buttons["结束并核对"].tap()
         XCTAssertEqual(app.textFields["reps"].value as? String, "7")
+        capture(app, "review")
         app.buttons["结束演示"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
+    }
+
+    @MainActor func testCameraUsesSelectedExercise() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["运动"].tap()
+        app.buttons["chooseCamera"].tap()
+        app.buttons["单臂划船"].tap()
+        XCTAssertTrue(app.navigationBars["动作准备"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["单臂划船"].exists)
+        let preview = app.buttons["previewCamera"]
+        if !preview.isHittable { app.swipeUp() }
+        preview.tap()
+        XCTAssertTrue(app.buttons["模拟多人入镜"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["单臂划船"].exists)
     }
 
     @MainActor func testLibraryAndCart() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 10))
         app.tabBars.buttons["运动"].tap()
+        app.buttons["有氧"].tap()
+        XCTAssertTrue(app.buttons["add.rope"].exists)
+        XCTAssertFalse(app.buttons["add.curl"].exists)
+        capture(app, "cardio")
+        app.buttons["常用"].tap()
         let search = app.textFields["exerciseSearch"]
         search.tap()
         search.typeText("肩")
@@ -48,7 +76,7 @@ final class FrontendTests: XCTestCase {
         app.buttons["clearSearch"].tap()
         app.buttons["add.curl"].tap()
         app.buttons["add.press"].tap()
-        app.swipeUp()
+        for _ in 0..<3 where !app.buttons["openCart"].isHittable { app.swipeUp() }
         app.buttons["openCart"].tap()
         XCTAssertTrue(app.buttons["acceptOrder"].waitForExistence(timeout: 4))
         app.buttons["acceptOrder"].tap()
@@ -59,6 +87,7 @@ final class FrontendTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
         app.tabBars.buttons["社群"].tap()
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "示例")).firstMatch.exists)
         let like = app.buttons["like.studio"]
         XCTAssertTrue(like.waitForExistence(timeout: 4))
         XCTAssertTrue(like.isHittable)

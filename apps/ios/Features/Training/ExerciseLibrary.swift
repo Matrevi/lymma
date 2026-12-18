@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ExerciseLibrary: View {
-    let start: () -> Void
+    let start: (Exercise) -> Void
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State private var query = ""
@@ -41,15 +41,15 @@ struct ExerciseLibrary: View {
                     Spacer()
                     Menu {
                         Button("全部部位") { region = nil }
-                        ForEach(Exercise.allCases) { exercise in
-                            Button(exercise.region) { region = exercise.region }
+                        ForEach(Set(Exercise.allCases.map(\.region)).sorted(), id: \.self) { part in
+                            Button(part) { region = part }
                         }
                     } label: {
                         Label(region ?? "筛选", systemImage: "slider.horizontal.3")
                             .frame(minHeight: 44)
                     }
                 }
-                Picker("器械类型", selection: $category) {
+                Picker("运动分类", selection: $category) {
                     ForEach(ExerciseCategory.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
                 }
                 .adaptiveSegments(size)
@@ -64,7 +64,7 @@ struct ExerciseLibrary: View {
                     ForEach(matching) { exercise in
                         HStack {
                             NavigationLink(value: PhoneRoute.preparation(PlanEntry(exercise: exercise))) {
-                                ExerciseLabel(exercise: exercise, detail: "\(exercise.region) · \(exercise.equipment.rawValue)")
+                                ExerciseLabel(exercise: exercise, detail: exercise.detail)
                             }.buttonStyle(.plain)
                             let added = session.cart.entries.contains { $0.exercise == exercise }
                             Button {
@@ -100,17 +100,28 @@ struct ExerciseLibrary: View {
     private var quickActions: some View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            NavigationLink(value: PhoneRoute.preparation(PlanEntry(exercise: .squat))) {
+            Menu {
+                ForEach(Exercise.allCases) { exercise in
+                    NavigationLink(exercise.title, value: PhoneRoute.preparation(PlanEntry(exercise: exercise)))
+                }
+            } label: {
                 Label("相机计次", systemImage: "viewfinder")
                     .frame(maxWidth: .infinity, minHeight: 62)
                     .background(Palette.ink, in: .rect(cornerRadius: 16)).foregroundStyle(.white)
             }
-            .accessibilityHint("进入徒手深蹲准备，可预览合成计次")
-            Button(action: start) {
+            .accessibilityIdentifier("chooseCamera")
+            .accessibilityHint("选择动作，进入计次准备")
+            Menu {
+                ForEach(Exercise.allCases) { exercise in
+                    Button(exercise.title) { start(exercise) }
+                        .accessibilityIdentifier(exercise.journalID == nil ? "manual." + exercise.id : "manual.journal")
+                }
+            } label: {
                 Label("手动记录", systemImage: "square.and.pencil")
                     .frame(maxWidth: .infinity, minHeight: 62)
                     .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 16))
             }
+            .accessibilityIdentifier("startManual")
         }.font(.headline).buttonStyle(.plain)
     }
 }

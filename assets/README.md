@@ -8,7 +8,7 @@
 | [`badges/`](badges/README.md) | 平台与开发工具徽章 |
 | [`previews/`](previews/training-preview.svg) | 首页与设计文档共用的训练界面示意图 |
 | [iPhone 首页浅深色稿](previews/lymma-iphone/lymma-home-overview.png) | [首页概览](../docs/specs/pf-home-overview.md)与[生成提示词](previews/lymma-iphone/prompts.md) |
-| [iPhone 界面评审稿](previews/lymma-iphone/index.html) | 首页、运动、社群、我的。六组图可离线查看，见[设计交接与验证](../docs/specs/pf-iphone-design-preview.md) |
+| [iPhone 界面评审稿](previews/lymma-iphone/index.html) | 首页、运动、社群、我的。可离线查看模拟器截图和浅深色效果图，见[设计交接与验证](../docs/specs/pf-iphone-design-preview.md) |
 | [黄橙色卡](previews/warm-palette.svg) | 白底训练界面与手表黑底示例，见[配色规范与色值对照](../docs/specs/warm-palette.md) |
 | [`avatars/`](avatars/README.md) | 数字角色、服装与装备图层 |
 | [`content/`](content/README.md) | 动作示范、肌群图与菜谱封面 |
