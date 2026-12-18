@@ -1,4 +1,4 @@
-<h1 align="center">luckystar</h1>
+<h1 align="center">Lymma</h1>
 
 <p align="center"><strong>Count reps with your iPhone. Track the whole workout with Apple Watch.</strong></p>
 

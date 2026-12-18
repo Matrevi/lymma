@@ -47,15 +47,19 @@ def swift():
     run_tests(['swift', 'test', '--package-path', 'packages/training-core'])
 
 
+def xcode_project():
+    return os.environ.get('XCODE_PROJECT', 'apps/lymma.xcodeproj')
+
+
 def apple():
-    project = os.environ.get('XCODE_PROJECT', 'apps/luckystar.xcodeproj')
+    project = xcode_project()
     require(Path(project) / 'project.pbxproj')
     executable('xcodebuild')
     if sys.platform != 'darwin':
         raise Blocked('需要 macOS 和完整 Xcode')
     configure_xcode()
     with tempfile.TemporaryDirectory() as derived:
-        for key, platform, default in [('IOS', 'iOS', 'luckystar'), ('WATCH', 'watchOS', 'luckystar-watch')]:
+        for key, platform, default in [('IOS', 'iOS', 'lymma'), ('WATCH', 'watchOS', 'lymma-watch')]:
             scheme = os.environ.get(key + '_SCHEME', default)
             device = os.environ.get(key + '_SIMULATOR_ID')
             if not device:

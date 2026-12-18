@@ -1,8 +1,8 @@
-# luckystar · Apple 平台设计规范
+# Lymma · Apple 平台设计规范
 
 **运动时看清一个数字，组间做完一个决定，结束后看懂一场训练。** iPhone 放在器械旁时，用户最关心这一组做了几次。抬腕时，用户想确认训练是否还在计时。两块屏幕共享训练状态，各自突出最有用的信息。
 
-[手机流程](apps/ios/README.md) · [手表流程](apps/watchos/README.md) · [组件映射](.agents/skills/luckystar-glass/references/component-map.md) · [设计验收](docs/verification.md)
+[手机流程](apps/ios/README.md) · [手表流程](apps/watchos/README.md) · [组件映射](.agents/skills/lymma-glass/references/component-map.md) · [设计验收](docs/verification.md)
 
 ![训练界面示意。深色相机计次、腕上计时和浅色训练复盘三种阅读场景。](assets/previews/training-preview.svg)
 
@@ -38,17 +38,19 @@
 
 ## 3. 颜色、字体与尺寸
 
-以下是项目取值。优先使用系统语义色与文字样式，训练专用色仅在指定的成对背景上使用。颜色名称表示用途，不把某个十六进制值当成所有场景的固定颜色。
+**Lymma 以白色为底，日光黄突出主操作，蜜橙表示按下。** iPhone 浅色页面可参考白与浅灰 75%、黑与深灰 15%、黄橙 7%、功能色 3% 的视觉比例。相机与手表优先保证读数清晰。参见[训练色卡](assets/previews/warm-palette.svg)和[明暗色值、对比度与状态示例](docs/specs/warm-palette.md)。
 
-| 角色 | 浅色场景 | 深色或训练场景 | 使用边界 |
-| --- | --- | --- | --- |
-| Canvas / Label | 系统背景与主、次文字色 | 跟随系统，手表训练页优先黑底 | 内容、列表、说明和单位 |
-| Action | 白字配深青 `#116959` | 墨绿字 `#10251F` 配青柠 `#BBFF6B` | 自定义主操作。屏内同一时刻突出一个 |
-| Rep | 常规复盘用主文字色 | 青柠 `#BBFF6B` 配训练底 `#0D1D22` | 相机次数。暂停时保留数值并增补暂停文字 |
-| Heart | 系统主文字配心形符号 | 珊瑚 `#FF7C73` 配训练底 | 表示心率指标，不能借此判断异常 |
-| Attention | 系统前景色、警示图标与文字 | 琥珀 `#FFCC66` 配训练底 | 遮挡、未对齐或需重试。删除使用系统破坏性操作角色 |
+| 场景 | 颜色与配对 | 使用方式 |
+| --- | --- | --- |
+| 页面与复盘 | 白 `#FFFFFF`、暖灰 `#F7F7F4`。主文字用墨黑 `#211F1C`，辅助文字用 `#66645F` | 系统控件优先使用语义色和文字样式。常规复盘数字用主文字色 |
+| 主操作 | 日光黄 `#FFCB2E` 配墨黑字。按下变为蜜橙 `#FFA51F`，字色不变 | 同屏只突出一个操作。松开或取消时恢复 |
+| 选中与文字操作 | 奶油黄 `#FFF3C4` 底配深琥珀 `#884800` 字和勾号 | 读屏标记选中状态。白底上的文字操作与必要描边用深琥珀 |
+| 相机计次 | 日光黄数字配墨黑实底 | 暂停时保留次数并写明原因 |
+| 腕上训练 | 黑底 `#000000` 配白色计时与读数。心形与曲线用 `#FF6B86` | 心率缺测显示「—」和「暂无读数」。颜色不表示健康风险 |
 
-静态 sRGB 配色中，浅色主操作约 6.59∶1，深色主操作约 13.49∶1，深底次数约 14.50∶1。这些数值只适用于不透明色对。动态相机画面、玻璃和系统着色需在合成后重新验证。
+心率、已保存、组间休息、需调整和保存失败分别配心形、圆勾、秒表、三角叹号和圆叉，按[功能色表](docs/specs/warm-palette.md#功能色与深色训练场景)选用对应底色下的色值。每种状态都有文字说明。删除沿用系统破坏性操作角色。
+
+墨黑字在日光黄、蜜橙上的静态对比度分别为 10.83∶1 和 8.34∶1。日光黄与白色仅为 1.52∶1，避免黄底白字和白底黄字。白底上需要辨认按钮边界时，加深琥珀描边。动态相机画面、玻璃和系统着色需在合成后重新验证。
 
 | 项目 | iPhone | Apple Watch |
 | --- | --- | --- |
@@ -119,4 +121,4 @@
 - **放大文字时**，允许换行、分屏和纵向排列。用长按钮名称、多位数与不同长度的单位验证换行。
 - **静态稿只能判断布局和已呈现状态。** 读屏顺序、热区、相机动态对比、实际触感、功耗和锁屏恢复需单独验证。详见 [验收矩阵](docs/verification.md)。
 
-依据 [Apple 无障碍指南](https://developer.apple.com/design/human-interface-guidelines/accessibility) 和 [WCAG 对比度定义](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)。组件选择、参考来源与可复用边界见 [四个参考项目的查找规则](.agents/skills/luckystar-glass/references/sources.md)。
+依据 [Apple 无障碍指南](https://developer.apple.com/design/human-interface-guidelines/accessibility) 和 [WCAG 对比度定义](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)。组件选择、参考来源与可复用边界见 [四个参考项目的查找规则](.agents/skills/lymma-glass/references/sources.md)。

@@ -58,7 +58,7 @@ def doctor():
         print(f'{tool}  {label}')
     print('Python', platform.python_version())
     for path in ['packages/training-core/Package.swift',
-                 os.environ.get('XCODE_PROJECT', 'apps/luckystar.xcodeproj'),
+                 jobs.xcode_project(),
                  'services/sync/Makefile', 'services/community/Makefile',
                  'services/inference/Makefile', 'tests/integration/Makefile']:
         print(path, '已找到' if Path(path).exists() else '未接入')

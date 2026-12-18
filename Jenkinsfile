@@ -68,7 +68,7 @@ if (selected.contains('E')) {
     stage('E 配对设备验收') {
         timeout(time: 24, unit: 'HOURS') {
             def record = input message: '核对提交 ' + event.source + ' 的配对设备测试结果',
-                ok: '验收通过', submitter: 'luckystar-reviewers',
+                ok: '验收通过', submitter: 'lymma-reviewers',
                 parameters: [string(name: 'EVIDENCE', defaultValue: '', description: '脱敏验收记录编号')]
             if (!(record ==~ /[a-zA-Z0-9_.-]{1,100}/)) {
                 error '缺少有效验收记录编号'
@@ -94,7 +94,7 @@ if (event.mode != 'pr') {
                     withEnv(['BASE=' + event.base]) {
                         sh 'make dist && make verify-dist'
                     }
-                    archiveArtifacts artifacts: 'build/dist/luckystar-repo.zip,build/dist/manifest.json',
+                    archiveArtifacts artifacts: 'build/dist/lymma-repo.zip,build/dist/manifest.json',
                                      fingerprint: true, followSymlinks: false
                 } finally {
                     deleteDir()

@@ -1,4 +1,4 @@
-<h1 align="center">luckystar</h1>
+<h1 align="center">Lymma</h1>
 
 <p align="center"><strong>iPhone 数动作，Apple Watch 记整场训练。</strong></p>
 

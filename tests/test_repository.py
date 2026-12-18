@@ -23,7 +23,7 @@ def put(name, body):
 
 class Sandbox(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(prefix='luckystar tests ')
+        folder = tempfile.TemporaryDirectory(prefix='lymma tests ')
         self.addCleanup(folder.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(folder.name)
@@ -55,10 +55,10 @@ class Sandbox(unittest.TestCase):
 class ScopeTests(Sandbox):
     def test_docs_and_assets(self):
         docs = {'apps/ios/README.md', 'assets/badges/badge-ios.svg',
-                'assets/previews/training-preview.svg', 'assets/media/luckystar-pitch.pptx',
+                'assets/previews/training-preview.svg', 'assets/media/lymma-pitch.pptx',
                 'LICENSE', 'cover.jpg', 'deck.pdf', 'THIRD_PARTY_NOTICES.md'}
         self.assertEqual(changes.plan(docs), ('A', set()))
-        for name in ['avatars/avatar.png', 'content/muscles-front.svg', 'luckystar-logo-icon.png']:
+        for name in ['avatars/avatar.png', 'content/muscles-front.svg', 'lymma-logo-icon.png']:
             with self.subTest(name=name):
                 self.assertEqual(changes.plan(docs | {'assets/' + name})[0], 'ABCEF')
 
@@ -77,13 +77,13 @@ class ScopeTests(Sandbox):
         put('assets/badges/README.md', '![iOS](badge-ios.svg)')
         put('assets/badges/badge-ios.svg', '<svg/>')
         put('assets/previews/training-preview.svg', '<svg/>')
-        put('assets/luckystar-logo-icon.svg', '<svg/>')
+        put('assets/lymma-logo-icon.svg', '<svg/>')
         self.assertFalse([e for e in checks.check(set()) if e.startswith('assets/')])
         put('assets/badge-ios.svg', '<svg/>')
-        put('assets/avatars/luckystar-logo-icon.svg', '<svg/>')
+        put('assets/avatars/lymma-logo-icon.svg', '<svg/>')
         errors = checks.check(set())
         self.assertTrue(any(e.startswith('assets/badge-ios.svg ') for e in errors))
-        self.assertTrue(any('assets/avatars/luckystar-logo-icon.svg Logo' in e for e in errors))
+        self.assertTrue(any('assets/avatars/lymma-logo-icon.svg Logo' in e for e in errors))
 
     def test_rename_and_untracked(self):
         put('services/sync/old name', 'test')
@@ -145,6 +145,29 @@ class ScopeTests(Sandbox):
             with self.subTest(job=job), self.assertRaises(changes.Blocked):
                 jobs.run(job, set())
 
+    @patch('tools.jobs.sys.platform', 'darwin')
+    @patch('tools.jobs.configure_xcode')
+    @patch('tools.jobs.executable')
+    @patch('tools.jobs.run_tests')
+    @patch('subprocess.run')
+    def test_apple_defaults_and_overrides(self, build, tests, _tool, _configure):
+        def build_app(cmd, check):
+            derived = Path(cmd[cmd.index('-derivedDataPath') + 1])
+            put(derived / 'Build/Products/Debug-iphoneos/App.app/Watch/Watch.app/Info.plist', '')
+
+        build.side_effect = build_app
+        devices = {'IOS_SIMULATOR_ID': 'phone', 'WATCH_SIMULATOR_ID': 'watch'}
+        custom = {'XCODE_PROJECT': 'custom.xcodeproj', 'IOS_SCHEME': 'Phone', 'WATCH_SCHEME': 'Wrist'}
+        for env, project, schemes in [({}, 'apps/lymma.xcodeproj', ['lymma', 'lymma-watch']),
+                                      (custom, 'custom.xcodeproj', ['Phone', 'Wrist'])]:
+            with self.subTest(project=project), patch.dict(os.environ, {**devices, **env}, clear=True):
+                put(Path(project) / 'project.pbxproj', '')
+                tests.reset_mock()
+                jobs.apple()
+                commands = [call.args[0] for call in tests.call_args_list]
+                self.assertEqual([cmd[cmd.index('-project') + 1] for cmd in commands], [project] * 2)
+                self.assertEqual([cmd[cmd.index('-scheme') + 1] for cmd in commands], schemes)
+
     @patch('builtins.print')
     def test_swift_zero_tests(self, _print):
         with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, 'Executed 0 tests')):
@@ -182,7 +205,7 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(list(checks.svg('a', b'<svg><g id="ok"/><use href="#ok"/></svg>')))
         self.assertTrue(list(checks.svg('a', b'<svg><image href="remote.svg"/></svg>')))
         self.assertTrue(list(checks.svg('a', b'<svg fill="url(#missing)"/>')))
-        self.assertTrue(checks.LOGO.fullmatch('assets/luckystar-logo-icon.png'))
+        self.assertTrue(checks.LOGO.fullmatch('assets/lymma-logo-icon.png'))
         self.assertFalse(checks.LOGO.fullmatch('assets/Logo.png'))
 
     def test_badge_catalog(self):
@@ -220,6 +243,12 @@ class RuleTests(unittest.TestCase):
 
 
 class DeliveryTests(Sandbox):
+    def test_jenkins_delivery_settings(self):
+        pipeline = (ROOT / 'Jenkinsfile').read_text(encoding='utf-8')
+        self.assertEqual(delivery.ARCHIVE, 'lymma-repo.zip')
+        self.assertIn(f'build/dist/{delivery.ARCHIVE}', pipeline)
+        self.assertIn("submitter: 'lymma-reviewers'", pipeline)
+
     def test_reproducible_and_tamper(self):
         put('apps/ios/source', 'not distributed')
         self.commit()

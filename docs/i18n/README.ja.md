@@ -1,4 +1,4 @@
-<h1 align="center">luckystar</h1>
+<h1 align="center">Lymma</h1>
 
 <p align="center"><strong>iPhone で回数を数え、Apple Watch でトレーニング全体を記録。</strong></p>
 

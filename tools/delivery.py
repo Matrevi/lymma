@@ -7,7 +7,7 @@ import zipfile
 from .changes import REPO_FILES, git, paths, revision
 from .checks import private
 
-ARCHIVE = 'luckystar-repo.zip'
+ARCHIVE = 'lymma-repo.zip'
 MANIFEST = 'manifest.json'
 
 

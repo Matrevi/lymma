@@ -1,4 +1,4 @@
-<h1 align="center">luckystar</h1>
+<h1 align="center">Lymma</h1>
 
 <p align="center"><strong>Cuenta las repeticiones con el iPhone y registra toda la sesión con el Apple Watch.</strong></p>
 

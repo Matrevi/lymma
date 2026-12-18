@@ -1,4 +1,4 @@
-<h1 align="center">luckystar</h1>
+<h1 align="center">Lymma</h1>
 
 <p align="center"><strong>iPhone으로 횟수를 세고 Apple Watch로 운동 전체를 기록하세요.</strong></p>
 

@@ -15,6 +15,6 @@
 
 | 素材 | 文件名示例 |
 | --- | --- |
-| 宣讲源稿 | `luckystar-pitch.pptx` |
-| 展位海报 | `luckystar-poster.pdf` |
-| 录屏备份 | `luckystar-demo.mp4` |
+| 宣讲源稿 | `lymma-pitch.pptx` |
+| 展位海报 | `lymma-poster.pdf` |
+| 录屏备份 | `lymma-demo.mp4` |

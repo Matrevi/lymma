@@ -1,6 +1,6 @@
 ---
-name: luckystar-glass
-description: 为 luckystar 选择 Liquid Glass 控件、材料与版本回退，按组件名查询 Glisse、Liqui Design、ybouane/liquidglass 或 Liquid Glass Design。适合工具栏、标签栏、步进器、弹层、折射效果与 SwiftUI 对照，或用户明确提出的网页演示选型。
+name: lymma-glass
+description: 为 Lymma 选择 Liquid Glass 控件、材料与版本回退，按组件名查询 Glisse、Liqui Design、ybouane/liquidglass 或 Liquid Glass Design。适合工具栏、标签栏、步进器、弹层、折射效果与 SwiftUI 对照，或用户明确提出的网页演示选型。
 ---
 
 # 选择组件与材质

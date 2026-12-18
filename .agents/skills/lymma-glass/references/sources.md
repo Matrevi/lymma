@@ -4,7 +4,7 @@
 
 ## 先按问题选来源
 
-| 需要判断的事情 | 首选来源 | 对 luckystar 的意义 |
+| 需要判断的事情 | 首选来源 | 对 Lymma 的意义 |
 | --- | --- | --- |
 | 原生平台支持、材质归属、无障碍 | [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials) · [SwiftUI](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views) · [watchOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-watchos) | 处理导航、版本分支和回退，优先级高于网页效果 |
 | 选哪个操作控件，面板如何组合 | [Glisse](https://glisse.kelvinzhang.com/) | 根据意图选择标签、局部选择、菜单、核对面板和一次性确认 |

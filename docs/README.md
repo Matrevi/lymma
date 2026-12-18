@@ -1,4 +1,4 @@
-# luckystar · 开发文档
+# Lymma · 开发文档
 
 [产品规格](product.md) · [系统架构](architecture.md) · [技术选型](tech-stack.md) · [平台与签名](apple-platforms.md) · [开发规则](../AGENTS.md) · [CI/CD](../ci/README.md)
 
@@ -15,7 +15,7 @@
 | 训练计划与饮食 | [计划与复盘](modules/planning.md) · [记餐与菜谱](modules/nutrition.md) · [身体状态](modules/body-model.md) | F10–F12、F17 |
 | 数字形象与社群 | [成长与互动](modules/community.md) · [3D 角色资产](../assets/avatars/README.md) · [云端社区](../services/community/README.md) | F13–F15 |
 | 识图与私有备份 | [识图授权](../services/inference/README.md) · [备份协议](../services/sync/README.md) | F02、F15–F16 |
-| 界面与无障碍 | [设计规范](../DESIGN.md) · [组件对照](../.agents/skills/luckystar-glass/references/component-map.md) | UI01–UI08 |
+| 界面与无障碍 | [设计规范](../DESIGN.md) · [产品名与配色](specs/warm-palette.md) · [组件对照](../.agents/skills/lymma-glass/references/component-map.md) | UI01–UI08 |
 
 ## 目录与依赖
 
@@ -23,4 +23,4 @@
 - `packages/training-core` 实现跨端规则。两个目标分别依赖该包，不互相导入。单元测试随所属模块维护。
 - `services/` 按识图、个人备份和社区划分接口与权限。`ci/` 定义变更检查、构建与回退。
 - `docs/modules/` 存放功能规格，[`assets/`](../assets/README.md) 按用途存放源素材，应用按需打包。
-- `.agents/skills/` 提供[界面设计](../.agents/skills/luckystar-apple-ui/SKILL.md)、[组件选型](../.agents/skills/luckystar-glass/SKILL.md)和[界面评审](../.agents/skills/luckystar-ui-review/SKILL.md)。
+- `.agents/skills/` 提供[界面设计](../.agents/skills/lymma-apple-ui/SKILL.md)、[组件选型](../.agents/skills/lymma-glass/SKILL.md)和[界面评审](../.agents/skills/lymma-ui-review/SKILL.md)。
