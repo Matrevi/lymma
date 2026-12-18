@@ -45,10 +45,11 @@
 | **[Workout tracking](docs/modules/recording.md)** · Check time and heart rate on your wrist. See daily activity on your phone. | **[Training history](docs/modules/planning.md)** · Review weekly sets by muscle group and reuse a previous plan. |
 | **[Form guidance](docs/modules/coach.md)** · Check camera placement and follow the rep counter. Muscle group estimates come from the exercise you select. | **[Avatars and teams](docs/modules/community.md)** · Dress up your avatar and choose what to share with teammates. |
 | **[Manual logging](apps/ios/README.md)** · Record a set without a watch, camera access, or an internet connection. | **[Meal planning](docs/modules/nutrition.md)** · Filter recipes by ingredients and dietary restrictions. Adjust serving sizes and build a single shopping list. |
+| **[Equipment and weight](docs/modules/equipment.md)** · Pick a dumbbell exercise and confirm the weight and unit before logging a set. | **[Daily overview](docs/modules/body-model.md)** · Review training and meal entries, then choose a recipe for the time of day. |
 
 ## Where your data goes
 
-Your iPhone processes camera frames on the device and keeps the rep counts you confirm. Apple Watch saves the workout to Apple Health. [Private backup](services/sync/README.md) is off by default. If you opt in, only confirmed set summaries are eligible for backup. Sharing with a team requires a separate confirmation.
+Workout video stays on your iPhone, along with the counts you confirm. [Optional image recognition](services/inference/README.md) sends only the photo you select and approve for that request. Apple Watch saves the workout to Apple Health. [Private backup](services/sync/README.md) is off by default. If you opt in, version 1 accepts only confirmed bodyweight squat sets. Sharing with a team requires a separate confirmation.
 
 ## Engineering guide
 

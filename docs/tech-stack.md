@@ -12,7 +12,10 @@
 | 界面与状态 | SwiftUI、[Observation](https://developer.apple.com/documentation/swiftui/managing-model-data-in-your-app) | 每个功能维护自己的状态。手机显示次数和核对结果，手表优先计时与开始、结束操作。测试大字模式、VoiceOver 和减少动态效果 |
 | 并发与采集 | Swift Concurrency、串行采集队列 | 界面由主线程更新，采集与推理分离。只保留最新待处理帧，暂停、切后台和结束时取消订阅，避免旧回调写入新训练 |
 | 日常健康与训练 | [HealthKit](https://developer.apple.com/documentation/healthkit/running-workout-sessions)、Core Motion | Watch 管理系统训练，iPhone 读取授权范围内的日常汇总。腕部信息补充节奏，不推算全身轨迹或实际肌力 |
-| 相机与姿态 | [AVFoundation](https://developer.apple.com/documentation/avfoundation/requesting-authorization-to-capture-and-save-media)、[Vision 2D](https://developer.apple.com/documentation/vision/detecting-human-body-poses-in-images) | 先验证侧身深蹲。腕部与相机意见冲突时保留人工核对。采集掉帧时先降频，遮挡或多人入镜时暂停 |
+| 相机与姿态 | [AVFoundation](https://developer.apple.com/documentation/avfoundation/requesting-authorization-to-capture-and-save-media)、[Vision 2D](https://developer.apple.com/documentation/vision/detecting-human-body-poses-in-images) | 用侧身深蹲建立回归样例，四个哑铃动作分别标定。腕部与相机意见冲突时保留人工核对。采集掉帧时先降频，遮挡或多人入镜时暂停 |
+| 三维与速度分析 | Vision 3D、可选同步深度、基于时间戳的运动学 | 2D 先排除多人，3D 只在机位、尺度与质量充分时使用。低置信度回到 2D 或手记。见[动作与提示](modules/coach.md) |
+| 反馈 | AVSpeechSynthesizer、AVAudioSession、WatchKit | 本地提示优先，语音短时压低音乐。采心率时关闭主动腕上触感 |
+| 拍餐与分享 | PhotosPicker、ImageIO、ImageRenderer、ShareLink | 原图、识图候选、个人记录与主动导出的卡片分开，外发先预览 |
 | 本机持久化 | [SwiftData](https://developer.apple.com/documentation/swiftdata/preserving-your-apps-model-data-across-launches)、系统文件保护 | 组记录、离线事件和计划需要查询、事务与迁移。个人数据存储禁用 CloudKit，单独检查本机文件、侧车文件的保护与备份排除。恢复失败时保留原文件 |
 | 双端传输 | [WatchConnectivity](https://developer.apple.com/documentation/watchconnectivity/wcsession) | 即时提示允许丢失，组确认与删除需要持久化、重发和去重。系统健康记录独立同步，双端事件不重复写入健康库 |
 | 动作库与角色 | 版本化内容清单、分层 2D 素材 | 用稳定 ID 关联动作、肌群、装扮和配方。重放历史时使用保存时的版本，缺图时保留文字说明 |
@@ -29,9 +32,14 @@
 | --- | --- | --- |
 | 手机备份客户端 | URLSession、HTTPS、Keychain | 用户独立同意后启用。上传字段、撤回和失败处理遵循 [备份契约](../services/sync/README.md) |
 | 备份服务 | Swift / Vapor、[Fluent 与 PostgreSQL](https://docs.vapor.codes/fluent/overview/) | 复用 Swift 语言经验。由服务端独立验证请求与账号范围，使用数据库唯一约束和事务保证幂等。上线前确认团队能维护数据库、监控、备份和删除流程 |
-| 身份与社群 | 独立身份服务、社群权限域 | 仅联网功能需要账号。成员关系、公开资料和动态与训练备份分开授权。举报、撤回、退出和注销可验证后才能开放互动 |
+| [识图与解释](../services/inference/README.md) | 独立 HTTPS 适配层、兼容 OpenAI 的视觉与文本接口 | 端点与模型待核验，服务端持有密钥。单次授权、结构校验、可取消、失败退回本地。实时教练不等待云端 |
+| [展位与社区](../services/community/README.md) | FastAPI、SQLite 的 WAL 模式、WebSocket | 单机演示优先，数据库与服务同机。实时通道只提示变化，断线按游标补齐。公网与多实例部署另审身份、存储与审核能力 |
 
-先保持一个可独立部署的备份服务。社群出现独立权限、维护责任或伸缩需求后再评估拆分。免费 Apple 账户不涵盖第三方存储、托管和运营费用。
+备份、社区和识图按数据用途分开，均可独立关闭。展位无需为合成回放搭建三个服务。免费 Apple 账户不涵盖第三方存储、托管和运营费用。
+
+## 外部依赖审核
+
+[动作库与肌群组件](modules/equipment.md)分别记录数据版本、图像许可和组件协议。原生应用只引用审核通过的内容，手表不依赖手机端肌群组件。角色使用[美术交接清单](../assets/README.md)。仅被文档引用的项目不算已集成依赖。比赛交付前按[参赛清单](competition.md)登记实际引入的版本与现场新增工作。
 
 ## 测试与交付
 

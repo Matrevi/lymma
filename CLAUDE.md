@@ -1,6 +1,6 @@
 # luckystar 协作约定
 
-根目录 README.md 使用英文，译文使用对应语言，其他项目文档默认使用简体中文。项目标识统一写作 `luckystar`。先阅读 [首页](README.md) 与 [文档索引](docs/README.md)，检查工作区，保留已有改动。按用户指定范围交付。提出设计或流程方案时，不自行生成应用工程、功能代码、流水线配置或发布产物。
+根目录 README.md 使用英文，译文使用对应语言，产品、架构、接口、测试、交付等开发文档统一用简体中文，保留必要的 API 与字段原名。项目标识统一写作 `luckystar`。先阅读 [首页](README.md) 与 [文档索引](docs/README.md)，检查工作区，保留已有改动。按用户指定范围交付。提出设计或流程方案时，不自行生成应用工程、功能代码、流水线配置或发布产物。
 
 ## 多语言首页
 
@@ -24,8 +24,10 @@
 
 - [iPhone](apps/ios/README.md) 和 [Apple Watch](apps/watchos/README.md) 分别描述设备操作、状态与权限回退。[共享模块](packages/training-core/README.md) 统一计次与去重口径，保持独立于平台和网络。
 - [产品路线图](docs/product.md) 负责场景与范围，具体功能归入 docs/modules。同步核对 [架构](docs/architecture.md)、[技术栈](docs/tech-stack.md)、[平台限制](docs/apple-platforms.md) 与 [验收标准](docs/verification.md)。
+- [工程审核入口](docs/README.md) 按职责对应模块和验收编号。[比赛清单](docs/competition.md) 单列外部规则、时间差异与正式提交条件。附件中的参赛名称不自动替换项目代号。
+- [识图契约](services/inference/README.md) 与 [社区契约](services/community/README.md) 分开授权。实时训练画面留在本机，自动分组产生待核对草稿，只有确认并保存的组才计入日记与奖励。
 - [备份契约](services/sync/README.md) 定义上传白名单、撤销与删除语义。[CI/CD](ci/README.md) 维护触发条件、检查项、产物与回退路径。
-- Logo、产品预览、宣讲 PPT、海报、录屏与内容素材都直接放在 [assets/](assets/README.md)。使用相对路径，维护来源、用途和授权信息。
+- Logo、产品预览、宣讲 PPT、海报、录屏与内容素材都直接放在 [assets/](assets/README.md)。正式参赛时按清单将封面和讲稿导出件放在根目录。使用相对路径，维护来源、用途和授权信息。
 
 ## 变更检查
 

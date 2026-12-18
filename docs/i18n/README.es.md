@@ -45,10 +45,11 @@
 | **[Registro de actividad](../modules/recording.md)** · Consulta el tiempo y la frecuencia cardíaca en el reloj y la actividad diaria en el teléfono. | **[Historial](../modules/planning.md)** · Revisa las series semanales por grupo muscular y reutiliza un plan anterior. |
 | **[Guía de movimientos](../modules/coach.md)** · Ajusta la cámara y sigue el recuento. Los grupos musculares se estiman según el ejercicio elegido. | **[Avatar y equipo](../modules/community.md)** · Personaliza tu avatar y elige qué compartir y con quién. |
 | **[Registro manual](../../apps/ios/README.md)** · Guarda una serie sin reloj, sin acceso a la cámara o sin conexión a internet. | **[Menús y recetas](../modules/nutrition.md)** · Filtra recetas por ingredientes y restricciones alimentarias. Ajusta las raciones y reúne todo en una lista de compras. |
+| **[Equipo y peso](../modules/equipment.md)** · Elige un ejercicio con mancuernas y confirma el peso y la unidad antes de registrar la serie. | **[Resumen diario](../modules/body-model.md)** · Revisa tus entrenamientos y comidas y elige una receta según la hora. |
 
 ## Dónde se guardan tus datos
 
-El iPhone procesa las imágenes en el dispositivo y conserva las repeticiones que confirmas. El Apple Watch guarda la sesión en la app Salud de Apple. La [copia de seguridad privada](../../services/sync/README.md) está desactivada de forma predeterminada. Si la activas, solo se incluyen los resúmenes de las series confirmadas. Compartir información con el equipo requiere una confirmación aparte.
+El vídeo del entrenamiento y las repeticiones que confirmas se quedan en el iPhone. El [reconocimiento opcional](../../services/inference/README.md) solo envía la foto que eliges y autorizas en cada solicitud. El Apple Watch guarda la sesión en la app Salud de Apple. La [copia de seguridad privada](../../services/sync/README.md) está desactivada de forma predeterminada. La primera versión solo admite resúmenes de series confirmadas de sentadillas sin peso adicional. Compartir información con el equipo requiere una confirmación aparte.
 
 ## Guía de desarrollo
 
