@@ -1,5 +1,7 @@
 # luckystar · 文档索引
 
+[English](../README.md) · [简体中文](i18n/README.zh-CN.md) · [日本語](i18n/README.ja.md) · [한국어](i18n/README.ko.md) · [Español](i18n/README.es.md)
+
 从 [一组深蹲的体验](product.md) 开始，分别查看 [手机页面](../apps/ios/README.md) 和 [腕上操作](../apps/watchos/README.md)。需要判断一项需求由谁负责时，先查下表。
 
 | 想了解的问题 | 设计依据 | 验证入口 |
@@ -17,7 +19,7 @@
 
 ```text
 .
-├── README.md                 产品入口
+├── README.md                 英文产品首页
 ├── AGENTS.md / CLAUDE.md     同步的协作约定
 ├── apps/
 │   ├── ios/                  手机交互、相机、健康读取、训练日记
@@ -30,6 +32,7 @@
 ├── assets/                   Logo、预览、宣讲材料及内容资源
 └── docs/
     ├── README.md             本索引
+    ├── i18n/                 简体中文、日语、韩语和西班牙语首页
     ├── product.md            用户场景与版本路线
     ├── architecture.md       数据归属、分层与故障处理
     ├── tech-stack.md         技术栈与权衡

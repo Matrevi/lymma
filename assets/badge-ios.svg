@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="22" viewBox="0 0 64 22" role="img" aria-label="iOS 17+">
+  <title>iOS 17+</title>
+  <clipPath id="corner"><rect width="64" height="22" rx="4"/></clipPath>
+  <g clip-path="url(#corner)">
+    <rect width="64" height="22" fill="#34434b"/>
+    <rect x="31" width="33" height="22" fill="#116958"/>
+  </g>
+  <g font-family="Verdana,Arial,sans-serif" font-size="11" fill="#fff" text-anchor="middle">
+    <text x="15.5" y="15">iOS</text>
+    <text x="47.5" y="15" font-weight="bold">17+</text>
+  </g>
+</svg>

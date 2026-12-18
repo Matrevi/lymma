@@ -1,46 +1,64 @@
 <h1 align="center">luckystar</h1>
 
-<p align="center"><strong>iPhone 数动作，Apple Watch 记整场训练。</strong></p>
+<p align="center"><strong>Count reps with your iPhone. Track the whole workout with Apple Watch.</strong></p>
 
 <p align="center">
-  <a href="docs/product.md">产品</a> ·
-  <a href="apps/ios/README.md">手机</a> ·
-  <a href="apps/watchos/README.md">手表</a> ·
-  <a href="docs/architecture.md">架构</a> ·
-  <a href="ci/README.md">CI/CD</a> ·
-  <a href="docs/README.md">文档</a>
+  <a href="docs/apple-platforms.md"><img src="assets/badge-ios.svg" alt="iOS 17+" height="22"></a>
+  <a href="docs/apple-platforms.md"><img src="assets/badge-watchos.svg" alt="watchOS 10+" height="22"></a>
+  <a href="docs/tech-stack.md"><img src="assets/badge-swiftui.svg" alt="UI SwiftUI" height="22"></a>
+  <a href="docs/tech-stack.md"><img src="assets/badge-xcode.svg" alt="IDE Xcode" height="22"></a>
 </p>
 
-![训练界面示意。手机正在计第 6 次深蹲，手表展示已用时间与心率，手机复盘显示共 3 组 24 次。](assets/training-preview.svg)
+<p align="center">
+  <strong>English</strong> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.es.md">Español</a>
+</p>
 
-<p align="center"><sub>界面示意 · 读数为虚构示例</sub></p>
+<p align="center">
+  <a href="docs/product.md">Product</a> ·
+  <a href="apps/ios/README.md">iPhone</a> ·
+  <a href="apps/watchos/README.md">Apple Watch</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="ci/README.md">CI/CD</a> ·
+  <a href="docs/README.md">Docs</a>
+</p>
 
-## 一组深蹲，从开始到复盘
+![A squat workout on two devices. The iPhone counts rep six, the watch shows elapsed time and heart rate, and the recap shows 24 reps across three sets.](assets/training-preview.svg)
 
-**放下手机。** 选择前置或后置摄像头，把手机竖放在身侧。髋、膝和脚踝入镜后，站稳开始。手表记录整场时间，手机显示这一组的次数。
+<p align="center"><sub>Interface concept in Simplified Chinese · Sample data</sub></p>
 
-**有人经过，保留前六次。** 画面里出现第二个人，计数暂停。重新站稳后继续，避免把遮挡前后的两个半次拼成一次。
+## From the first squat to the last set
 
-**识别到 7 次，实际做了 8 次。** 组间改成 8 次再保存。三组各 8 次，复盘就记 24 次。点开训练部位，可以追溯到对应的动作和组。
+**Position your iPhone.** Choose the front or rear camera and prop the phone upright at your side. Make sure your hips, knees, and ankles are in view. Your watch keeps time for the whole workout while the phone counts reps in the current set.
 
-## 功能一览
+**Someone walks past after rep six.** The counter pauses at six when a second person enters the frame. Stand upright again to resume. This keeps two partial movements from counting as one squat.
 
-| 训练时 | 训练后 |
+**The camera counted seven. You did eight.** Correct the count before saving the set. Three sets of eight give you 24 reps in your recap. Select a muscle group to see which exercises and sets contributed to it.
+
+## Features
+
+| During your workout | After your workout |
 | --- | --- |
-| **[运动记录](docs/modules/recording.md)**　抬腕查看训练时长和心率，回到手机看今日活动。 | **[训练复盘](docs/modules/planning.md)**　按周查看组数和训练部位，沿用上次计划。 |
-| **[动作与姿态](docs/modules/coach.md)**　检查机位、辅助计次，分清动作提示和肌群估算。 | **[形象与小队](docs/modules/community.md)**　为 Q 版角色换装，自选打卡内容和分享对象。 |
-| **[手动记录](apps/ios/README.md)**　没有手表、未开相机或网络中断，都能记下一组。 | **[菜谱与排餐](docs/modules/nutrition.md)**　按食材和饮食禁忌选餐，按份量合并采购单。 |
+| **[Workout tracking](docs/modules/recording.md)** · Check time and heart rate on your wrist. See daily activity on your phone. | **[Training history](docs/modules/planning.md)** · Review weekly sets by muscle group and reuse a previous plan. |
+| **[Form guidance](docs/modules/coach.md)** · Check camera placement and follow the rep counter. Muscle group estimates come from the exercise you select. | **[Avatars and teams](docs/modules/community.md)** · Dress up your avatar and choose what to share with teammates. |
+| **[Manual logging](apps/ios/README.md)** · Record a set without a watch, camera access, or an internet connection. | **[Meal planning](docs/modules/nutrition.md)** · Filter recipes by ingredients and dietary restrictions. Adjust serving sizes and build a single shopping list. |
 
-## 数据留在哪里
+## Where your data goes
 
-相机画面在手机上处理。手表将整次训练保存到 Apple 健康，手机保留本人核对的组数。[私有备份](services/sync/README.md) 默认关闭，开启后也只接收确认过的训练摘要。小队分享需要再次确认。
+Your iPhone processes camera frames on the device and keeps the rep counts you confirm. Apple Watch saves the workout to Apple Health. [Private backup](services/sync/README.md) is off by default. If you opt in, only confirmed set summaries are eligible for backup. Sharing with a team requires a separate confirmation.
 
-## 工程指南
+## Engineering guide
 
-**目标平台**　iOS 17+ · watchOS 10+　　**开发工具**　Xcode · Swift · SwiftUI
+**Target platforms** · iOS 17+ and watchOS 10+<br>
+**Development** · Xcode, Swift, and SwiftUI
 
-- [系统架构](docs/architecture.md) · [技术栈与选型](docs/tech-stack.md) · [目录与模块边界](docs/README.md)
-- [免费账号与 Apple SDK](docs/apple-platforms.md) · [双端统计规则](packages/training-core/README.md)
-- [持续集成与交付](ci/README.md) · [真机验收](docs/verification.md) · [素材索引](assets/README.md)
+The detailed guides below are in Simplified Chinese.
 
-[Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) 的免费描述文件有效期为 7 天。现场演示前请确认两端的安装状态。
+- [Architecture](docs/architecture.md) · [Technology choices](docs/tech-stack.md) · [Repository layout](docs/README.md)
+- [Free Apple accounts and SDKs](docs/apple-platforms.md) · [Counting and sync rules](packages/training-core/README.md)
+- [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md)
+
+Provisioning profiles for an [Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) expire after seven days. Check that both apps launch before a live demo.

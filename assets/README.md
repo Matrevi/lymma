@@ -4,6 +4,7 @@
 
 | 用途 | 文件 | 内容要求 |
 | --- | --- | --- |
+| 首页徽章 | [iOS](badge-ios.svg) · [watchOS](badge-watchos.svg) · [SwiftUI](badge-swiftui.svg) · [Xcode](badge-xcode.svg) | 五种语言共用本地 SVG。系统版本对应目标平台，工具名称对应技术栈 |
 | 产品预览 | [training-preview.svg](training-preview.svg) | 对照手机计次、手表记录与训练复盘。示意图使用虚构读数，替换成实机图时移除个人信息 |
 | Logo | `luckystar-logo-master.svg`、`luckystar-logo-icon.png` | 母版与独立图标。横版和竖版分别使用 horizontal、stacked |
 | 宣讲 PPT | `luckystar-pitch.pptx` | 归档可编辑源稿与讲者备注。对外导出件沿用相同文件名主体 |
