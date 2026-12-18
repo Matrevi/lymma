@@ -47,3 +47,10 @@
 - iPhone 15 Pro Max（iOS 27.4）通过 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<设备>' build` 和 `codesign --verify --deep --strict`。使用 `xcrun devicectl device install app` 原位覆盖安装，`device process launch` 与 `device info processes` 确认启动。未卸载或操作个人训练数据。实际跨日、真机手动交互、VoiceOver、iOS 18 运行和手表配对尚未人工验证。
 - `git diff --check`、`git diff --cached --check`、`make check`（38 项）通过。`make ci BASE=origin/main` 的 A、B、C、F 通过。共享包 4 项、手机 11 项单测和 11 项界面测试、手表 2 项单测和 1 项界面测试、双端夹具联测 2 项通过，双端构建及嵌入检查通过。E 要求配对真机人工验收，命令退出码为 2。
 - `make overlap` 对本地 `origin/main`（`bc61244`）报告本分支与主线共 5 个重叠路径，均为设计说明和技能。此次改动涉及其中的 Apple UI、UI 评审规范和 DESIGN.md。后续整合时应保留主线新增的组件示例，并将其中的首页历史操作说明更新为当前日期与星期布局。未合并主线，未提交原工程与手表方案的本地改动。
+
+### 与主线的设计规范对齐
+
+在本地 `codex/iphone-frontend-v2` 上保留原前端分支 `17eee73` 的完整历史，直接合并 `origin/main`（`25724ef`），保留主线的玻璃示例、双端组件、角色和品牌资源。历史按钮仅作独立组件参考，首页右上角继续显示日期与星期，记录从「我的」进入。合并验收要求手机应用和界面测试与已验证前端保持一致，正式工程和手表方案与主线一致，不引入本地签名配置。核对素材索引与实际文件，修复主线四处目录链接无法通过仓库校验的问题，不修改素材文件或检查规则。
+
+- 三处冲突均在设计说明和 UI 技能中。四个 Lymma 技能通过 `quick_validate.py`。用 `git diff --cached --quiet codex/iphone-frontend -- apps` 确认应用及测试与原分支一致，另与 `origin/main` 对照工程、共享包和品牌素材，未引入本地工程配置。
+- `make check`（38 项）通过。使用暂存区导出的 Xcode 工程运行 `make ci BASE=origin/main`，A、B、C、F 通过。共享包 4 项、手机单测 11 项与界面测试 11 项、手表单测 2 项与界面测试 1 项、双端夹具联测 2 项均通过，双端构建及嵌入检查通过。E 的配对真机人工验收未执行，命令退出码为 2。
