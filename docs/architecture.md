@@ -68,7 +68,7 @@ flowchart TD
 | SetDraft / RepSummary | setID、动作、侧别、候选来源、片段时段、质量标记、阶段时长、可空速度与提示 | 手机受保护本地存储，已确认次数与可评价片段分开 |
 | SetDetail | setID、序号、负重与单位、主观用力、休息秒数 | 手机训练详情，可空字段不填零 |
 | MotionSegment | eventID、sessionID、相对时间区间、有效率、幅度与节奏统计 | 表端短期暂存，手机复盘，默认不上云 |
-| Plan / Completion | planID、日期、动作目标、顺序、实际 setID | 用户计划，修改目标不回写已完成记录 |
+| Plan / WorkoutCart / AdjustmentDiff | planID、周分化日期、购物车条目（exerciseID/组次/负重/休息/排序）、规则/AI 顾问建议 Diff、实际 setID | 本机原子 JSON（`plans/`），修改目标不回写已完成记录；建议须用户确认才生效 |
 | Avatar / Grant | 本人本地 ID、3D `.usdz` 等级版本、装备挂载 ID、奖励条件版本和来源键 | 本地衣柜，公开资料与社区头像单独投影 |
 | Recipe / Meal | recipeID、版本、食材与单位、过敏原、计划餐次和份数 | 本地饮食区 |
 | FoodEntry / WaterEntry | id、时间与时区、明细、确认份量、来源、revision | 实际摄入。与计划菜单分开，不保存识图原图 |
