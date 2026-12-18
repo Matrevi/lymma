@@ -22,3 +22,7 @@ Local.xcconfig
 *.xcresult
 __pycache__/
 private-data/
+*.pyc
+.venv/
+*.mtrace.jsonl
+*.provisionprofile

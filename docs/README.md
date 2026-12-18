@@ -2,6 +2,10 @@
 
 [产品规格](product.md) · [系统架构](architecture.md) · [技术选型](tech-stack.md) · [平台与签名](apple-platforms.md) · [开发规则](../AGENTS.md) · [CI/CD](../ci/README.md)
 
+## 开发入口
+
+[Issue 与 PR 规则](../CONTRIBUTING.md) · [Spec 模板](specs/TEMPLATE.md) · [仓库工具规格](specs/repository-automation.md) · [本地命令](../Makefile)
+
 ## 按功能查阅
 
 | 功能 | 规格与实现边界 | [验收用例](verification.md) |

@@ -23,6 +23,7 @@
 ## 变更与验证
 
 - 改动协议或动作规则时，同步检查数据来源、调用方、旧版本兼容性和[验收用例](docs/verification.md)。涉及传感器、配对或后台行为时记录真机结果。
+- Issue 和 PR 按[协作规则](CONTRIBUTING.md)关联规格、验收结果与风险。提交前执行 `make check`，完整变更用 `make ci BASE=origin/main` 核对。
 - 开发文档使用简体中文，保留 API 与字段原名。修改本文件时同步 [CLAUDE.md](CLAUDE.md)，两份内容保持一致。
 
 ## Git 提交署名

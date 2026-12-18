@@ -60,4 +60,4 @@ The detailed guides below are in Simplified Chinese.
 
 - [Design guidelines](DESIGN.md) · [Architecture](docs/architecture.md) · [Technology choices](docs/tech-stack.md) · [Repository layout](docs/README.md)
 - [Free Apple accounts and SDKs](docs/apple-platforms.md) · [Counting and sync rules](packages/training-core/README.md)
-- [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md)
+- [CI/CD](ci/README.md) · [Device testing](docs/verification.md) · [Assets](assets/README.md) · [Contributing](CONTRIBUTING.md)

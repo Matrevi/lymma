@@ -1,33 +1,22 @@
-# 持续集成与交付
+# 仓库检查与交付
 
-[Gitee](https://gitee.com/huangyaozeng5201/test) 通过 [WebHook](https://help.gitee.com/webhook/how-to-add-webhook/) 触发 Jenkins。Linux 负责仓库与服务测试，macOS 负责 Xcode 构建。开发者在自有设备上签名验收，CI 不使用个人 Apple 账户。
+[流水线](../Jenkinsfile)与本地使用同一组[命令](../Makefile)。仓库检查仅需 Git 2.28+、Make 和 Python 3.9+ 标准库。应用、服务与真机检查按变更触发。
 
-```mermaid
-flowchart TD
-    PR["PR 更新"] --> Check["固定提交 · 判断变更范围"]
-    Main["main 合并"] --> Check
-    Check --> Docs["仓库检查"]
-    Check --> Mac["按需 · 双端测试"]
-    Check --> Linux["按需 · 服务测试"]
-    Docs --> Gate["汇总必需结果"]
-    Mac --> Gate
-    Linux --> Gate
-    Gate --> Report["回传提交状态"]
-    Gate -->|主线通过| Evidence["留存报告与构建清单"]
-    Evidence --> Candidate["候选版本全量复验"]
-    Candidate --> Phone["应用 · 本人签名与真机验收"]
-    Candidate --> Server["服务 · 测试环境与部署审批"]
-```
+## 本地命令
 
-## 触发规则
+| 命令 | 作用 |
+| --- | --- |
+| `make doctor` | 查看工具链和各目标是否接入。只在当前进程选择完整 Xcode |
+| `make spec NAME=rest-timer TITLE="组间计时" SCOPE=apps` | 基于[模板](../docs/specs/TEMPLATE.md)新建规格。同名文件不覆盖 |
+| `make sync-agents` | 用 AGENTS.md 覆盖 CLAUDE.md |
+| `make test` / `make check` | 单独运行辅助工具测试，或执行 A 检查和测试 |
+| `make plan BASE=origin/main` | 输出从目标分支到工作区的检查项并集，含未跟踪文件和改名前后的路径 |
+| `make ci BASE=origin/main` | 检查规格并运行本次变更涉及的任务。真机验收需另行记录 |
+| `make dist` / `make verify-dist` | 从干净提交生成仓库包，或对照当前提交校验已有包 |
 
-- **合并请求**按源提交和目标提交验证合并结果。任一方变化时取消旧任务，重新计算检查范围。
-- **主分支**按实际合并提交重跑。重试必须使用同一提交、工具链和依赖，保留原失败记录。
-- **候选版本**校验标签和提交，执行受影响交付单元的全部检查。缺少必需环境时标为受阻，必需测试数为零时判失败。人工复验注明环境和证据。
+`BASE` 默认为 `HEAD`，只检查尚未提交的差异。审查已提交的变更请指定真实基线，如 `BASE=HEAD~1` 或目标分支的提交 ID。`BASE=all` 按现有文件全量检查。`build/checks.json` 记录 A 的结果和调度范围，不代表产品验收通过。
 
-## 检查范围
-
-按变更内容取下表各项的并集，包含重命名前后的路径。仅改说明或不入包的素材时执行 A。协议或权限发生变化时，额外核对调用方和测试用例。无法判断影响范围时全量检查。
+## 变更与检查
 
 | 检查 | 触发条件 | 必验项 |
 | --- | --- | --- |
@@ -38,11 +27,18 @@ flowchart TD
 | E 真机 | 应用候选或传感器、权限、后台与通信行为变更 | 配对设备执行 D01–D12。界面变更按影响范围补测 UI01–UI08 |
 | F 联测 | 动作、内容、身体摘要、识图或社区变更 | 从 F01–F16 选择相关场景。使用合成轨迹、模拟模型响应和隔离服务 |
 
-具体操作、预期值及记录格式见[验收矩阵](../docs/verification.md)。
+- 功能实现必须同时更新 `docs/specs/` 下对应范围的规格与执行记录。`SCOPE` 可取 `repo`、`apps`、`packages/training-core` 或对应的 `services/<服务名>`，多个范围用空格分隔。文档和规格草稿可先独立提交。人工评审核对开发顺序与内容。
+- 仓库工具及配置使用 `repo`。业务代码按目录调度。已知文档素材只执行 A，其余资产触发双端验证。无法分类的实现走全量检查。
+- B 执行共享包 `swift test`。C 使用 `XCODE_PROJECT`、`IOS_SCHEME`、`WATCH_SCHEME` 选择工程和共享方案，指定 `IOS_SIMULATOR_ID`、`WATCH_SIMULATOR_ID` 运行模拟器测试、未签名构建和手表嵌入检查。
+- D 调用 `services/sync`，F 调用受影响的社区或识图目录及适用的 `tests/integration`。各目录需实现 `make test-ci` 并写出 `JUNIT_FILE` 指定的报告。零用例、全部跳过或失败均不通过。
+- 可单跑 `python3 -m tools.repo job --job B` 等专项检查。Python 入口以 1 表示失败、2 表示受阻。缺少工程或执行环境时不可跳过必需检查。E 依[真机矩阵](../docs/verification.md)人工验收。
 
-## 构建与回退
+## Gitee 接入 Jenkins
 
-1. [隔离执行节点](https://www.jenkins.io/doc/book/security/controller-isolation/)。外部合并请求不得访问个人数据或发布凭据。固定 Xcode、Swift、SDK、模拟器与依赖版本，缓存按架构与信任范围隔离。
-2. 归档提交、标签、版本、工具链、依赖摘要与脱敏报告。禁止上传个人影像、健康导出和证书。设备构建关闭签名及自动申请描述文件。
-3. **应用**在同一提交上按[免费签名规则](../docs/apple-platforms.md)构建并验证两端。回退前确认旧版可读新数据，否则保留原数据并修复迁移。
-4. **服务**先在隔离环境验证同一镜像，再审批部署。数据库先兼容扩展，再迁移，最后清理。回退时保留删除标记，恢复后重新对账。识图或社区故障不能阻塞本地训练。
+1. 建立 Pipeline from SCM 任务，仓库为 [Gitee](https://gitee.com/huangyaozeng5201/test)，流水线固定读取受保护的 `main` 分支 `Jenkinsfile`。完整检出所有同仓库分支和标签，禁用浅克隆。检出账户仅需读取权限。
+2. 安装 Git、Pipeline、[Pipeline Utility Steps](https://www.jenkins.io/doc/pipeline/steps/pipeline-utility-steps/)、[Input Step](https://www.jenkins.io/doc/pipeline/steps/pipeline-input-step/) 与 [Gitee 插件](https://plugins.jenkins.io/gitee/)。在任务中配置 [WebHook](https://help.gitee.com/devops/connect/Jenkins-Plugin/)，选择 main 推送和目标为 main 的 PR 创建、源或目标更新。启用同 PR 旧任务取消。凭据与触发密钥只在平台配置。
+3. 提供 `linux` 标签的隔离节点。涉及双端构建时提供 `macos` 节点和匹配的模拟器。PR 节点禁止访问个人 Apple 账户、真实数据和发布凭据。真机验收由 `luckystar-reviewers` 组提交脱敏记录编号。
+4. [事件处理](prepare.py)校验同仓库分支与提交，在一次性工作区合并验证。冲突或过期事件停止构建。PR 仅归档检查与来源报告。主分支交付前再次核对提交与目录树。手工候选可配置可选字符串参数 `CANDIDATE`，例如 `v1.0.0-rc.1`，标签必须指向当前 main。
+5. Jenkins 成功后归档 `build/dist/luckystar-repo.zip` 和 `manifest.json`。包内仅含文档、SVG、协作配置与辅助工具。固定顺序、时间与文件模式，清单包含提交、逐文件及整包 SHA-256。校验失败停止交付，回退时取上一成功构建并按对应提交复核。
+
+应用交付仍需开发者按[免费签名规则](../docs/apple-platforms.md)在自有设备构建。服务部署前单独审批迁移与回退方案。此流水线不发布 IPA，不向生产环境部署服务。
