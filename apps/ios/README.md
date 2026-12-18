@@ -1,5 +1,7 @@
 # iPhone · 页面与操作
 
+开发时由 PF 维护界面与依赖装配，PB 提供日记、计次与健康查询。对接见[端内 Swift 签名与合成案例](../../docs/specs/training-interfaces-v1.md)，目录见[四人分工](../../docs/specs/team-collaboration.md)。
+
 手机负责训练前选动作、训练中辅助计次和训练后确认。把手机放下后，用户应当隔着一段距离也能读懂当前次数与提示。以下为页面文案示例，数值均为虚构。
 
 布局、材质、操作区域和系统回退见 [双端设计规范](../../DESIGN.md)。训练页重点验证 [UI01–UI04](../../docs/verification.md)。

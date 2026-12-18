@@ -4,6 +4,8 @@
 
 ## 开发入口
 
+[四人开发计划与首批任务](superpowers/plans/2026-12-18-four-person-development.md) · [目录分工与合并规则](specs/team-collaboration.md) · [双端 Swift 接口与事件样例](specs/training-interfaces-v1.md)
+
 [Issue 与 PR 规则](../CONTRIBUTING.md) · [Spec 模板](specs/TEMPLATE.md) · [仓库工具规格](specs/repository-automation.md) · [动作规则与口诀](specs/exercise-rules-v1.md) · [周计划与器材购物车](specs/workout-plan-cart-v1.md) · [24道菜谱种子库](specs/recipes-seed-v1.md) · [广场内容种子库](specs/community-seed-v1.md) · [本地命令](../Makefile)
 
 ## 按功能查阅

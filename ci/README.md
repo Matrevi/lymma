@@ -10,11 +10,12 @@
 | `make spec NAME=rest-timer TITLE="组间计时" SCOPE=apps` | 基于[模板](../docs/specs/TEMPLATE.md)新建规格。同名文件不覆盖 |
 | `make sync-agents` | 用 AGENTS.md 覆盖 CLAUDE.md |
 | `make test` / `make check` | 单独运行辅助工具测试，或执行 A 检查和测试 |
+| `make overlap` | [只读比较两条分支的改动路径](../docs/specs/team-collaboration.md)，提示主写和复核人。默认比较本地的 `origin/main`，可用 `BASE` 指定同伴分支 |
 | `make plan BASE=origin/main` | 输出从目标分支到工作区的检查项并集，含未跟踪文件和改名前后的路径 |
 | `make ci BASE=origin/main` | 检查规格并运行本次变更涉及的任务。真机验收需另行记录 |
 | `make dist` / `make verify-dist` | 从干净提交生成仓库包，或对照当前提交校验已有包 |
 
-`BASE` 默认为 `HEAD`，只检查尚未提交的差异。审查已提交的变更请指定真实基线，如 `BASE=HEAD~1` 或目标分支的提交 ID。`BASE=all` 按现有文件全量检查。`build/checks.json` 记录 A 的结果和调度范围，不代表产品验收通过。
+检查与调度命令的 `BASE` 默认为 `HEAD`，只检查尚未提交的差异。审查已提交的变更请指定真实基线，如 `BASE=HEAD~1` 或目标分支的提交 ID。`BASE=all` 按现有文件全量检查。`build/checks.json` 记录 A 的结果和调度范围，不代表产品验收通过。`make overlap` 单独使用 Git 引用或提交，先 `git fetch origin` 更新本地引用。
 
 ## 变更与检查
 

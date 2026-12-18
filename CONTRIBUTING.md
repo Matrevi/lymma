@@ -2,6 +2,13 @@
 
 先查[已有 Issue](https://gitee.com/huangyaozeng5201/test/issues)。一条 Issue 解决一个问题，一份 Spec 定义行为，一个 PR 交付可独立验证的变更。
 
+## 四人并行开发
+
+先按[首轮开发计划](docs/superpowers/plans/2026-12-18-four-person-development.md)认领一张卡，再查[文件分工与交接规则](docs/specs/team-collaboration.md)和[双端训练接口](docs/specs/training-interfaces-v1.md)。PF 管 iPhone 界面和 Xcode 工程，PB 管手机业务和共享训练规则，WF 管手表界面和联测入口，WB 管手表业务和跨端事件。首批工程入口按计划联合交付。
+
+- 同时改一个公共文件前，在 Issue 确定唯一主写人和交接条件。接口先提交兼容变更及合成样例，调用方用替身并行。各卡单独维护 Spec 和执行记录。
+- 提审前执行 `git fetch origin` 和 `make overlap`，也可用 `make overlap BASE=origin/feat/watch-session` 比较已推送的同伴分支。发现交集时先定合并顺序，同步最新主干后重测。该命令只提示路径和建议复核人。
+
 ## Issue
 
 | 类型 | 标题示例 | 提交时写清 |

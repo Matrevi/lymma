@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from . import checks, delivery, jobs
+from . import checks, delivery, jobs, overlap
 from .changes import Blocked, changed, create_spec, plan, revision
 
 OUT = Path('build')
@@ -66,12 +66,13 @@ def doctor():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['check', 'ci', 'plan', 'job', 'test', 'doctor',
+    parser.add_argument('command', choices=['check', 'ci', 'plan', 'overlap', 'job', 'test', 'doctor',
                                             'sync-agents', 'spec', 'dist', 'verify-dist'])
-    parser.add_argument('--base', default=os.environ.get('BASE') or 'HEAD')
+    parser.add_argument('--base', default=os.environ.get('BASE'))
     parser.add_argument('--job', choices=list('BCDEF'))
     args = parser.parse_args()
     command = args.command
+    base = args.base or 'HEAD'
     if command == 'doctor':
         doctor()
     elif command == 'test':
@@ -84,7 +85,9 @@ def main():
         print(create_spec(os.getenv('NAME', ''), os.getenv('TITLE', ''),
                           (os.getenv('SCOPE') or 'repo').split()))
     elif command == 'plan':
-        print(plan(changed(args.base))[0])
+        print(plan(changed(base))[0])
+    elif command == 'overlap':
+        print(overlap.report(args.base or 'origin/main'))
     elif command == 'job':
         if not args.job:
             parser.error('job 需要 --job')
@@ -93,7 +96,7 @@ def main():
     elif command == 'verify-dist':
         print('SHA-256', delivery.verify(DIST))
     else:
-        selected, scopes = check(args.base)
+        selected, scopes = check(base)
         if command == 'ci':
             for job in selected.replace('A', '').replace('E', ''):
                 jobs.run(job, scopes)

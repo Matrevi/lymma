@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from ci.prepare import prepare
 from tools import changes, checks, delivery, jobs
+from tools.overlap import assignment, report
 from tools.repo import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,6 +190,78 @@ class ScopeTests(Sandbox):
                 else:
                     with self.assertRaises(ValueError):
                         jobs.run('D', set())
+
+
+class OverlapTests(Sandbox):
+    def test_maintainers(self):
+        for path, pair in {
+            'apps/ios/App/Root.swift': 'PF → PB',
+            'apps/ios/Tests/Adapters/Store.swift': 'PB → PF',
+            'apps/watchos/UITests/Workout.swift': 'WF → WB',
+            'apps/watchos/Contracts/Session.swift': 'WB → WF',
+            'apps/watchos/Info.plist': 'PF → WB',
+            'apps/lymma.xcodeproj/project.pbxproj': 'PF → WB',
+            'packages/training-core/Package.swift': 'PB → WB',
+            'packages/training-core/Tests/Fixtures/Sync/ack.json': 'WB → PB',
+            'packages/training-core/Sources/TrainingCore/Sync/Event.swift': 'WB → PB',
+            'docs/specs/training-interfaces-v1.md': 'WB → PB',
+            'tests/integration/Makefile': 'WF → PF',
+            'docs/specs/wf-wrist.md': 'WF → WB',
+            'apps/watchos/README.md': 'Issue 分配',
+            'apps/ios/FeaturesOld/Test.swift': 'Issue 分配',
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(assignment(path), pair)
+
+    def test_overlap_default_and_worktree(self):
+        self.git('switch', '-qc', 'peer')
+        for name in ['README.md', 'local file', 'Count.swift', 'peer only']:
+            put(name, 'peer')
+        self.git('update-ref', 'refs/remotes/origin/main', self.commit())
+        self.git('switch', '-q', 'main')
+        put('mine', 'committed')
+        head = self.commit()
+        put('local file', 'staged')
+        self.git('add', 'local file')
+        put('README.md', 'unstaged')
+        put('count.swift', 'untracked')
+        index = self.git('write-tree')
+        before = self.git('status', '--porcelain')
+        with patch.dict(os.environ, {'BASE': ''}), patch('sys.argv', ['repo', 'overlap']):
+            with patch('builtins.print') as output:
+                main()
+        output.assert_called_once_with(report('origin/main'))
+        result = report('peer')
+        self.assertIn('重叠 3', result)
+        for name in ['README.md', 'local file', 'count.swift', 'Count.swift', 'mine']:
+            self.assertIn(name, result)
+        self.assertNotIn('peer only', result)
+        self.assertEqual(head, self.git('rev-parse', 'HEAD'))
+        self.assertEqual(index, self.git('write-tree'))
+        self.assertEqual(before, self.git('status', '--porcelain'))
+
+    def test_move_delete_and_independent_changes(self):
+        self.git('switch', '-qc', 'peer')
+        Path('README.md').unlink()
+        self.commit()
+        self.git('switch', '-q', 'main')
+        put('docs/specs/pf-flow.md', 'independent')
+        self.assertIn('重叠 0', report('peer'))
+        self.git('mv', 'README.md', 'moved.md')
+        result = report('peer')
+        self.assertIn('重叠 1', result)
+        self.assertIn('README.md', result)
+        self.assertIn('moved.md', result)
+        self.assertIn('PF → PB', result)
+
+    def test_unknown_ref_or_unrelated_history(self):
+        with self.assertRaisesRegex(ValueError, '引用'):
+            report('missing-branch')
+        self.git('switch', '-q', '--orphan', 'independent')
+        put('new', 'unrelated')
+        self.commit()
+        with self.assertRaisesRegex(ValueError, '共同祖先'):
+            report('main')
 
 
 class RuleTests(unittest.TestCase):
