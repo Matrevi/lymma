@@ -1,23 +1,76 @@
-# 3D 桌宠角色资产与社区头像规范
+# Lymma 角色素材与社区头像
 
-[数字角色](../../docs/modules/community.md)采用原生 `RealityKit`（iOS 18+ `RealityView`）加载 `.usdz` 资产渲染。角色定位为**代表用户本人的 3D 桌宠陪伴分身**（反映长期成长、当日肌群负荷与精力状态、输出鼓励气泡与换装互动，**不承担标准健身动作示范人偶职责**），不依赖 `WKWebView` / Three.js。
+本批交付包含 **12 个用户角色和 1 个主 IP「墨驰」**，共 42 张白底 PNG。社区头像与全身图按同一编号配对。墨驰单独管理，不占用用户头像编号。本目录目前提供二维图片与建模参考，尚未交付可旋转的 3D 模型。
 
-## 3D 角色结构与命名
+## 按用途取图
 
-资产按 `avatar-tier<1..5>-<外观>.usdz` 组织（或单份绑定骨骼网格配合装备子实体），支持 360° 拖拽旋转与 5 级成长切换：
-
-1. **基础体型（`physiqueTier`）**：`avatar-tier1` 至 `avatar-tier5`，提供男性、女性或中性外观选项；单模型建议 `<= 15 MB`、三角面 `<= 30,000`、PBR 贴图 `<= 2K`。
-2. **命名肌群材质区（`muscleLoad`）**：模型内按标准材质名分区——`mat_chest`、`mat_shoulders`、`mat_back`、`mat_abs`、`mat_legs`、`mat_arms`。代码通过 `PhysicallyBasedMaterial` 动态调整自发光色相与强度（中性 / 琥珀恢复参考 / 珊瑚较高负荷），并配合页面文字说明。
-3. **状态动画与表情（`postureMood`）**：内置 `.usdz` 骨骼动画或 BlendShapes：`anim_focused`、`anim_pumped`、`anim_recovering`、`anim_lowfuel`、`anim_exhausted`。开启系统「减弱动态效果」时暂停循环动画，保留静态状态切换。
-4. **能量光环与装备锚点（`energyAura` / `badges`）**：预留挂载节点 `anchor_aura`（支持 `depleted` / `steady` / `charged` / `overfueled` 四态光环或程序化着色器）、`anchor_head`（发带/头饰）、`anchor_wrist`（腕带/装备）、`anchor_badge`（等级与连续打卡徽章）。
+| 用途 | 相对位置 | 尺寸（像素） | 数量 |
+| --- | --- | --- | ---: |
+| 个人主页、社区动态与排行榜头像 | `avatar-community-<id>.png` | 256 × 256 | 12 |
+| 高清头像原稿，供后续出图与重新导出 | [portraits/](./portraits/) | 1254 × 1254 | 12 |
+| 用户角色正面全身参考 | [full-body/](./full-body/) | 1024 × 1536 | 12 |
+| 墨驰的头像、全身、三视图与人设卡 | [mochi/](./mochi/) | 见下表 | 6 |
 
 ## 社区头像参考
 
-- 社区动态与排行榜头像采用方形 PNG/SVG（`256 × 256 px @2x`，命名 `avatar-community-<id>.png`），与团队社区头像参考风格一致。
+编号 `01` 到 `12` 保留前导零。编号标识外观，不代表成长等级。换图时沿用同一编号，配对相同角色的头像与全身图。点击角色名可打开应用尺寸的 PNG。
 
-## 开源许可与交付验收
+| 编号 | 角色 | 设计体型 | 头像原稿 | 全身图 |
+| --- | --- | --- | --- | --- |
+| 01 | [青柠](./avatar-community-01.png) | 男 · 匀称 | [头像](./portraits/character-01-portrait.png) | [全身](./full-body/character-01-front.png) |
+| 02 | [布丁](./avatar-community-02.png) | 男 · 圆润 | [头像](./portraits/character-02-portrait.png) | [全身](./full-body/character-02-front.png) |
+| 03 | [莓桃](./avatar-community-03.png) | 女 · 纤细 | [头像](./portraits/character-03-portrait.png) | [全身](./full-body/character-03-front.png) |
+| 04 | [海盐](./avatar-community-04.png) | 女 · 健壮 | [头像](./portraits/character-04-portrait.png) | [全身](./full-body/character-04-front.png) |
+| 05 | [云杉](./avatar-community-05.png) | 男 · 纤细 | [头像](./portraits/character-05-portrait.png) | [全身](./full-body/character-05-front.png) |
+| 06 | [栗金](./avatar-community-06.png) | 男 · 健壮 | [头像](./portraits/character-06-portrait.png) | [全身](./full-body/character-06-front.png) |
+| 07 | [轻羽](./avatar-community-07.png) | 女 · 纤细 | [头像](./portraits/character-07-portrait.png) | [全身](./full-body/character-07-front.png) |
+| 08 | [芋圆](./avatar-community-08.png) | 女 · 圆润 | [头像](./portraits/character-08-portrait.png) | [全身](./full-body/character-08-front.png) |
+| 09 | [霜刃](./avatar-community-09.png) | 男 · 精瘦 | [头像](./portraits/character-09-portrait.png) | [全身](./full-body/character-09-front.png) |
+| 10 | [赤焰](./avatar-community-10.png) | 男 · 健壮 | [头像](./portraits/character-10-portrait.png) | [全身](./full-body/character-10-front.png) |
+| 11 | [抹茶](./avatar-community-11.png) | 女 · 匀称 | [头像](./portraits/character-11-portrait.png) | [全身](./full-body/character-11-front.png) |
+| 12 | [蓝莓](./avatar-community-12.png) | 女 · 圆润 | [头像](./portraits/character-12-portrait.png) | [全身](./full-body/character-12-front.png) |
 
-- **严格许可红线**：所有提交进公开仓库的 `.usdz` 资产须为团队原创或经核验的 **CC0 公有领域模型**（如 Quaternius CC0）。**严禁将 Adobe Mixamo 的 `.fbx` / `.usdz` 资产提交至公开开源仓库**（违反 Mixamo EULA）。
-- **缺图/异常回退**：缺少 `.usdz` 文件、加载失败或低端/旧系统不可用时，自动回退至程序化 `RealityKit` 基础几何占位或文字状态列表，不阻塞训练与换装流程。
-- **海报导出注意**：`ImageRenderer` 不能直接光栅化实时 Metal `RealityView`，导出 `1170 × 1920 px` 分享战报卡时需先采集 `RealityKit` 快照 `CGImage`，再与不透明背景、徽章和文案合成。
-- 每件素材登记版本、适用外观、挂载锚点、肌群材质名与许可来源，验收覆盖五级切换、逐个缺失回退、减弱动态效果与快照导出。
+头像按原规范导出为 256 × 256 px（@2x，对应 128 pt）。圆形显示时，建议在白色圆底内等比居中，图片宽高取圆直径的 84%，每侧留 8%。用 48 px 小图检查耳尖、发梢与肩部是否被裁掉。应用按需打包，高清原稿和建模参考无需随头像一起加载。
+
+## 主 IP · 墨驰
+
+以侧扫刘海、粗眉版为准。正面不露鬃辫，侧面保留左胸白色闪电，背面鬃辫居中收束，手臂按背面肌肉结构绘制。三视图用于造型对照，建模时需另行校准比例。
+
+| 文件 | 用途 | 尺寸（像素） |
+| --- | --- | --- |
+| [正面头像](./mochi/mochi-portrait.png) | 五官与发型 | 1254 × 1254 |
+| [正面全身](./mochi/mochi-front.png) | 体型与服装 | 1024 × 1536 |
+| [左侧面](./mochi/mochi-left.png) | 口鼻轮廓、闪电与尾根 | 1024 × 1536 |
+| [背面](./mochi/mochi-back.png) | 鬃辫、肩背与手臂 | 1024 × 1536 |
+| [三视图](./mochi/mochi-turnaround.png) | 正、侧、背并排对照 | 3072 × 1536 |
+| [人设卡](./mochi/mochi-sheet.png) | 头像、配色与三视图总览 | 2400 × 1280 |
+
+## 版本与来源
+
+| 素材范围 | 版本 | 设计与制作 | 来源与授权状态 |
+| --- | --- | --- | --- |
+| 01–12 的头像、原稿与全身图 | V3 融合版 | Lymma 项目设计稿，OpenAI 图像工具辅助生成 | 基于团队提供的玩偶马、卡通头像参考和历次角色稿。外部参考的原作者及许可尚待团队核验。 |
+| 墨驰 6 张图 | 侧扫粗眉版 | Lymma 项目设计稿，OpenAI 图像工具辅助生成与排版 | 基于团队提供的健身马玩偶参考和墨驰改稿。外部参考的原作者及许可尚待团队核验。 |
+
+本批 PNG 未附独立开源授权。对外发布前请补齐作者、来源链接、版本和适用许可记录。二维图片的挂载锚点、肌群材质名均不适用。资产更新时同步维护本页链接与来源记录。
+
+## 3D 桌宠角色资产与社区头像规范
+
+以下为后续模型交付约定。按[数字角色模块](../../docs/modules/community.md)的设计，iOS 18+ 使用原生 RealityKit 的 `RealityView` 加载 `.usdz`。桌宠代表用户本人，反映长期成长、当日肌群负荷与精力状态，支持鼓励气泡与换装互动。标准健身动作示范另行提供，桌宠不依赖 WKWebView 或 Three.js。
+
+### 3D 角色结构与命名
+
+模型按 `avatar-tier<1..5>-<外观>.usdz` 命名，或采用单份绑定骨骼网格配合装备子实体。支持 360° 拖拽旋转与五级成长切换。
+
+1. **基础体型**（`physiqueTier`）覆盖 `avatar-tier1` 至 `avatar-tier5`，可提供男性、女性或中性外观。单模型建议不超过 15 MB、30,000 个三角面，PBR 贴图不超过 2K。
+2. **肌群材质**（`muscleLoad`）使用 `mat_chest`、`mat_shoulders`、`mat_back`、`mat_abs`、`mat_legs`、`mat_arms`。用 `PhysicallyBasedMaterial` 调整自发光色相与强度，区分中性、琥珀恢复参考与珊瑚较高负荷，并配合页面文字。
+3. **状态动画**（`postureMood`）使用骨骼动画或 BlendShapes，保留 `anim_focused`、`anim_pumped`、`anim_recovering`、`anim_lowfuel`、`anim_exhausted`。开启「减弱动态效果」后暂停循环，保留静态状态切换。
+4. **光环与装备**（`energyAura`、`badges`）预留光环 `anchor_aura`、发带或头饰 `anchor_head`、腕带或装备 `anchor_wrist`、等级与连续打卡徽章 `anchor_badge`。光环支持 `depleted`、`steady`、`charged`、`overfueled` 四态或程序化着色器。
+
+### 开源许可与交付验收
+
+- 按项目约定，提交到公开仓库的模型须为团队原创或已核验的 CC0 模型。不得把 Adobe Mixamo 的 `.fbx` 或 `.usdz` 资产提交到公开仓库。
+- 每件模型登记版本、适用外观、挂载锚点、肌群材质名与许可来源。
+- 模型缺失、加载失败或设备不支持时，回退到 RealityKit 基础几何占位或文字状态列表，保证训练和换装流程可继续。
+- 导出 1170 × 1920 px 分享战报卡时，先采集 RealityKit 快照 `CGImage`，再与不透明背景、徽章和文案合成。不要用 `ImageRenderer` 直接光栅化实时 Metal `RealityView`。
+- 验收覆盖五级切换、逐个缺失回退、减弱动态效果和快照导出。
