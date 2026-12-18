@@ -102,6 +102,110 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(app.buttons["acceptOrder"].exists)
     }
 
+    @MainActor func testTrainingStoriesAndComments() throws {
+        let app = launch()
+        let community = app.tabBars.buttons["社群"]
+        XCTAssertTrue(community.waitForExistence(timeout: 10))
+        community.tap()
+        let gym = app.buttons["post.studio"]
+        guard gym.waitForExistence(timeout: 5) else {
+            XCTFail("未找到训练分享入口")
+            return
+        }
+        let run = app.buttons["post.morning"]
+        XCTAssertLessThan(gym.frame.maxX, run.frame.minX)
+        XCTAssertEqual(gym.frame.minY, run.frame.minY, accuracy: 2)
+        XCTAssertNotEqual(app.buttons["post.climb"].frame.minY, app.buttons["post.swim"].frame.minY)
+        capture(app, "feed")
+        gym.tap()
+        XCTAssertTrue(app.staticTexts["detail.studio"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["detail.studio"].label.contains("单臂划船"))
+        capture(app, "post")
+        app.buttons["like.studio"].tap()
+        app.buttons["writeComment"].tap()
+        let submit = app.buttons["submitComment"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 4))
+        XCTAssertFalse(submit.isEnabled)
+        app.typeText("Morning club")
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["Morning club"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(gym.waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["like.studio"].value as? String, "13 个赞")
+        run.tap()
+        XCTAssertTrue(app.staticTexts["detail.morning"].waitForExistence(timeout: 4))
+        capture(app, "run")
+        app.buttons["bookmark.morning"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["bookmarksOnly"].tap()
+        run.tap()
+        app.buttons["bookmark.morning"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 5))
+        app.buttons["bookmarksOnly"].tap()
+        app.buttons["发现"].tap()
+        XCTAssertTrue(app.buttons["post.trail"].waitForExistence(timeout: 4))
+        XCTAssertFalse(gym.exists)
+        capture(app, "discover")
+    }
+
+    @MainActor func testPublishPreviewAndHide() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["社群"].tap()
+        app.buttons["newPost"].tap()
+        let preview = app.buttons["previewPost"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertFalse(preview.isEnabled)
+        let cover = app.buttons["江边晨跑"]
+        cover.tap()
+        XCTAssertTrue(cover.isSelected)
+        XCTAssertFalse(preview.isEnabled)
+        let body = app.descendants(matching: .any)["postBody"].firstMatch
+        body.tap()
+        app.typeText("Morning ride")
+        preview.tap()
+        XCTAssertTrue(app.buttons["confirmPost"].waitForExistence(timeout: 4))
+        capture(app, "preview-with-photo")
+        app.buttons["修改"].tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        XCTAssertTrue(cover.isSelected)
+        cover.tap()
+        XCTAssertFalse(cover.isSelected)
+        preview.tap()
+        app.buttons["confirmPost"].tap()
+        let newPost = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Morning ride")).firstMatch
+        XCTAssertTrue(newPost.waitForExistence(timeout: 5))
+        newPost.tap()
+        XCTAssertTrue(app.staticTexts["暂无评论"].waitForExistence(timeout: 4))
+        app.buttons["postOptions"].tap()
+        app.buttons["隐藏这条动态"].tap()
+        XCTAssertTrue(app.buttons["post.studio"].waitForExistence(timeout: 5))
+        XCTAssertFalse(newPost.exists)
+    }
+
+    @MainActor func testScrolledStoryReturnsInPlace() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["社群"].tap()
+        let card = app.buttons["post.court"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(card.isHittable)
+        capture(app, "feed-bottom")
+        let before = card.frame.minY
+        card.tap()
+        XCTAssertTrue(app.staticTexts["detail.court"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["detail.court"].label.contains("三对三"))
+        app.buttons["writeComment"].tap()
+        app.buttons["取消"].tap()
+        XCTAssertTrue(app.staticTexts["暂无评论"].waitForExistence(timeout: 4))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        capture(app, "feed-return")
+        XCTAssertEqual(card.frame.minY, before, accuracy: 3)
+    }
+
     @MainActor func testCommunityAndProfile() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
@@ -110,14 +214,23 @@ final class FrontendTests: XCTestCase {
         let like = app.buttons["like.studio"]
         XCTAssertTrue(like.waitForExistence(timeout: 4))
         XCTAssertTrue(like.isHittable)
+        capture(app, "community-size")
         like.tap()
         XCTAssertTrue(like.wait(for: \.label, toEqual: "取消点赞", timeout: 3))
         XCTAssertEqual(like.value as? String, "13 个赞")
         like.tap()
         XCTAssertTrue(like.wait(for: \.label, toEqual: "点赞", timeout: 3))
+        let card = app.buttons["post.studio"]
+        XCTAssertTrue(card.isHittable)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["detail.studio"].waitForExistence(timeout: 5))
         let bookmark = app.buttons["bookmark.studio"]
+        capture(app, "post-size")
+        XCTAssertTrue(bookmark.isHittable)
         bookmark.tap()
         XCTAssertTrue(bookmark.wait(for: \.label, toEqual: "取消收藏", timeout: 3))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
         app.buttons["bookmarksOnly"].tap()
         XCTAssertTrue(like.isHittable)
         XCTAssertFalse(app.buttons["like.morning"].exists)
