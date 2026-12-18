@@ -1,19 +1,19 @@
-# LuckyStar · Apple Watch 端
+# Lymma · Apple Watch 端
 
 Apple Watch 负责采集，iPhone 负责分析与可视化。训练中不需要按任何按钮：自动分组、自动计次、结束后自动回传。
 
-本文件夹是**手表 App** 及其配套：算法包 MotionKit（手机端也依赖它）、手表 ↔ iPhone 接口文档、真机调试脚本。手机 App 在 [../Moblie](../Moblie)。
+本文件夹是**手表 App** 及其配套：算法包 MotionKit（手机端也依赖它）、手表 ↔ iPhone 接口文档、真机调试脚本。手机 App 在 [../Mobile](../Mobile)。
 
 ## 能力一览
 
 | 需求 | 实现 | 位置 |
 |---|---|---|
-| 陀螺仪 | `CMDeviceMotion.rotationRate`，支持时用 `CMBatchedSensorManager` 200 Hz，否则 100 Hz | `LuckyStarWatch/MotionRecorder.swift` |
+| 陀螺仪 | `CMDeviceMotion.rotationRate`，支持时用 `CMBatchedSensorManager` 200 Hz，否则 100 Hz | `LymmaWatch/MotionRecorder.swift` |
 | 手腕角度 | 由重力向量计算前臂抬角、腕部旋转，由姿态四元数计算航向；按佩戴手和表冠方向自动校正 | `MotionKit/Kinematics.swift` `WristKinematics` |
 | 手部轨迹 | 世界系加速度对单次动作做双重积分，首尾零速约束（ZUPT）+ 回位约束抑制漂移 | `TrajectoryReconstructor` |
 | 行程 | 单次动作沿主运动轴（PCA）的最大位移，另算轨迹总长、全场手部总行程 | `SessionAnalyzer.analyzeRep` |
 | 爆发分析 | 峰值速度、向心均速、峰值加速度、爆发率（m/s³）、W/kg 峰值功率、0–100 爆发评分、组内速度损失（VBT） | 同上 |
-| 还原动作波形 | 原始帧全量存储（60 B/帧，LZFSE 压缩）；整场 LTTB 降采样曲线 + 单次动作全分辨率波形 | `MotionSampleCodec`、`Moblie/LuckyStarPhone/RepDetailView.swift` |
+| 还原动作波形 | 原始帧全量存储（60 B/帧，LZFSE 压缩）；整场 LTTB 降采样曲线 + 单次动作全分辨率波形 | `MotionSampleCodec`、`Mobile/LymmaPhone/RepDetailView.swift` |
 | 步数 / 公里 | 训练中用 `CMPedometer` + HealthKit 实时统计；全天步数和距离直接读 HealthKit（无需打开 App） | `WorkoutManager`、`HealthService` |
 
 ## 「无感」体现在哪里
@@ -31,8 +31,8 @@ Apple Watch 负责采集，iPhone 负责分析与可视化。训练中不需要�
 
 ```
 Watch/
-├── LuckyStarWatch.xcodeproj   只含手表 App 的工程（手表端日常开发用）
-├── LuckyStarWatch/            watchOS App：训练会话、传感器采集、实时分析、表盘界面、回传
+├── LymmaWatch.xcodeproj   只含手表 App 的工程（手表端日常开发用）
+├── LymmaWatch/            watchOS App：训练会话、传感器采集、实时分析、表盘界面、回传
 ├── Config/                    手表的 Info.plist 与 entitlements
 ├── Packages/MotionKit/        纯算法 Swift 包（iOS / watchOS / macOS 共用）+ Mac 命令行工具 lscli
 ├── docs/
@@ -40,16 +40,16 @@ Watch/
 │   └── Xcode真机调试教程.md
 └── scripts/                   真机部署、控制台、拉数据、分析脚本
 
-Moblie/LuckyStar.xcodeproj     手机 App 工程，同时以 ../Watch 的源码编译并内嵌手表 App（装到真机时用它）
+Mobile/LymmaMobile.xcodeproj     手机 App 工程，同时以 ../Watch 的源码编译并内嵌手表 App（装到真机时用它）
 ```
 
-> 手表 App 必须内嵌在 iPhone App 里才能安装和与手机通信（Bundle ID：`com.luckystar.fitness` / `com.luckystar.fitness.watchkitapp`）。`LuckyStarWatch.xcodeproj` 适合手表端单独编译、改代码；要装到真机，用 `scripts/ls-deploy.sh` 或打开 `../Moblie/LuckyStar.xcodeproj` 运行 `LuckyStar` scheme。
+> 手表 App 必须内嵌在 iPhone App 里才能安装和与手机通信（Bundle ID：`com.luckystar.fitness` / `com.luckystar.fitness.watchkitapp`）。`LymmaWatch.xcodeproj` 适合手表端单独编译、改代码；要装到真机，用 `scripts/ls-deploy.sh` 或打开 `../Mobile/LymmaMobile.xcodeproj` 运行 `LymmaPhone` scheme。
 
 ## 运行
 
-1. 用 Xcode 打开 `../Moblie/LuckyStar.xcodeproj`（手表端只改代码时也可以打开本目录的 `LuckyStarWatch.xcodeproj`）。
+1. 用 Xcode 打开 `../Mobile/LymmaMobile.xcodeproj`（手表端只改代码时也可以打开本目录的 `LymmaWatch.xcodeproj`）。
 2. 在两个 target 的 *Signing & Capabilities* 里选择你的开发团队；如果 `com.luckystar.fitness` 已被占用，改成你自己的 Bundle ID（手表的 ID 必须以 iPhone 的 ID 为前缀）。
-3. 选择 `LuckyStar` scheme，运行到**真机 iPhone**，手表 App 会随之安装。**运动传感器必须在真机 Apple Watch 上测试**，模拟器没有陀螺仪数据。
+3. 选择 `LymmaPhone` scheme，运行到**真机 iPhone**，手表 App 会随之安装。**运动传感器必须在真机 Apple Watch 上测试**，模拟器没有陀螺仪数据。
 4. 没有手表时，可在 iPhone App 右上角菜单选「生成演示数据」，查看完整的分析和可视化效果。
 
 算法单元测试（只需 Mac）：
@@ -73,7 +73,7 @@ cd Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Develope
 **检测流程**
 1. `scripts/ls-doctor.sh`，把 ✘ 项都处理掉（首次需要用数据线连一次 iPhone，并打开两端的开发者模式）。
 2. `scripts/ls-deploy.sh`。
-3. `scripts/ls-console.sh watch`，然后在手表上打开 **LuckyStar → 传感器自检**：
+3. `scripts/ls-console.sh watch`，然后在手表上打开 **Lymma → 传感器自检**：
    - 立即显示：实测采样率、姿态（横滚 / 俯仰 / 偏航）、陀螺仪三轴、加速度三轴、重力模长、前臂抬角 / 腕部旋转、主轴速度、实时计次、自检期间步数和今日步数 / 公里。
    - 逐项检查：设备运动、陀螺仪、加速度计、200 Hz 高频、计步、距离、运动权限、健康权限、与 iPhone 的连接、佩戴方向。
    - 同时 iPhone 的 **实时监测** 页会显示同样的数据和最近 10 秒的曲线，可导出 CSV。
@@ -87,7 +87,7 @@ cd Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Develope
 
 **控制台日志格式**：手表每 0.1 s 打印一行 `[LS] <模式> t,rate,att_roll,…`（字段见 `LivePacket.csvHeader`），每 1 s 打印一行中文摘要。另外：`[LS-REP]` 表示每次计次，`[LS-WORKOUT]` 表示训练开始和结束，`[LS-SYNC]` 表示传输状态，`[LS-DIAG]` 表示自检项。在 Xcode 控制台里用 `LS` 过滤即可。
 
-**拉不到数据时的备选方式**：在 iPhone 的训练详情页点右上角分享，隔空投送到 Mac，然后运行 `scripts/ls-analyze.sh ~/Downloads/xxx.lsms`。也可以在 Finder 侧栏选中 iPhone → 文件 → LuckyStar，把 Sessions 文件夹拖出来。
+**拉不到数据时的备选方式**：在 iPhone 的训练详情页点右上角分享，隔空投送到 Mac，然后运行 `scripts/ls-analyze.sh ~/Downloads/xxx.lsms`。也可以在 Finder 侧栏选中 iPhone → 文件 → Lymma，把 Sessions 文件夹拖出来。
 
 ## 算法说明与边界
 
@@ -115,7 +115,7 @@ cd Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Develope
 
 - [docs/watch-api/README.md](docs/watch-api/README.md)：手表 ↔ iPhone 接口（协议 v1）：消息目录、二进制格式、指令、时序与可靠性规则、接入模板。
 - [docs/watch-api/fixtures/](docs/watch-api/fixtures/)：样例数据（所有消息、实时数据块、健身 / 跑步完整文件及期望解析结果），没有手表也能开发和测试。重新生成：`cd Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures`
-- [../Moblie/docs/server-api.md](../Moblie/docs/server-api.md)：社区服务器 HTTP 接口。
+- [../Mobile/docs/server-api.md](../Mobile/docs/server-api.md)：社区服务器 HTTP 接口。
 
 ## 后续可做
 

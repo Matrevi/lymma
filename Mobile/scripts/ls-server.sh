@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LuckyStar 社区服务器（本机 Mac）管理脚本
+# Lymma 社区服务器（本机 Mac）管理脚本
 #   scripts/ls-server.sh start     后台启动，并在局域网广播（iPhone 自动发现）
 #   scripts/ls-server.sh stop      停止
 #   scripts/ls-server.sh restart   重启
@@ -39,7 +39,7 @@ start() {
     c_err "端口 $PORT 被其他程序占用：$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN | tail -1 | awk '{print $1" pid "$2}')"
     exit 1
   fi
-  nohup "$PY" -u "$SRV/luckystar_server.py" --port "$PORT" --data "$DATA" >>"$LOG" 2>&1 &
+  nohup "$PY" -u "$SRV/lymma_server.py" --port "$PORT" --data "$DATA" >>"$LOG" 2>&1 &
   echo $! >"$PIDF"
   for _ in $(seq 1 30); do
     curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
@@ -51,10 +51,10 @@ start() {
   c_ok "服务器已启动（pid $(cat "$PIDF")）"
   # Bonjour 广播：iPhone App 在同一局域网内自动发现，不用手动输入 IP
   if ! alive "$BONJ"; then
-    nohup dns-sd -R "LuckyStar" _luckystar._tcp local "$PORT" path=/api >/dev/null 2>&1 &
+    nohup dns-sd -R "Lymma" _lymma._tcp local "$PORT" path=/api >/dev/null 2>&1 &
     echo $! >"$BONJ"
   fi
-  c_ok "已在局域网广播服务 _luckystar._tcp"
+  c_ok "已在局域网广播服务 _lymma._tcp"
   status
 }
 
@@ -77,8 +77,8 @@ status() {
   echo "  iPhone 可用的地址（与 Mac 在同一局域网 / 热点）："
   lan_ips | while read -r i ip; do echo "    http://$ip:$PORT   （网卡 $i）"; done
   echo "  数据目录：$DATA"
-  if [[ -f "$DATA/luckystar.db" ]]; then
-    du -sh "$DATA/luckystar.db" "$DATA/media" 2>/dev/null | sed 's/^/    /'
+  if [[ -f "$DATA/lymma.db" ]]; then
+    du -sh "$DATA/lymma.db" "$DATA/media" 2>/dev/null | sed 's/^/    /'
   fi
   fw=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null || true)
   if [[ "$fw" == *enabled* ]]; then
@@ -89,7 +89,7 @@ status() {
 backup() {
   local dst="$SRV/backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dst"
-  "$PY" - "$DATA/luckystar.db" "$dst/luckystar.db" <<'PYEOF'
+  "$PY" - "$DATA/lymma.db" "$dst/lymma.db" <<'PYEOF'
 import sqlite3, sys
 src = sqlite3.connect(sys.argv[1]); dst = sqlite3.connect(sys.argv[2])
 src.backup(dst); dst.close(); src.close()
@@ -105,6 +105,6 @@ case "${1:-status}" in
   status) status ;;
   log) tail -f "$LOG" ;;
   backup) backup ;;
-  run) exec "$PY" -u "$SRV/luckystar_server.py" --port "$PORT" --data "$DATA" ;;
+  run) exec "$PY" -u "$SRV/lymma_server.py" --port "$PORT" --data "$DATA" ;;
   *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

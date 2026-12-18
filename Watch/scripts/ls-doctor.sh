@@ -19,7 +19,7 @@ if (( n > 0 )); then
   teams=($(team_ids))
   (( ${#teams} )) && info "团队 ID：${teams[*]}（部署时用：scripts/ls-deploy.sh ${teams[1]}）"
 else
-  bad "没有开发证书 → Xcode → 设置 → Apple 账户，登录 Apple ID；然后打开工程，在 LuckyStar 和 LuckyStarWatch 两个 target 的 Signing & Capabilities 里选团队（首次会自动生成证书）"
+  bad "没有开发证书 → Xcode → 设置 → Apple 账户，登录 Apple ID；然后打开工程，在 LymmaPhone 和 LymmaWatch 两个 target 的 Signing & Capabilities 里选团队（首次会自动生成证书）"
 fi
 team_in_proj=$(grep -m1 -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10};' "$PBX" | sed -E 's/.*= ([A-Z0-9]+);/\1/')
 [[ -n "$team_in_proj" ]] && ok "工程已设置团队 $team_in_proj" || info "工程里未设团队（ls-deploy.sh 会通过参数传入，或在 Xcode 里选）"

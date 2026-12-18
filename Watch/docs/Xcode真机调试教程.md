@@ -1,6 +1,6 @@
 # Xcode 真机调试教程（零基础版）
 
-目标：把 LuckyStar 装到你的 iPhone 和 Apple Watch 上，在手表上看到传感器数据，并在 Mac 上拿到分析报告。
+目标：把 Lymma 装到你的 iPhone 和 Apple Watch 上，在手表上看到传感器数据，并在 Mac 上拿到分析报告。
 
 整个过程分两部分：
 
@@ -18,17 +18,17 @@
 
 ## 第 0 步：认识 Xcode 窗口（2 分钟）
 
-在 Finder 里打开 `Moblie` 文件夹，**双击 `LuckyStar.xcodeproj`**，Xcode 就会打开工程（它包含手机 App，并会一起编译、安装 `Watch` 文件夹里的手表 App）。窗口大致是这样：
+在 Finder 里打开 `Mobile` 文件夹，**双击 `LymmaMobile.xcodeproj`**，Xcode 就会打开工程（它包含手机 App，并会一起编译、安装 `Watch` 文件夹里的手表 App）。窗口大致是这样：
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│ ▶ ■   [LuckyStar ›] [iPhone 名称 ›]            顶部工具栏            │  ← ①运行/停止  ②Scheme  ③运行到哪台设备
+│ ▶ ■   [LymmaPhone ›] [iPhone 名称 ›]       顶部工具栏            │  ← ①运行/停止  ②Scheme  ③运行到哪台设备
 ├──────────────┬─────────────────────────────────────┬───────────────┤
 │ 左侧导航栏     │            中间编辑区                 │  右侧检查器     │
-│ 📘 LuckyStar  │   （点不同文件，这里显示不同内容）        │  （一般用不到）  │
-│  📁 LuckyStar │                                     │               │
+│ 📘 LymmaMobile│   （点不同文件，这里显示不同内容）        │  （一般用不到）  │
+│  📁 Lymma    │                                     │               │
 │     Phone    │                                     │               │
-│  📁 LuckyStar │                                     │               │
+│  📁 Lymma    │                                     │               │
 │     Watch    │                                     │               │
 │  📦 MotionKit │                                     │               │
 ├──────────────┴─────────────────────────────────────┴───────────────┤
@@ -42,7 +42,7 @@
 |---|---|
 | 左上角 **▶** 按钮（快捷键 `⌘R`） | 编译并安装到设备、启动 App |
 | 左上角 **■** 按钮（`⌘.`） | 停止运行 |
-| 顶部中间的 **Scheme**（例如 `LuckyStar`） | 选择运行哪个 App：`LuckyStar` 是 iPhone 端，`LuckyStarWatch` 是手表端 |
+| 顶部中间的 **Scheme**（例如 `LymmaPhone`） | 选择运行哪个 App：`LymmaPhone` 是 iPhone 端，`LymmaWatch` 是手表端 |
 | Scheme 右边的**设备名** | 选择运行到哪台设备 |
 
 > 第一次打开时，左下角或顶部可能显示 “Resolving Package Graph” / “Fetching…”。这是在加载项目里的 MotionKit 包，等它消失再继续。
@@ -71,13 +71,13 @@
 
 签名就是告诉苹果“这个 App 是谁做的”，没有签名就装不到真机上。
 
-1. 在**左侧导航栏最上面**，点蓝色图标的 **LuckyStar**（工程本身，不是文件夹）
-2. 中间区域左边会出现一列：**PROJECT** 下面是 LuckyStar；**TARGETS** 下面是 `LuckyStar` 和 `LuckyStarWatch`
-3. 在 TARGETS 里点 **LuckyStar**
+1. 在**左侧导航栏最上面**，点蓝色图标的 **Lymma**（工程本身，不是文件夹）
+2. 中间区域左边会出现一列：**PROJECT** 下面是 LymmaMobile；**TARGETS** 下面是 `LymmaPhone` 和 `LymmaWatch`
+3. 在 TARGETS 里点 **LymmaPhone**
 4. 中间顶部点 **Signing & Capabilities** 标签
 5. 勾选 **Automatically manage signing**（自动管理签名）
 6. **Team** 下拉框选择 **你的名字 (Personal Team)**
-7. 在 TARGETS 里点 **LuckyStarWatch**，重复第 4~6 步
+7. 在 TARGETS 里点 **LymmaWatch**，重复第 4~6 步
 
 选完团队后，看 Team 下面的提示：
 
@@ -90,12 +90,12 @@
 在 Mac 的“终端”里，进入项目文件夹后运行下面这条命令（把 `zhangsan` 换成你自己的英文名或拼音，只能用字母、数字和点）：
 
 ```bash
-scripts/ls-deploy.sh --bundle com.zhangsan.luckystar --rename-only
+scripts/ls-deploy.sh --bundle com.zhangsan.lymma --rename-only
 ```
 
 它会一次性改好 iPhone 和手表的 ID，以及两者之间的关联。看到 “只修改了 Bundle ID” 就成功了。回到 Xcode：如果弹窗问文件已改变，选 **Read From Disk** / 重新读取。然后再看第 2 步的红字是否消失。
 
-> 不熟悉终端：按 `⌘空格` 搜索 “终端” 并打开，输入 `cd ` （cd 后面有个空格），把 LuckyStar 文件夹从 Finder 拖进终端窗口，按回车，就进入项目文件夹了。
+> 不熟悉终端：按 `⌘空格` 搜索 “终端” 并打开，输入 `cd ` （cd 后面有个空格），把 Lymma 文件夹从 Finder 拖进终端窗口，按回车，就进入项目文件夹了。
 
 ---
 
@@ -151,19 +151,19 @@ iOS 默认**不显示**这个开关，需要先让 iPhone 连一次 Xcode。
 
 **先装 iPhone 端：**
 
-1. 顶部 **Scheme** 选 **LuckyStar**，设备选**你的 iPhone**
+1. 顶部 **Scheme** 选 **LymmaPhone**，设备选**你的 iPhone**
 2. 点 **▶**（或 `⌘R`）
 3. 第一次会在 iPhone 上报 **“不受信任的开发者”**，打不开。iPhone 上进入：
    **设置 → 通用 → VPN与设备管理 → 开发者 App 下面你的 Apple ID → 信任**
-4. 回到 Xcode 再点一次 **▶**，iPhone 上会打开 LuckyStar
+4. 回到 Xcode 再点一次 **▶**，iPhone 上会打开 Lymma
 5. 弹出“健康”权限 → 全部打开 → 允许
 
 **再装手表端：**
 
-1. 顶部 **Scheme** 切换到 **LuckyStarWatch**
+1. 顶部 **Scheme** 切换到 **LymmaWatch**
 2. 设备选**你的 Apple Watch**（在设备菜单里通常显示为 “xxx 的 Apple Watch via xxx 的 iPhone”）
 3. 点 **▶**，第一次可能要等几分钟
-4. 手表上自动打开 LuckyStar；弹出权限申请时全部允许
+4. 手表上自动打开 Lymma；弹出权限申请时全部允许
 
 ---
 
@@ -173,7 +173,7 @@ iOS 默认**不显示**这个开关，需要先让 iPhone 连一次 Xcode。
 2. 手表上能看到：采样率、姿态（横滚 / 俯仰 / 偏航）、陀螺仪、加速度、前臂抬角、腕部旋转、步数和今日公里数，下面还有逐项检查（✅ / ❌）
 3. 转转手腕、抬抬手臂，数字会跟着变化
 4. **在 Xcode 里看日志**：菜单 **View → Debug Area → Activate Console**（`⇧⌘C`），底部出现控制台。在控制台右下角的**过滤框**输入 `LS`，就只显示本项目的日志
-5. **在 iPhone 上看**：打开 LuckyStar → **实时监测（真机调试）**，手表的数据会实时同步过来并画成曲线（iPhone App 要停留在这一页）
+5. **在 iPhone 上看**：打开 Lymma → **实时监测（真机调试）**，手表的数据会实时同步过来并画成曲线（iPhone App 要停留在这一页）
 
 ## 第 8 步：完整测一次训练（3 分钟）
 
@@ -181,7 +181,7 @@ iOS 默认**不显示**这个开关，需要先让 iPhone 连一次 Xcode。
 2. 做 5~10 次哑铃弯举或推举（空手模拟也可以），动作幅度大一些
 3. 停下休息 5 秒，再做一组（用来测试自动分组）
 4. 训练中手表默认显示数据页。手指**从屏幕左边往右划**，切到控制页 → 点 **结束**
-5. 稍等几秒，iPhone 的 LuckyStar 首页会出现这次训练。点进去可以看到：组和次数、行程、峰值速度、爆发评分、波形；点任意一次动作还能看 3D 手部轨迹
+5. 稍等几秒，iPhone 的 Lymma 首页会出现这次训练。点进去可以看到：组和次数、行程、峰值速度、爆发评分、波形；点任意一次动作还能看 3D 手部轨迹
 
 ## 第 9 步：在 Mac 上拿到完整报告
 
@@ -226,7 +226,7 @@ scripts/ls-console.sh watch
 
 | 你看到的提示 | 原因 | 怎么办 |
 |---|---|---|
-| Signing for "LuckyStar" requires a development team | 没选团队 | 回到第 2 步，两个 target 都要选 |
+| Signing for "LymmaPhone" requires a development team | 没选团队 | 回到第 2 步，两个 target 都要选 |
 | Your team has no devices from which to generate a provisioning profile / No profiles for '…' were found | 还没连过设备 | 用数据线连 iPhone → 信任 → 顶部设备菜单选中它 → Signing 页点 **Try Again**（免费账号不能在网页上手动添加设备，只能这样连） |
 | Failed to register bundle identifier / is not available | ID 被别人用了 | 第 2 步的「改 Bundle ID」 |
 | Developer Mode disabled | 开发者模式没开 | 第 3 步（iPhone）/ 第 5 步（手表） |
@@ -241,7 +241,7 @@ scripts/ls-console.sh watch
 | No such module 'MotionKit' | 包还没加载完 | 等左下角加载完成；或者菜单 File → Packages → Reset Package Caches |
 | 签名报错里提到 HealthKit | 账号类型不支持该能力 | 把报错原文发给我，我改成不依赖 HealthKit 的调试版 |
 | 7 天后 App 打不开 | 免费账号的签名到期 | 再按一次 ▶，或运行 `scripts/ls-deploy.sh` |
-| 手表「传感器自检」采样率是 0 | 运动权限被拒绝 | 手表：设置 → 隐私与安全性 → 运动与健身 → 打开 LuckyStar |
+| 手表「传感器自检」采样率是 0 | 运动权限被拒绝 | 手表：设置 → 隐私与安全性 → 运动与健身 → 打开 Lymma |
 | iPhone「实时监测」一直显示“未收到数据” | 手机端 App 不在前台，或手表关了推送 | iPhone 保持在这一页；手表首页打开「实时推送到 iPhone」 |
 
 卡住时，把 Xcode 里的**红色报错原文**，或者 `scripts/ls-doctor.sh` 的输出复制发给我，我帮你看。

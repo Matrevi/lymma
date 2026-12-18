@@ -75,7 +75,7 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
     private func statusText(_ s: CLAuthorizationStatus) -> String {
         switch s {
         case .authorizedAlways, .authorizedWhenInUse: return "已允许"
-        case .denied: return "已拒绝（设置 → 隐私与安全性 → 定位服务 → LuckyStar）"
+        case .denied: return "已拒绝（设置 → 隐私与安全性 → 定位服务 → Lymma）"
         case .restricted: return "受限"
         default: return "未决定"
         }

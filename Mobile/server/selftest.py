@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LuckyStar 服务器接口自检：在临时目录、临时端口启动一个独立实例，走一遍完整流程，不碰正式数据。
+"""Lymma 服务器接口自检：在临时目录、临时端口启动一个独立实例，走一遍完整流程，不碰正式数据。
 
 用法：python3 server/selftest.py            （自己起临时实例）
       python3 server/selftest.py http://192.168.x.x:8787   （测已运行的服务器，会创建测试用户）
@@ -48,7 +48,7 @@ def check(cond, msg):
 
 def run(base):
     h = call(base, "GET", "/api/health")
-    check(h["ok"] and h["name"] == "LuckyStar", "健康检查")
+    check(h["ok"] and h["name"] == "Lymma", "健康检查")
 
     a = call(base, "POST", "/api/register", {"name": "自检-阿星", "body_weight_kg": 72.5, "height_cm": 178})
     b = call(base, "POST", "/api/register", {"name": "自检-小李"})
@@ -139,7 +139,7 @@ def main():
     else:
         with tempfile.TemporaryDirectory() as tmp:
             port = free_port()
-            proc = subprocess.Popen([sys.executable, "-u", str(HERE / "luckystar_server.py"), "--host", "127.0.0.1",
+            proc = subprocess.Popen([sys.executable, "-u", str(HERE / "lymma_server.py"), "--host", "127.0.0.1",
                                      "--port", str(port), "--data", tmp], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             try:
                 base = f"http://127.0.0.1:{port}"

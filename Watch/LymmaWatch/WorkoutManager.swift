@@ -282,7 +282,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     private func startMotion() throws {
-        guard recorder.isAvailable else { throw NSError(domain: "LuckyStar", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持运动传感器"]) }
+        guard recorder.isAvailable else { throw NSError(domain: "Lymma", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持运动传感器"]) }
         let url = PhoneConnector.outbox.appendingPathComponent("\(sessionID.uuidString).raw")
         rawURL = url
         PhoneConnector.shared.activeRaw = url

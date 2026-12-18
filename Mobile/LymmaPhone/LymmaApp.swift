@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct LuckyStarApp: App {
+struct LymmaApp: App {
     @StateObject private var library = SessionLibrary()
     @StateObject private var health = HealthService()
     @StateObject private var community = CommunityStore.shared

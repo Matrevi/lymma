@@ -2,9 +2,9 @@
 # 公共函数：所有 ls-*.sh 脚本共用
 set -o pipefail
 ROOT="${0:A:h:h}"                      # Watch/
-MOBILE="${ROOT:h}/Moblie"               # 手机 App 工程（内嵌手表 App，部署用）
+MOBILE="${ROOT:h}/Mobile"               # 手机 App 工程（内嵌手表 App，部署用）
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-PBX="$MOBILE/LuckyStar.xcodeproj/project.pbxproj"
+PBX="$MOBILE/LymmaMobile.xcodeproj/project.pbxproj"
 DD="$ROOT/build/DerivedData"
 LSCLI="$ROOT/Packages/MotionKit/.build/release/lscli"
 

@@ -7,7 +7,7 @@ enum HTMLReport {
         let w = report.waveform
         let bands = report.sets.map { ($0.startTime, $0.endTime) }
         var body = ""
-        body += "<h1>LuckyStar 训练分析</h1><p class=sub>\(esc(title))</p>"
+        body += "<h1>Lymma 训练分析</h1><p class=sub>\(esc(title))</p>"
         body += tiles(report)
         body += "<h2>还原动作波形</h2>"
         body += chart("用户加速度 (g)", t: w.t, series: [("x", w.accX, "#e5484d"), ("y", w.accY, "#30a46c"), ("z", w.accZ, "#3e63dd"), ("模长", w.accMag, "#888")], bands: bands)

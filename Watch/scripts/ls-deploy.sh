@@ -1,6 +1,6 @@
 #!/bin/zsh
 # 编译并无线安装到 iPhone + Apple Watch，然后启动 App
-# 用法：scripts/ls-deploy.sh [团队ID] [--bundle com.你的前缀.luckystar] [--rename-only] [--no-launch]
+# 用法：scripts/ls-deploy.sh [团队ID] [--bundle com.你的前缀.lymma] [--rename-only] [--no-launch]
 source "${0:A:h}/_common.sh"
 TEAM="" NEWBUNDLE="" LAUNCH=1 RENAME_ONLY=0
 while (( $# )); do
@@ -16,7 +16,7 @@ done
 if [[ -n "$NEWBUNDLE" && "$NEWBUNDLE" != "$PHONE_BUNDLE" ]]; then
   head1 "修改 Bundle ID：$PHONE_BUNDLE → $NEWBUNDLE"
   sed -i '' "s/${PHONE_BUNDLE//./\\.}/$NEWBUNDLE/g" "$PBX"
-  sed -i '' "s/${PHONE_BUNDLE//./\\.}/$NEWBUNDLE/g" "$ROOT/LuckyStarWatch.xcodeproj/project.pbxproj"
+  sed -i '' "s/${PHONE_BUNDLE//./\\.}/$NEWBUNDLE/g" "$ROOT/LymmaWatch.xcodeproj/project.pbxproj"
   PHONE_BUNDLE="$NEWBUNDLE"; WATCH_BUNDLE="$NEWBUNDLE.watchkitapp"
   ok "iPhone：$PHONE_BUNDLE  手表：$WATCH_BUNDLE"
 fi
@@ -52,7 +52,7 @@ info "编译目标：$DEST"
 WUDID=$(device_udid watchOS)
 if [[ -n "$WUDID" ]]; then
   info "登记手表并生成手表描述文件：id=$WUDID"
-  if ! xcodebuild -project "$MOBILE/LuckyStar.xcodeproj" -scheme LuckyStarWatch -configuration Debug \
+  if ! xcodebuild -project "$MOBILE/LymmaMobile.xcodeproj" -scheme LymmaWatch -configuration Debug \
     -destination "id=$WUDID" -derivedDataPath "$DD" \
     DEVELOPMENT_TEAM="$TEAM" -allowProvisioningUpdates -allowProvisioningDeviceRegistration build > "$ROOT/build/deploy-watch-build.log" 2>&1; then
     warn "手表目标编译未成功（手表需开启开发者模式、解锁）："
@@ -61,16 +61,16 @@ if [[ -n "$WUDID" ]]; then
     ok "手表已登记"
   fi
 fi
-if ! xcodebuild -project "$MOBILE/LuckyStar.xcodeproj" -scheme LuckyStar -configuration Debug \
+if ! xcodebuild -project "$MOBILE/LymmaMobile.xcodeproj" -scheme LymmaPhone -configuration Debug \
   -destination "$DEST" -derivedDataPath "$DD" \
   DEVELOPMENT_TEAM="$TEAM" -allowProvisioningUpdates -allowProvisioningDeviceRegistration build > "$LOG" 2>&1; then
   bad "编译失败，关键错误："
   grep -E "error:|requires a provisioning profile|No Account|not available" "$LOG" | sort -u | head -15 | sed 's/^/      /'
   info "完整日志：$LOG"
-  info "常见原因：Bundle ID 已被别人注册 → 加 --bundle com.你的名字.luckystar；免费账号需先在 Xcode 里手动 Run 一次生成描述文件"
+  info "常见原因：Bundle ID 已被别人注册 → 加 --bundle com.你的名字.lymma；免费账号需先在 Xcode 里手动 Run 一次生成描述文件"
   exit 1
 fi
-APP="$DD/Build/Products/Debug-iphoneos/LuckyStar.app"
+APP="$DD/Build/Products/Debug-iphoneos/LymmaPhone.app"
 ok "编译成功：$APP"
 
 head1 "3. 安装"
@@ -81,10 +81,10 @@ else
   tail -5 "$ROOT/build/install-phone.log" | sed 's/^/      /'
 fi
 if [[ -n "$watch" ]]; then
-  if xcrun devicectl device install app --device "$watch" "$APP/Watch/LuckyStarWatch.app" > "$ROOT/build/install-watch.log" 2>&1; then
+  if xcrun devicectl device install app --device "$watch" "$APP/Watch/LymmaWatch.app" > "$ROOT/build/install-watch.log" 2>&1; then
     ok "Apple Watch 安装完成"
   else
-    warn "手表直装失败（手表需解锁、靠近 iPhone）；也可在 iPhone「Watch」App → LuckyStar → 安装"
+    warn "手表直装失败（手表需解锁、靠近 iPhone）；也可在 iPhone「Watch」App → Lymma → 安装"
     tail -5 "$ROOT/build/install-watch.log" | sed 's/^/      /'
   fi
 fi
@@ -95,11 +95,11 @@ if (( LAUNCH )); then
     && ok "iPhone App 已启动（进入「实时监测」页）" || warn "iPhone App 启动失败，请手动打开"
   if [[ -n "$watch" ]]; then
     xcrun devicectl device process launch --device "$watch" --terminate-existing "$WATCH_BUNDLE" >/dev/null 2>&1 \
-      && ok "手表 App 已启动" || warn "手表 App 启动失败，请在手表上手动打开 LuckyStar"
+      && ok "手表 App 已启动" || warn "手表 App 启动失败，请在手表上手动打开 Lymma"
   fi
 fi
 
 print -P "\n%F{green}%B下一步：%b%f"
 print "  scripts/ls-console.sh watch     # 带控制台启动手表 App，实时看传感器数据（Ctrl-C 结束并生成 CSV）"
-print "  手表：LuckyStar → 传感器自检 → 开始测试训练 → 做 5~10 次动作 → 结束"
+print "  手表：Lymma → 传感器自检 → 开始测试训练 → 做 5~10 次动作 → 结束"
 print "  scripts/ls-pull.sh              # 拉回训练原始数据并生成分析报告"

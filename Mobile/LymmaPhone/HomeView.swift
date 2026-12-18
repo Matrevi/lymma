@@ -56,7 +56,7 @@ struct HomeView: View {
                     .onDelete { idx in idx.map { library.reports[$0] }.forEach(library.delete) }
                 }
             }
-            .navigationTitle("LuckyStar")
+            .navigationTitle("Lymma")
             .navigationDestination(for: UUID.self) { id in
                 if let r = library.reports.first(where: { $0.id == id }) {
                     if r.meta.resolvedKind == .route { RunDetailView(report: r) } else { SessionDetailView(report: r) }

@@ -3,7 +3,7 @@ import SwiftUI
 import WatchKit
 
 @main
-struct LuckyStarWatchApp: App {
+struct LymmaWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
     @StateObject private var workout = WorkoutManager.shared
 

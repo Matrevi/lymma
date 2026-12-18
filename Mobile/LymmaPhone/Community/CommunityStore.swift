@@ -399,7 +399,7 @@ final class CommunityStore: ObservableObject {
     }
 }
 
-// MARK: - 局域网自动发现（Bonjour：Mac 上 ls-server.sh 广播的 _luckystar._tcp）
+// MARK: - 局域网自动发现（Bonjour：Mac 上 ls-server.sh 广播的 _lymma._tcp）
 
 @MainActor
 final class ServerDiscovery: ObservableObject {
@@ -416,11 +416,11 @@ final class ServerDiscovery: ObservableObject {
         stop()
         searching = true
         problem = nil
-        let b = NWBrowser(for: .bonjour(type: "_luckystar._tcp", domain: nil), using: .tcp)
+        let b = NWBrowser(for: .bonjour(type: "_lymma._tcp", domain: nil), using: .tcp)
         b.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 if case .failed(let e) = state { self?.problem = "搜索失败：\(e)"; self?.searching = false }
-                if case .waiting(let e) = state { self?.problem = "无法搜索局域网（请在 设置 → LuckyStar 打开“本地网络”）：\(e)" }
+                if case .waiting(let e) = state { self?.problem = "无法搜索局域网（请在 设置 → Lymma 打开“本地网络”）：\(e)" }
             }
         }
         b.browseResultsChangedHandler = { [weak self] results, _ in

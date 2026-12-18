@@ -8,7 +8,7 @@ final class MotionRecorder {
     private let manager = CMMotionManager()
     private let queue: OperationQueue = {
         let q = OperationQueue()
-        q.name = "LuckyStar.motion"
+        q.name = "Lymma.motion"
         q.maxConcurrentOperationCount = 1
         q.qualityOfService = .userInitiated
         return q

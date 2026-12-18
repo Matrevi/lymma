@@ -1,7 +1,7 @@
 import Foundation
 import MotionKit
 
-// LuckyStar 真机数据分析工具
+// Lymma 真机数据分析工具
 //   lscli analyze <文件或目录...> [--out 目录] [--crown-away]
 //   lscli log2csv <控制台日志> [--out 文件.csv]
 //   lscli demo [--out 目录]
@@ -27,7 +27,7 @@ func takeFlag(_ name: String) -> Bool {
 }
 
 let usage = """
-LuckyStar 真机数据分析工具
+Lymma 真机数据分析工具
 
 用法：
   lscli analyze <.lsms/.raw 文件或目录...> [--out 目录] [--crown-away]
@@ -120,7 +120,7 @@ func analyzeOne(_ url: URL, samples: [MotionSample], meta: SessionMeta, outDir: 
     let d2w = FrameAlignment.attitudeIsDeviceToWorld(samples)
 
     out("══════════════════════════════════════════════════════════════")
-    out("LuckyStar 训练分析 · \(url.lastPathComponent)")
+    out("Lymma 训练分析 · \(url.lastPathComponent)")
     out("══════════════════════════════════════════════════════════════")
 
     // 1 基本信息

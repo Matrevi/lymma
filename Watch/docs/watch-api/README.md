@@ -1,4 +1,4 @@
-# LuckyStar 手表 ↔ iPhone 接口文档
+# Lymma 手表 ↔ iPhone 接口文档
 
 > 协议版本：**v1**（`LiveLink.version = 1`）　·　文档日期：2026-12-18　·　维护方：手表端开发组
 >
@@ -48,16 +48,16 @@ import MotionKit
 | 动作分析（分组、计次、轨迹、爆发） | `SessionAnalyzer.analyze(samples:meta:) -> SessionReport` |
 | 路线统计（距离、配速、分段） | `RouteAnalyzer.summarize(_:) -> RouteSummary`、`RouteAnalyzer.recentPace(_:)`、`RouteAnalyzer.formatPace(_:)` |
 
-现有 iPhone App（`Moblie/LuckyStarPhone/`）是完整的**参考实现**，关键代码：
-- 接收与分发：`Moblie/LuckyStarPhone/SessionLibrary.swift` 里的 `WatchConnector`
-- 边收边分析：`Moblie/LuckyStarPhone/LiveSession.swift`
-- 唤起手表训练：`Moblie/LuckyStarPhone/HealthService.swift` 的 `startOnWatch`
+现有 iPhone App（`Mobile/LymmaPhone/`）是完整的**参考实现**，关键代码：
+- 接收与分发：`Mobile/LymmaPhone/SessionLibrary.swift` 里的 `WatchConnector`
+- 边收边分析：`Mobile/LymmaPhone/LiveSession.swift`
+- 唤起手表训练：`Mobile/LymmaPhone/HealthService.swift` 的 `startOnWatch`
 
 ## 3. 工程集成要求
 
 手表 App 是**嵌入在 iPhone App 里**发布的，WatchConnectivity 也只在这一对 App 之间通信，所以：
 
-1. iPhone App 的 target 必须 **Embed Watch Content**（嵌入 `LuckyStarWatch`）。
+1. iPhone App 的 target 必须 **Embed Watch Content**（嵌入 `LymmaWatch`）。
 2. 手表 App 的 `WKCompanionAppBundleIdentifier` 必须等于 iPhone App 的 Bundle ID；手表 App 的 Bundle ID 必须是 `<iPhone Bundle ID>.watchkitapp`。当前为 `com.luckystar.fitness` / `com.luckystar.fitness.watchkitapp`。
 3. 两个 target 使用**同一个开发团队**签名，都打开 **HealthKit** 能力。
 4. iPhone App 的 Info.plist 需要：`NSHealthShareUsageDescription`、`NSHealthUpdateUsageDescription`（文字不能太短，否则 HealthKit 会直接崩溃）。
@@ -236,7 +236,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
 | | |
 |---|---|
 | 方向 / 方式 | iPhone → 手表，`sendMessage`，**必须带 replyHandler**，手表回复 `lsStatus` |
-| 前提 | `WCSession.default.isReachable == true`（手表在身边且 LuckyStar 在运行；训练进行中手表 App 一直在运行） |
+| 前提 | `WCSession.default.isReachable == true`（手表在身边且 Lymma 在运行；训练进行中手表 App 一直在运行） |
 
 指令（`LiveLink.Command`）：
 

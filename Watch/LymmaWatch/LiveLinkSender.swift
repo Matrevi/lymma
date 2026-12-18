@@ -28,7 +28,7 @@ final class LiveLinkSender {
 
     /// 同时在途的数据块上限；超过说明链路跟不上，丢弃本块（完整文件会兜底）
     private let maxInflight = 6
-    private let queue = DispatchQueue(label: "LuckyStar.livelink", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "Lymma.livelink", qos: .userInitiated)
 
     private var link: WCSession? {
         guard LiveStreamer.shared.streamToPhone, WCSession.isSupported() else { return nil }

@@ -85,7 +85,7 @@ struct LiveSessionView: View {
         sending = true
         defer { sending = false }
         guard let st = await WatchConnector.shared.send(c) else {
-            commandError = "手表没有响应：请确认手表在身边、LuckyStar 正在运行"
+            commandError = "手表没有响应：请确认手表在身边、Lymma 正在运行"
             return
         }
         paused = st.state == .paused

@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		0A0000000000000000000019 /* MotionKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0A000000000000000000001F /* MotionKit */; };
 		0A000000000000000000001A /* MotionKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0000000000000000000020 /* MotionKit */; };
-		0A000000000000000000001B /* LuckyStarWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000007 /* LuckyStarWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0A000000000000000000001B /* LymmaWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000007 /* LymmaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,7 +18,7 @@
 			containerPortal = 0A0000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 0A0000000000000000000011;
-			remoteInfo = LuckyStarWatch;
+			remoteInfo = LymmaWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -29,7 +29,7 @@
 			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
 			dstSubfolderSpec = 16;
 			files = (
-				0A000000000000000000001B /* LuckyStarWatch.app in Embed Watch Content */,
+				0A000000000000000000001B /* LymmaWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -37,20 +37,20 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0A0000000000000000000006 /* LuckyStar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LuckyStar.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		0A0000000000000000000007 /* LuckyStarWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LuckyStarWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000006 /* LymmaPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LymmaPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000007 /* LymmaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LymmaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		0A0000000000000000000004 /* LuckyStarPhone */ = {
+		0A0000000000000000000004 /* LymmaPhone */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = LuckyStarPhone;
+			path = LymmaPhone;
 			sourceTree = "<group>";
 		};
-		0A0000000000000000000005 /* LuckyStarWatch */ = {
+		0A0000000000000000000005 /* LymmaWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			name = LuckyStarWatch;
-			path = ../Watch/LuckyStarWatch;
+			name = LymmaWatch;
+			path = ../Watch/LymmaWatch;
 			sourceTree = "<group>";
 		};
 		0A000000000000000000002B /* Config */ = {
@@ -89,8 +89,8 @@
 		0A0000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				0A0000000000000000000004 /* LuckyStarPhone */,
-				0A0000000000000000000005 /* LuckyStarWatch */,
+				0A0000000000000000000004 /* LymmaPhone */,
+				0A0000000000000000000005 /* LymmaWatch */,
 				0A000000000000000000002B /* Config */,
 				0A000000000000000000002C /* WatchConfig */,
 				0A0000000000000000000003 /* Products */,
@@ -100,8 +100,8 @@
 		0A0000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				0A0000000000000000000006 /* LuckyStar.app */,
-				0A0000000000000000000007 /* LuckyStarWatch.app */,
+				0A0000000000000000000006 /* LymmaPhone.app */,
+				0A0000000000000000000007 /* LymmaWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,9 +109,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		0A0000000000000000000010 /* LuckyStar */ = {
+		0A0000000000000000000010 /* LymmaPhone */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0A0000000000000000000024 /* Build configuration list for PBXNativeTarget "LuckyStar" */;
+			buildConfigurationList = 0A0000000000000000000024 /* Build configuration list for PBXNativeTarget "LymmaPhone" */;
 			buildPhases = (
 				0A0000000000000000000012 /* Sources */,
 				0A0000000000000000000013 /* Frameworks */,
@@ -124,19 +124,19 @@
 				0A000000000000000000001C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				0A0000000000000000000004 /* LuckyStarPhone */,
+				0A0000000000000000000004 /* LymmaPhone */,
 			);
-			name = LuckyStar;
+			name = LymmaPhone;
 			packageProductDependencies = (
 				0A000000000000000000001F /* MotionKit */,
 			);
-			productName = LuckyStar;
-			productReference = 0A0000000000000000000006 /* LuckyStar.app */;
+			productName = LymmaPhone;
+			productReference = 0A0000000000000000000006 /* LymmaPhone.app */;
 			productType = "com.apple.product-type.application";
 		};
-		0A0000000000000000000011 /* LuckyStarWatch */ = {
+		0A0000000000000000000011 /* LymmaWatch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0A0000000000000000000027 /* Build configuration list for PBXNativeTarget "LuckyStarWatch" */;
+			buildConfigurationList = 0A0000000000000000000027 /* Build configuration list for PBXNativeTarget "LymmaWatch" */;
 			buildPhases = (
 				0A0000000000000000000016 /* Sources */,
 				0A0000000000000000000017 /* Frameworks */,
@@ -147,14 +147,14 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				0A0000000000000000000005 /* LuckyStarWatch */,
+				0A0000000000000000000005 /* LymmaWatch */,
 			);
-			name = LuckyStarWatch;
+			name = LymmaWatch;
 			packageProductDependencies = (
 				0A0000000000000000000020 /* MotionKit */,
 			);
-			productName = LuckyStarWatch;
-			productReference = 0A0000000000000000000007 /* LuckyStarWatch.app */;
+			productName = LymmaWatch;
+			productReference = 0A0000000000000000000007 /* LymmaWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -175,7 +175,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 0A0000000000000000000021 /* Build configuration list for PBXProject "LuckyStar" */;
+			buildConfigurationList = 0A0000000000000000000021 /* Build configuration list for PBXProject "LymmaPhone" */;
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -193,8 +193,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				0A0000000000000000000010 /* LuckyStar */,
-				0A0000000000000000000011 /* LuckyStarWatch */,
+				0A0000000000000000000010 /* LymmaPhone */,
+				0A0000000000000000000011 /* LymmaWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -236,7 +236,7 @@
 /* Begin PBXTargetDependency section */
 		0A000000000000000000001C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 0A0000000000000000000011 /* LuckyStarWatch */;
+			target = 0A0000000000000000000011 /* LymmaWatch */;
 			targetProxy = 0A000000000000000000001D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -283,20 +283,20 @@
 		0A0000000000000000000025 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/LuckyStar.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = LuckyStar;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "LuckyStar 需要读取步数、步行距离、心率和训练记录，用于显示你每天的步数与公里数，并对 Apple Watch 上的训练做动作分析。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "LuckyStar 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuckyStar 需要访问本地网络，用来自动找到并连接你 Mac 上的 LuckyStar 社区服务器，同步器械动作、标准动作和朋友圈。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "LuckyStar 需要读取运动与健身数据，用于统计步数和距离，并分析你的训练动作。";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发朋友圈时，LuckyStar 需要读取你选择的照片并上传到你的 LuckyStar 社区服务器。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取步数、步行距离、心率和训练记录，用于显示你每天的步数与公里数，并对 Apple Watch 上的训练做动作分析。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lymma 需要访问本地网络，用来自动找到并连接你 Mac 上的 Lymma 社区服务器，同步器械动作、标准动作和朋友圈。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lymma 需要读取运动与健身数据，用于统计步数和距离，并分析你的训练动作。";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发朋友圈时，Lymma 需要读取你选择的照片并上传到你的 Lymma 社区服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -321,20 +321,20 @@
 		0A0000000000000000000026 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/LuckyStar.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = LuckyStar;
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "LuckyStar 需要读取步数、步行距离、心率和训练记录，用于显示你每天的步数与公里数，并对 Apple Watch 上的训练做动作分析。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "LuckyStar 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "LuckyStar 需要访问本地网络，用来自动找到并连接你 Mac 上的 LuckyStar 社区服务器，同步器械动作、标准动作和朋友圈。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "LuckyStar 需要读取运动与健身数据，用于统计步数和距离，并分析你的训练动作。";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发朋友圈时，LuckyStar 需要读取你选择的照片并上传到你的 LuckyStar 社区服务器。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取步数、步行距离、心率和训练记录，用于显示你每天的步数与公里数，并对 Apple Watch 上的训练做动作分析。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lymma 需要访问本地网络，用来自动找到并连接你 Mac 上的 Lymma 社区服务器，同步器械动作、标准动作和朋友圈。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lymma 需要读取运动与健身数据，用于统计步数和距离，并分析你的训练动作。";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发朋友圈时，Lymma 需要读取你选择的照片并上传到你的 Lymma 社区服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -359,17 +359,17 @@
 		0A0000000000000000000028 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LuckyStarWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LymmaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "../Watch/Config/Watch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = LuckyStar;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "LuckyStar 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "LuckyStar 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "跑步和步行时，LuckyStar 需要使用 Apple Watch 的定位，在地图上记录你的路线、距离和配速，并保存到“健康”。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "LuckyStar 需要读取陀螺仪、加速度和计步数据，用于识别训练动作次数、还原手部轨迹、计算行程和爆发力。";
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "跑步和步行时，Lymma 需要使用 Apple Watch 的定位，在地图上记录你的路线、距离和配速，并保存到“健康”。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lymma 需要读取陀螺仪、加速度和计步数据，用于识别训练动作次数、还原手部轨迹、计算行程和爆发力。";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.luckystar.fitness;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -391,17 +391,17 @@
 		0A0000000000000000000029 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LuckyStarWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LymmaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "../Watch/Config/Watch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = LuckyStar;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "LuckyStar 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "LuckyStar 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "跑步和步行时，LuckyStar 需要使用 Apple Watch 的定位，在地图上记录你的路线、距离和配速，并保存到“健康”。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "LuckyStar 需要读取陀螺仪、加速度和计步数据，用于识别训练动作次数、还原手部轨迹、计算行程和爆发力。";
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "跑步和步行时，Lymma 需要使用 Apple Watch 的定位，在地图上记录你的路线、距离和配速，并保存到“健康”。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lymma 需要读取陀螺仪、加速度和计步数据，用于识别训练动作次数、还原手部轨迹、计算行程和爆发力。";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.luckystar.fitness;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -423,7 +423,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0A0000000000000000000021 /* Build configuration list for PBXProject "LuckyStar" */ = {
+		0A0000000000000000000021 /* Build configuration list for PBXProject "LymmaPhone" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A0000000000000000000022 /* Debug */,
@@ -432,7 +432,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		0A0000000000000000000024 /* Build configuration list for PBXNativeTarget "LuckyStar" */ = {
+		0A0000000000000000000024 /* Build configuration list for PBXNativeTarget "LymmaPhone" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A0000000000000000000025 /* Debug */,
@@ -441,7 +441,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		0A0000000000000000000027 /* Build configuration list for PBXNativeTarget "LuckyStarWatch" */ = {
+		0A0000000000000000000027 /* Build configuration list for PBXNativeTarget "LymmaWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A0000000000000000000028 /* Debug */,

@@ -37,7 +37,7 @@ struct StartView: View {
                 ))
                 .font(.footnote)
             }
-            .navigationTitle("LuckyStar")
+            .navigationTitle("Lymma")
         }
         .task { await workout.requestAuthorization() }
     }

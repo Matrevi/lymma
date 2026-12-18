@@ -1,6 +1,6 @@
-# LuckyStar 社区服务器接口文档
+# Lymma 社区服务器接口文档
 
-> 版本：1.0　·　文档日期：2026-12-18　·　服务端代码：[server/luckystar_server.py](../server/luckystar_server.py)
+> 版本：1.0　·　文档日期：2026-12-18　·　服务端代码：[server/lymma_server.py](../server/lymma_server.py)
 >
 > 社区功能（账号与基础信息、器械动作与重量记录、标准动作、好友、朋友圈）的 HTTP 接口。服务器目前运行在开发组的 Mac 上（局域网），以后可以原样部署到云主机。
 > 手表与 iPhone 之间的接口见 [watch-api/README.md](../../Watch/docs/watch-api/README.md)。
@@ -10,7 +10,7 @@
 | 项 | 约定 |
 |---|---|
 | 地址 | `http://<Mac 局域网 IP>:8787`，例如 `http://192.168.27.98:8787`。Mac 上运行 `scripts/ls-server.sh status` 查看 |
-| 自动发现 | 局域网 Bonjour 服务类型 `_luckystar._tcp`（参考实现：`LuckyStarPhone/Community/CommunityStore.swift` 的 `ServerDiscovery`） |
+| 自动发现 | 局域网 Bonjour 服务类型 `_lymma._tcp`（参考实现：`LymmaPhone/Community/CommunityStore.swift` 的 `ServerDiscovery`） |
 | 格式 | 请求和响应都是 JSON（UTF‑8），**字段名为下划线风格**（Swift 用 `keyDecodingStrategy = .convertFromSnakeCase`） |
 | 时间 | Unix 秒（Double），例如 `1797594334.43` |
 | ID | 16 位十六进制字符串 |
@@ -21,7 +21,7 @@
 常见错误码：`400` 参数不对 · `401` 未登录或 token 失效（客户端应清除 token 并引导重新创建账号）· `404` 不存在或无权查看（不区分这两种，避免泄露）· `413` 数据太大 · `500` 服务器出错。
 
 iOS 工程需要：
-- Info.plist：`NSAppTransportSecurity` → `NSAllowsLocalNetworking = YES`（局域网 HTTP）；`NSBonjourServices` = `["_luckystar._tcp"]`；`NSLocalNetworkUsageDescription`。
+- Info.plist：`NSAppTransportSecurity` → `NSAllowsLocalNetworking = YES`（局域网 HTTP）；`NSBonjourServices` = `["_lymma._tcp"]`；`NSLocalNetworkUsageDescription`。
 - 发图片时：`NSPhotoLibraryUsageDescription`（用 PhotosPicker 时可不需要，但建议加上）。
 
 ## 2. 数据对象
@@ -107,7 +107,7 @@ iOS 工程需要：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/health` | 无需登录。返回 `{ok, name: "LuckyStar", version, time, users}`，用来检测服务器是否在线 |
+| GET | `/api/health` | 无需登录。返回 `{ok, name: "Lymma", version, time, users}`，用来检测服务器是否在线 |
 | POST | `/api/register` | 无需登录。创建账号，返回 `{user, token}` |
 | GET | `/api/me` | 我的资料（User，完整字段） |
 | PATCH | `/api/me` | 修改资料，只传要改的字段，返回新的 User |

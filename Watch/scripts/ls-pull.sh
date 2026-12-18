@@ -35,7 +35,7 @@ done
 if [[ -z $(find "$OUT" \( -name '*.lsms' -o -name '*.raw' \) 2>/dev/null | head -1) ]]; then
   bad "没有拉到训练数据"
   print "  备选：iPhone App → 训练详情 → 右上角分享 → 隔空投送到 Mac，然后运行 scripts/ls-analyze.sh ~/Downloads/<文件>.lsms"
-  print "  或：Finder 侧栏选中 iPhone → 文件 → LuckyStar → Sessions 拖到 Mac"
+  print "  或：Finder 侧栏选中 iPhone → 文件 → Lymma → Sessions 拖到 Mac"
   exit 1
 fi
 

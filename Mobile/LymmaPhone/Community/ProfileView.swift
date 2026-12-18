@@ -68,7 +68,7 @@ struct CommunityGate<Content: View>: View {
             ContentUnavailableView {
                 Label(community.serverURL == nil ? "还没有连接服务器" : "还没有账号", systemImage: "server.rack")
             } description: {
-                Text("\(title)保存在你 Mac 上的 LuckyStar 服务器里。先到「我的」连接服务器并创建账号。")
+                Text("\(title)保存在你 Mac 上的 Lymma 服务器里。先到「我的」连接服务器并创建账号。")
             } actions: {
                 Button("去连接") { community.tab = 3 }.buttonStyle(.borderedProminent)
             }

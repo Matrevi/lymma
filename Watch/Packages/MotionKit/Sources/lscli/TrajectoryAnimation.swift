@@ -450,7 +450,7 @@ $('rec').onclick = () => {
   recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     const ext = (recorder.mimeType || type).includes('mp4') ? 'mp4' : 'webm', a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || type })); a.download = `LuckyStar-轨迹-第${set.i}组.${ext}`; a.click();
+    a.href = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || type })); a.download = `Lymma-轨迹-第${set.i}组.${ext}`; a.click();
     recorder = null; $('rec').textContent = '录制本组视频'; $('rec').setAttribute('aria-pressed', 'false'); toast(`已保存第 ${set.i} 组轨迹视频`);
   };
   recorder.recStop = set.e + 0.4; seek(set.s - 0.3); setPlaying(true); recorder.start(250);

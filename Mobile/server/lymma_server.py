@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""LuckyStar 社区服务器：用本机 Mac 做服务器，iPhone App 通过局域网访问。
+"""Lymma 社区服务器：用本机 Mac 做服务器，iPhone App 通过局域网访问。
 
 只用 Python 标准库（http.server + sqlite3），不需要安装任何依赖。
-数据都在 server/data/：luckystar.db（SQLite）和 media/（图片）。
+数据都在 server/data/：lymma.db（SQLite）和 media/（图片）。
 
 接口（JSON，除注册与健康检查外都需要请求头 Authorization: Bearer <token>）：
   GET  /api/health                         服务状态
@@ -281,7 +281,7 @@ def route(method: str, pattern: str, auth: bool = True):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "LuckyStar/" + VERSION
+    server_version = "Lymma/" + VERSION
     store: Store
 
     # 日志用中文、单行
@@ -380,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.store
         n = {t: s.one(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in ("users", "exercises", "standards", "posts", "comments")}
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>LuckyStar 服务器</title>
+<title>Lymma 服务器</title>
 <style>
 :root{{color-scheme:light dark;--bg:#f5f5f3;--card:#fcfcfb;--fg:#1d1d1b;--mut:#6b6b66;--fw:600}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#0b0b0a;--card:#1a1a19;--fg:#ecece8;--mut:#9a9a94;--fw:560}}}}
@@ -389,7 +389,7 @@ h1{{font-weight:var(--fw);text-wrap:balance}} .g{{display:grid;grid-template-col
 .c{{background:var(--card);border-radius:14px;padding:14px 16px}} .n{{font-size:28px;font-weight:var(--fw);font-variant-numeric:tabular-nums}}
 .m{{color:var(--mut);font-size:13px}} p{{color:var(--mut);text-wrap:pretty;max-width:760px}}
 </style>
-<h1>LuckyStar 社区服务器运行中</h1>
+<h1>Lymma 社区服务器运行中</h1>
 <div class="g">
 <div class="c"><div class="n">{n['users']}</div><div class="m">用户</div></div>
 <div class="c"><div class="n">{n['exercises']}</div><div class="m">器械动作</div></div>
@@ -420,7 +420,7 @@ h1{{font-weight:var(--fw);text-wrap:balance}} .g{{display:grid;grid-template-col
 
     @route("GET", "/api/health", auth=False)
     def health(self):
-        return {"ok": True, "name": "LuckyStar", "version": VERSION, "time": now(),
+        return {"ok": True, "name": "Lymma", "version": VERSION, "time": now(),
                 "users": self.store.one("SELECT COUNT(*) AS n FROM users")["n"]}
 
     @route("POST", "/api/register", auth=False)
@@ -704,7 +704,7 @@ h1{{font-weight:var(--fw);text-wrap:balance}} .g{{display:grid;grid-template-col
 
 def main():
     global DATA, MEDIA
-    ap = argparse.ArgumentParser(description="LuckyStar 社区服务器")
+    ap = argparse.ArgumentParser(description="Lymma 社区服务器")
     ap.add_argument("--host", default="0.0.0.0", help="监听地址（默认所有网卡，局域网内的 iPhone 可以访问）")
     ap.add_argument("--port", type=int, default=int(os.environ.get("LS_PORT", 8787)))
     ap.add_argument("--data", default=str(DATA), help="数据目录")
@@ -714,10 +714,19 @@ def main():
     MEDIA = DATA / "media"
     MEDIA.mkdir(parents=True, exist_ok=True)
 
-    Handler.store = Store(DATA / "luckystar.db")
+    # 改名前的数据库（luckystar.db）自动迁移，账号与数据保持不变
+    old, new = DATA / "luckystar.db", DATA / "lymma.db"
+    if old.exists() and not new.exists():
+        for suffix in ("", "-wal", "-shm"):
+            src = Path(str(old) + suffix)
+            if src.exists():
+                src.rename(Path(str(new) + suffix))
+        print(f"已把旧数据库 {old.name} 迁移为 {new.name}", flush=True)
+
+    Handler.store = Store(new)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
-    print(f"LuckyStar 服务器已启动：http://{args.host}:{args.port}  数据：{DATA}", flush=True)
+    print(f"Lymma 服务器已启动：http://{args.host}:{args.port}  数据：{DATA}", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

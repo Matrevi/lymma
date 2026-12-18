@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- 局域网自动发现本机 Mac 上的 LuckyStar 社区服务器 -->
+	<!-- 局域网自动发现本机 Mac 上的 Lymma 社区服务器 -->
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_luckystar._tcp</string>
+		<string>_lymma._tcp</string>
 	</array>
 	<!-- 只放开局域网（本机 Mac 服务器）的 HTTP 访问，公网仍强制 HTTPS -->
 	<key>NSAppTransportSecurity</key>
