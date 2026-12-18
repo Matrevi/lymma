@@ -48,10 +48,10 @@
 | #2 | `dumbbell_lateral_raise` | `Side_Lateral_Raise` | `dumbbell` | `shoulders` / `[]` | `mat_shoulders` | **Phase 1 已锁定** |
 | #3 | `dumbbell_bench_press` | `Dumbbell_Bench_Press` | `dumbbell` | `chest` / `shoulders, triceps` | `mat_chest` | **Phase 1 已锁定** |
 | #4 | `dumbbell_bicep_curl` | `Dumbbell_Bicep_Curl` | `dumbbell` | `biceps` / `forearms` | `mat_arms` | **Phase 1 已锁定** |
-| #5 | `plank` | `Plank` | `body only` | `abdominals` / `[]` | `mat_abs` | Phase 2 推荐（核心） |
-| #6 | `dumbbell_squat` | `Dumbbell_Squat` | `dumbbell` | `quadriceps` / `calves, glutes, hamstrings, lower back` | `mat_legs` | Phase 2 推荐（腿前） |
-| #7 | `dumbbell_romanian_deadlift` | `Stiff-Legged_Dumbbell_Deadlift` | `dumbbell` | `hamstrings` / `glutes, lower back` | `mat_legs` | Phase 2 推荐（腿后） |
-| #8 | `dumbbell_overhead_tricep_extension` | `Standing_Dumbbell_Triceps_Extension` | `dumbbell` | `triceps` / `[]` | `mat_arms` | Phase 2 推荐（三头） |
+| #5 | `plank` | `Plank` | `body only` | `abdominals` / `[]` | `mat_abs` | **Phase 2 已锁定（核心）** |
+| #6 | `dumbbell_squat` | `Dumbbell_Squat` | `dumbbell` | `quadriceps` / `calves, glutes, hamstrings, lower back` | `mat_legs` | **Phase 2 已锁定（腿前）** |
+| #7 | `dumbbell_romanian_deadlift` | `Stiff-Legged_Dumbbell_Deadlift` | `dumbbell` | `hamstrings` / `glutes, lower back` | `mat_legs` | **Phase 2 已锁定（腿后）** |
+| #8 | `dumbbell_overhead_tricep_extension` | `Standing_Dumbbell_Triceps_Extension` | `dumbbell` | `triceps` / `[]` | `mat_arms` | **Phase 2 已锁定（三头）** |
 
 **硬编码标准口诀与常见错误（离线零 AI 延迟）**：
 1. **单臂哑铃划船**：口诀「三点支撑脊柱中立 / 肘部贴身向髋拉 / 沉肩收背顶峰停 / 手腕中立慢放回」；常见错：借力转体甩哑铃、手腕勾曲二头代偿、半程拉起猛砸回落。
