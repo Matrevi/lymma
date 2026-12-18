@@ -14,6 +14,8 @@
 
 ## Glisse · 控件行为
 
+仓库包含 [Glisse 技能](../../glisse/SKILL.md)、交互规则、参数表、主题和评估样例。来源为 Kelvin Zhang 的 [0kzh/glisse 固定提交](https://github.com/0kzh/glisse/tree/91ea5e93786588b57c952ba28add1a4192caecc0/skills/glisse)，包版本为 `1.0.2`。正文、规则、主题、参数和评估样例保持原样。将上游 openai.yml 适配为项目所需的 openai.yaml，提供中文入口并限定为显式调用，另附上游 [MIT 许可证](../../glisse/LICENSE)。没有将 React 运行库或依赖装入应用。升级时核对版本、文件和许可证，重新验证 [直接调用示例](../assets/ReviewActions.tsx)。
+
 核对 [上游技能](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/skills/glisse/SKILL.md) 和 [组件参数](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/skills/glisse/components.md)。按组件英文名查找，再查 [交互组合](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/skills/glisse/rules/composition.md) 或 [辅助功能](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/skills/glisse/rules/accessibility.md)。
 
 - 原生只提取行为。例如，保存过程中按钮应显示忙碌状态并阻止重复提交。确认单个决定用确认框，编辑一组记录用面板。
@@ -27,6 +29,8 @@
 仅在用户明确要求 WebGL 光学对照时查看 [默认参数](https://github.com/ybouane/liquidglass/blob/59af227103795f06421a96e2c7d3dceb081decd2/src/defaults.ts) 与 [渲染器](https://github.com/ybouane/liquidglass/blob/59af227103795f06421a96e2c7d3dceb081decd2/src/GlassRenderer.ts)。该方案会对页面内容进行采样，动态内容有额外开销。避免把原始训练视频或健康读数作为演示输入。[包清单](https://github.com/ybouane/liquidglass/blob/59af227103795f06421a96e2c7d3dceb081decd2/package.json) 标注 MIT，复用前还需核对目标版本的声明和依赖许可。
 
 ## Liquid Glass Design · 案例检索
+
+查阅公开索引时未发现可直接引入的官方技能目录。仓库 [lymma-glass-reference](../../lymma-glass-reference/SKILL.md) 由项目编写，收录导航、取景和腕上对照方法及原链接，遵循[站点使用条款](https://liquidglassdesign.com/terms)。
 
 先查 [案例目录](https://liquidglassdesign.com/gallery) 或 [资料索引](https://liquidglassdesign.com/llms.txt)。关键词可用 `tab bar`、`smart watch`、`light & dark`、`video`。需要导航对照时从 [标签栏案例](https://liquidglassdesign.com/blog/liquid-glass-tab-bar) 开始。
 

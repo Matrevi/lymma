@@ -1,4 +1,4 @@
 interface:
   display_name: "Lymma · 玻璃材质与组件选型"
-  short_description: "检索四个 Liquid Glass 参考源，匹配原生组件与兼容方案"
+  short_description: "查找原生组件调用、双端预览与辅助功能回退，区分 React 原型"
   default_prompt: "用 $lymma-glass 为相机工具栏和次数核对面板选择组件，说明原生路径与低版本回退。"
