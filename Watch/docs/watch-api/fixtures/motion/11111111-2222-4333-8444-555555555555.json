@@ -1,0 +1,19 @@
+{
+  "activeEnergyKcal" : 18.5,
+  "activityName" : "力量训练",
+  "averageHeartRate" : 112,
+  "captureRate" : 200,
+  "crownTowardHand" : true,
+  "distanceMeters" : 0,
+  "endDate" : "2026-12-18T10:00:47Z",
+  "id" : "11111111-2222-4333-8444-555555555555",
+  "isDemo" : false,
+  "isHighRate" : true,
+  "kind" : "motion",
+  "liveRepCount" : 12,
+  "maxHeartRate" : 138,
+  "sampleCount" : 706,
+  "sampleRate" : 15,
+  "startDate" : "2026-12-18T10:00:00Z",
+  "steps" : 12
+}

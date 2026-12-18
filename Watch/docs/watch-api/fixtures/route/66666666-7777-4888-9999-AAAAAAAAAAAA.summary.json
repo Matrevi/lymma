@@ -1,0 +1,24 @@
+{
+  "averagePace" : 320.28276230745115,
+  "bestSplitPace" : 320.44263777472759,
+  "distance" : 1239.529711620587,
+  "elevationGain" : 0,
+  "elevationLoss" : 0,
+  "maxSpeed" : 3.1997151546180249,
+  "movingTime" : 397,
+  "splits" : [
+    {
+      "index" : 1,
+      "meters" : 1000,
+      "seconds" : 320.44263777472759
+    },
+    {
+      "index" : 2,
+      "meters" : 239.52971162058685,
+      "seconds" : 76.557362225272414
+    }
+  ],
+  "totalPoints" : 398,
+  "totalTime" : 397,
+  "validPoints" : 398
+}
