@@ -52,8 +52,9 @@ import XCTest
             choice.tap()
             XCTAssertTrue(choice.wait(for: \.isSelected, toEqual: true, timeout: 4))
         }
-        for key in ["weather", "character"] {
-            let toggle = app.switches["settings." + key].firstMatch
+        XCTAssertFalse(app.switches["settings.weather"].exists)
+        do {
+            let toggle = app.switches["settings.character"].firstMatch
             reveal(toggle, in: app)
             let control = toggle.switches.firstMatch
             (control.exists ? control : toggle).tap()
@@ -69,9 +70,9 @@ import XCTest
         XCTAssertFalse(app.descendants(matching: .any)["homeMochi"].exists)
         XCTAssertFalse(app.buttons["homeLogin"].exists)
         XCTAssertFalse(app.buttons["changeCharacter"].exists)
-        let energy = app.descendants(matching: .any)["energyReading"]
-        XCTAssertLessThan(energy.frame.minY - app.images["homeBrand"].frame.maxY, 100)
-        XCTAssertGreaterThan(energy.frame.width, app.frame.width / 2)
+        let preview = app.buttons["mochi.preview"]
+        XCTAssertLessThan(preview.frame.minY - app.images["homeBrand"].frame.maxY, 100)
+        XCTAssertGreaterThan(preview.frame.width, app.frame.width / 2)
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
     }
 

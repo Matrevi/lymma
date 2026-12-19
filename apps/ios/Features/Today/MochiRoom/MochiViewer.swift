@@ -84,6 +84,9 @@ private struct LiveRoom: View {
         .onChange(of: moment.activity) { _, activity in room?.choose(activity) }
         .onChange(of: reduced) { _, _ in room?.preferences(reduced: reduced, voiceOver: voiceOver) }
         .onChange(of: voiceOver) { _, _ in room?.preferences(reduced: reduced, voiceOver: voiceOver) }
+        .onReceive(NotificationCenter.default.publisher(for: MochiVoice.willSpeak)) { _ in
+            room?.figure.interrupt()
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
             if notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
                 room?.figure.interrupt()

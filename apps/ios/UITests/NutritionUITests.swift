@@ -114,16 +114,13 @@ import XCTest
         app.buttons["saveWaterPlan"].tap()
         XCTAssertTrue(water.waitForExistence(timeout: 5))
         app.buttons["water250"].tap()
-        app.tabBars.buttons["运动"].tap()
-        let line = app.descendants(matching: .any)["homeWater"]
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(line.label.contains("目标1500毫升"))
-        XCTAssertTrue(line.label.contains("今日达标"))
-        app.tabBars.buttons["健康"].tap()
+        XCTAssertEqual(water.value as? String, "1500 mL")
         app.buttons["waterMenu"].tap()
         app.buttons["撤销上次饮水"].tap()
-        app.tabBars.buttons["运动"].tap()
-        XCTAssertTrue(line.label.contains("还剩250毫升"))
+        XCTAssertEqual(water.value as? String, "1250 mL")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["healthWater"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["healthWater"].value as? String, "1250 毫升")
     }
 
     func testRecipeConfirmationAndDeletion() {

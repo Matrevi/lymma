@@ -1,11 +1,3 @@
-<p align="center">
-  <sub><a href="../../README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <strong>한국어</strong> ·
-  <a href="README.es.md">Español</a></sub>
-</p>
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/lymma-logo-horizontal-dark.svg">
@@ -13,7 +5,15 @@
   </picture>
 </h1>
 
-<p align="center"><strong>iPhone으로 운동과 식단을 계획하고 Apple Watch로 시간을 재세요.</strong></p>
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <strong>한국어</strong> ·
+  <a href="README.es.md">Español</a>
+</p>
+
+<p align="center"><strong>iPhone에서 모치와 오늘의 운동을 계획하고 Apple&nbsp;Watch로 근력 운동과 달리기를 기록하세요.</strong></p>
 
 <p align="center">
   <a href="../../packages/training-core/README.md"><img src="../../assets/badges/badge-swift.svg" alt="Swift 6"></a>
@@ -27,7 +27,6 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/media/lymma-iphone-interactions.mp4"><strong>▶ 29초 시연 영상</strong></a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="../../DESIGN.md">디자인 가이드</a> ·
   <a href="../../CONTRIBUTING.md">기여하기</a>
@@ -37,15 +36,58 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="iPhone용 Lymma의 홈을 가운데에 두고 양쪽에 운동, 커뮤니티, 식단, 프로필을 배치한 다섯 화면">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="달리는 Lymma의 모치와 iPhone 운동 화면, 3세트 8회째를 표시하는 검은색 스포츠 밴드의 Apple Watch">
 </picture>
 
 <p align="center">
-  <sub>iPhone 시뮬레이터 화면 · 중국어 간체 UI · 예시 데이터와 AI 생성 사진<br><a href="../../assets/previews/lymma-iphone/lymma-overview-light.jpg">라이트 모드</a> / <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">다크 모드</a></sub>
+  <sub>중국어 간체 UI · <a href="#iphone">iPhone</a> 테스트 화면 및 녹화 장면 · <a href="#apple-watch">Apple&nbsp;Watch</a> 정적 미리보기 · 예시 데이터와 AI 생성 이미지</sub>
 </p>
 
+## iPhone
+
+“오늘은 20분밖에 없는데 어떤 운동을 할까?” 모치에게 메시지를 보내거나 마이크를 길게 눌러 중국어로 말해 보세요. 같은 화면에서 운동을 시작할 수 있어요. 건강 탭에서는 운동 일정과 식사를 확인하고 소셜 탭에서는 다른 러너의 이야기를 읽어 보세요.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-iphone/lymma-tour.jpg" width="100%" alt="모치의 메시지, 운동 달력, 연어 스테이크 레시피, 소셜 추천 피드">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-iphone/lymma-mochi-home.png">운동</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-read.png">메시지</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-chat.png">대화</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-schedule.png">알림</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-sport-calendar.png">운동 달력</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-health.jpg">건강</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-food-recipe.png">레시피</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-social.jpg">소셜</a></sub>
+</p>
+
+**첫 세트 기록하기.** 로그인한 뒤 건강 → 운동 상세에서 맨몸 스쿼트 횟수를 직접 입력하고 확인한 뒤 저장하세요. 소셜 → 프로필 사진 → 운동 기록에서 다시 볼 수 있습니다. 무릎 높이 들기 횟수 시뮬레이션은 미리보기 전용입니다.
+
+## Apple Watch
+
+근력 운동을 선택하고 손목을 들어 세트와 반복 횟수를 확인하세요. 세트를 마치면 화면 가장자리의 링이 남은 휴식 시간을 알려 줍니다. 달릴 때는 거리, 페이스, 목표 달성률을 확인할 수 있어요.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-watch/lymma-watch-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-watch/lymma-watch-tour.jpg" width="100%" alt="Apple Watch의 운동 선택, 준비, 42초 남은 휴식, 달리기 진행 화면">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-watch/lymma-watch-start.png">시작</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-ready.png">준비</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-lift.png">반복 횟수</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-rest.png">휴식</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-run.png">달리기</a></sub>
+</p>
+
+워치 화면은 SwiftUI와 예시 데이터로 만든 미리보기입니다. 워치에 저장된 기록은 바로 확인할 수 있습니다. Apple 건강 앱에 쓰려면 권한이 필요하며 iPhone으로 전송할 때 대기할 수 있습니다.
+
 <details>
-<summary>iPhone 화면 전체 보기</summary>
+<summary>이전 버전 · iPhone 5개 탭 화면과 사용 영상</summary>
+
+[▶ 29초 시연 영상](../../assets/media/lymma-iphone-interactions.mp4) · [라이트 모드](../../assets/previews/lymma-iphone/lymma-overview-light.jpg) · [다크 모드](../../assets/previews/lymma-iphone/lymma-overview-dark.jpg)
 
 - **주요 화면**　[홈](../../assets/previews/lymma-iphone/lymma-home-light.png) · [운동](../../assets/previews/lymma-iphone/lymma-library.png) · [식단](../../assets/previews/lymma-iphone/lymma-nutrition.png) · [커뮤니티](../../assets/previews/lymma-iphone/lymma-community.png) · [프로필](../../assets/previews/lymma-iphone/lymma-profile.png)
 - **운동**　[유산소 운동](../../assets/previews/lymma-iphone/lymma-cardio.png) · [운동 계획](../../assets/previews/lymma-iphone/lymma-library-end.png) · [횟수 측정 시뮬레이션](../../assets/previews/lymma-iphone/lymma-camera.png) · [횟수 확인](../../assets/previews/lymma-iphone/lymma-review.png)
@@ -56,40 +98,42 @@
 
 </details>
 
-## 첫 세트 기록하기
-
-<img align="right" src="../../assets/previews/lymma-watch-timer.png" width="112" alt="Apple Watch 시뮬레이터에 표시된 운동 시간과 일시 정지 및 종료 버튼">
-
-**이번 주 운동 계획 세우기.** [운동](../../assets/previews/lymma-iphone/lymma-library.png) 탭의 주간 계획에서 일주일에 며칠 운동할지 정하세요. 줄넘기와 맨몸 스쿼트를 추가하고 [홈](../../assets/previews/lymma-iphone/lymma-home-light.png)에서 오늘의 계획을 확인하세요.
-
-**손목에서 시간 재기.** Apple Watch로 타이머를 시작하고 쉬는 동안 잠시 멈췄다가 다음 세트에 다시 시작하세요. 종료를 확인하면 타이머가 초기화됩니다.
-
-**스쿼트 한 세트 기록하기.** 맨몸 스쿼트 횟수를 직접 입력하고 확인한 뒤 iPhone에 저장하세요. 하이 니 [횟수 측정](../../assets/previews/lymma-iphone/lymma-camera.png)과 [결과 확인](../../assets/previews/lymma-iphone/lymma-review.png)은 시뮬레이션이라 운동 기록에 남지 않습니다.
-
-> 현재 타이머는 포그라운드에서만 작동합니다. 심박수 측정, Apple 건강 앱 연동, iPhone 동기화는 아직 지원하지 않습니다.
-
-## 운동을 마친 뒤
-
-**두 사람의 저녁 준비하기.** 레시피 24개 중 [연어구이](../../assets/previews/lymma-iphone/lymma-food-recipe.png)를 골라 저녁 식사를 2인분으로 설정하면 [장보기 목록](../../assets/previews/lymma-iphone/lymma-food-basket.png)에 연어 300g이 추가됩니다. 식사 기록을 확정해야 [오늘의 섭취량](../../assets/previews/lymma-iphone/lymma-nutrition.png)에 반영됩니다.
-
-**다른 사람의 운동 이야기 읽기.** [커뮤니티](../../assets/previews/lymma-iphone/lymma-community.png)에서 [처음으로 쉬지 않고 5km를 달린 이야기](../../assets/previews/lymma-iphone/lymma-post-run.png)를 읽고 클라이밍 모임에 들러 보세요. [프로필](../../assets/previews/lymma-iphone/lymma-profile.png)에서는 [배지 모음](../../assets/previews/lymma-iphone/lymma-badges.png)을 볼 수 있습니다.
-
-> 식사 기록과 커뮤니티 활동은 앱을 재시작하면 초기화됩니다. 게시물은 온라인에 공개되지 않습니다.
-
 ## 빠른 시작
 
-저장소 루트에서 아래 명령으로 프로젝트를 여세요. Swift 6을 지원하는 Xcode가 필요합니다. 시뮬레이터에서는 서명 팀을 설정하거나 Docker와 백엔드를 실행할 필요가 없습니다.
+macOS에 Swift 6을 지원하는 Xcode를 설치하고 저장소 루트에서 프로젝트를 여세요. Swift 패키지는 저장소에 포함되어 있습니다. 기본 기능은 Docker나 모델 서버 없이 실행됩니다.
 
 ```sh
 open apps/lymma.xcodeproj
 ```
 
-| 시뮬레이터 | Xcode 스킴 |
+처음 설치할 때 Git에서 제외된 `apps/Config/Local.xcconfig` 파일을 만들고 예시 값을 [서명 팀과 고유한 번들 ID](../../apps/README.md)로 바꾸세요. 업데이트할 때는 기존 값을 유지하세요.
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
+```
+
+| 실제 기기 | Xcode 스킴 |
 | --- | --- |
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-스킴과 시뮬레이터를 선택하고 <kbd>⌘R</kbd>로 실행하거나 <kbd>⌘U</kbd>로 테스트하세요. 저장소 루트에서 `make check`를 실행하면 저장소를 검사할 수 있습니다.
+연결된 iPhone에서 먼저 실행하고 페어링된 Apple Watch에서 워치 스킴을 실행하세요. <kbd>⌘R</kbd>로 실행하고 <kbd>⌘U</kbd>로 테스트합니다.
+
+Git, Make, Python 3.9 이상으로 `make check`를 실행하세요. 선택 서비스는 현재 상태 확인만 지원합니다. 포트는 [설정 예시](../../docker/.env.example)를 참조하세요.
+
+## 저장소 구조
+
+| 디렉터리 | 내용 |
+| --- | --- |
+| [`apps/`](../../apps/README.md) | iPhone 앱, Apple Watch 앱, MotionKit |
+| [`packages/training-core/`](../../packages/training-core/README.md) | 공통 운동 규칙과 테스트 |
+| `services/` · [`docker/`](../../docker/README.md) | 선택 사항인 Python 서비스 및 Docker 환경 |
+| [`docs/`](../../docs/README.md) · [`assets/`](../../assets/README.md) | 아키텍처, 실제 기기 검증 및 프로젝트 리소스 |
+
+Lymma는 BayHack 현장에서 처음부터 개발했습니다. 팀이 직접 제작한 [코드](../../LICENSE)와 [시각 자료](../../assets/LICENSE)에는 모두 MIT 라이선스가 적용됩니다.
+
+[개발 기록](../../assets/media/README.md#开发记录) · [데이터, 모델, 라이선스 및 AI 도구](../../THIRD_PARTY_NOTICES.md) · [프로젝트 표지](../../cover.jpg)
 
 ## 개발 및 기여
 

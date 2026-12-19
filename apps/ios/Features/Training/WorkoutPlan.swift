@@ -155,6 +155,7 @@ struct WorkoutCart {
 /// 本机保留确认的日程、目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
+    let conversation: MochiConversation
     private let defaults: UserDefaults?
     let previewContent: Bool
     private(set) var hasGoals: Bool
@@ -176,7 +177,8 @@ final class FrontendSession {
         }
     }
 
-    init(defaults: UserDefaults? = nil, previewContent: Bool = false) {
+    init(defaults: UserDefaults? = nil, previewContent: Bool = false, conversationFolder: URL? = nil) {
+        conversation = MochiConversation(folder: conversationFolder, preview: previewContent)
         self.defaults = defaults
         self.previewContent = previewContent
         communityChat = CommunityChatStore(previewContent: previewContent)

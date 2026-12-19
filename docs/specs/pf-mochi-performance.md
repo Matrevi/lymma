@@ -74,7 +74,7 @@
 | 身体动画 | 首版 `anim_idle` 约 4.8 秒循环，`anim_greet` 约 4 秒一次。脚底定点，手臂有预备、加速、减速和余势。耳朵、辫子、尾巴的跟随先在 Blender 制作 | 循环首尾姿势和速度连续。离线约束烘焙到骨骼曲线，导出时保留骨架、蒙皮和表情。身体片段不写嘴、眉、眼权重 |
 | 移动包 | 主模型小于 15,000,000 字节，单个可见角色不超过 30,000 个三角面，单张贴图最长边 ≤ 2048 像素。另列动作、音频、静帧与总包增量 | 检查最终 App 包内路径、重复几何、实际加载时间和峰值内存。测试构建对照两版，正式包仅带一份主模型和静帧 |
 
-Blender 的控制器、驱动器和节点材质须在移动副本中转成可交付的数据。先走一条抬手和一次嘴部开合的完整导出链路。使用 [Blender USD 导出选项](https://docs.blender.org/manual/en/dev/files/import_export/usd.html) 和 [UsdSkel](https://openusd.org/release/api/_usd_skel__schemas.html) 核对结构，最终以安装目标的真实加载为准。使用[项目素材来源规则](../../assets/avatars/README.md#版本与来源)，R94 的外部参考许可仍待核验，不能把内部测试等同于公开分发授权。
+Blender 的控制器、驱动器和节点材质须在移动副本中转成可交付的数据。先走一条抬手和一次嘴部开合的完整导出链路。使用 [Blender USD 导出选项](https://docs.blender.org/manual/en/dev/files/import_export/usd.html) 和 [UsdSkel](https://openusd.org/release/api/_usd_skel__schemas.html) 核对结构，最终以安装目标的真实加载为准。使用[项目素材来源规则](../../assets/avatars/README.md#版本与来源)，团队已确认 R94 的参考造型和母稿为现场原创。素材许可与录音分发权限分别核对。
 
 ### 播放与动作衔接
 

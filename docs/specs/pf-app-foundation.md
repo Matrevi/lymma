@@ -26,3 +26,10 @@
 - 未验证真机签名、iOS 18 和 watchOS 11 运行时、真实手表独立训练、后台、读屏、相机及动态对比。模拟器均运行 27.3。未提供分发图标或启用推送、健康和相机能力。
 - 2026-12-18，`make overlap` 相对 origin/main 无重叠。`make check` 通过 30 项。`make ci BASE=origin/main` 中 A、B、C、F 通过，共享包 4 项、手机 2 项单测与 3 项 UI 测试、手表 2 项单测与 1 项 UI 测试、联测 2 项。两端未签名设备构建和嵌入检查通过。E 需要配对真机，命令退出 2。另检查深色、增强对比度与 accessibility-medium 下的手机今日页，主要操作可见。未实测 VoiceOver 与最低系统。
 - 与 Docker 提交 `4ac1233` 合并后，`make overlap` 相对分支仅文档索引重叠，已核验两个入口。基于 `origin/main`（e3c0afe）重跑 `make ci BASE=origin/main`，A 38 项、B 4 项、C 8 项、F 7 项均通过，未签名设备构建及手表嵌入通过。G 因本机缺少 Docker CLI 退出 2，E 仍待配对真机。此前独立容器验证见 [Docker 执行记录](docker-foundation-v1.md)。未进行生产部署。
+
+### 2026-12-19 · 主线工程文件同步
+
+- 按[主线交接](main-device-handoff.md)归入本机 Xcode 已写入的工程格式变化。只接受工程序列化、同步目录引用顺序和等价的运行时搜索路径表示变化。保留目标、依赖、相对路径、构建配置、权限和签名隔离。个人团队沿用本机的 `Local.xcconfig`。
+- 对照 `2c59eec`，用 `plutil` 转换并逐对象核对，要求引用集合和搜索路径顺序一致、其他字段完全相同。验证 Xcode 能解析两套方案并构建主应用，核对表端嵌入。记录仓库检查与未覆盖项目。
+- 23:25（UTC+8），`plutil -lint` 通过。逐项比较 141 个工程对象，2 组同步目录仅调整顺序，6 处 `LD_RUNPATH_SEARCH_PATHS` 从字符串转换为等价列表，其他属性一致。未设置个人 `DEVELOPMENT_TEAM`，本机配置保持忽略。Xcode 27.3 的 `-list -json` 解析出 7 个目标。两套方案执行 `-showdestinations`，有可用 iPhone，未识别到 Watch 真机。
+- `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<已连接手机>' build` 通过，`codesign --verify --deep --strict` 与手表应用、组件嵌入检查通过。仅构建，未覆盖设备或重新执行真机用例。合并检查范围包含[首页展示资料](lymma-readme.md)，`make overlap BASE=origin/main` 重叠 0，`make plan BASE=origin/main` 输出 ABCEF，`make check BASE=origin/main` 通过 42 项，`git diff --check` 通过。完整 CI 未在本机运行。

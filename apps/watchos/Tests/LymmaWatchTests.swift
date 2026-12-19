@@ -172,33 +172,48 @@ import Testing
     #expect(sensitive.completedSetsCount == 1)
     #expect(sensitive.restStartDate == t0.addingTimeInterval(1.0))
 
-    // 2. 灵敏模式：新组首次计次自动退出休息；暂停 20 秒恢复后不立即触发 4.5 秒无动作超时，满 4.5 秒后再切组
-    var nextSetSnap = LiveSnapshot()
-    nextSetSnap.inSet = true
-    nextSetSnap.setCount = 1
-    nextSetSnap.repCount = 7
-    nextSetSnap.repsInSet = 1
-    nextSetSnap.activity = 0.18
-    #expect(sensitive.ingest(snapshot: nextSetSnap, at: t0.addingTimeInterval(10.0)) == .none)
+    // 2. 灵敏模式：新组需连续 3 次有效动作才退出休息（避免抬腕看表/走动误退）；暂停 20 秒恢复后不立即触发 4.5 秒无动作超时，满 4.5 秒后再切组
+    var nextSetSnap1 = LiveSnapshot()
+    nextSetSnap1.inSet = true
+    nextSetSnap1.setCount = 1
+    nextSetSnap1.repCount = 7
+    nextSetSnap1.repsInSet = 1
+    nextSetSnap1.activity = 0.22
+    nextSetSnap1.lastRepPeakVelocity = 0.55
+    #expect(sensitive.ingest(snapshot: nextSetSnap1, at: t0.addingTimeInterval(10.0)) == .none)
+    #expect(sensitive.isInRest == true)
+    #expect(sensitive.displayedRepsInSet == 0)
+
+    var nextSetSnap2 = nextSetSnap1
+    nextSetSnap2.repCount = 8
+    nextSetSnap2.repsInSet = 2
+    #expect(sensitive.ingest(snapshot: nextSetSnap2, at: t0.addingTimeInterval(11.0)) == .none)
+    #expect(sensitive.isInRest == true)
+    #expect(sensitive.displayedRepsInSet == 0)
+
+    var nextSetSnap3 = nextSetSnap2
+    nextSetSnap3.repCount = 9
+    nextSetSnap3.repsInSet = 3
+    #expect(sensitive.ingest(snapshot: nextSetSnap3, at: t0.addingTimeInterval(12.0)) == .none)
     #expect(sensitive.isInRest == false)
-    #expect(sensitive.displayedRepsInSet == 1)
+    #expect(sensitive.displayedRepsInSet == 3)
 
-    sensitive.setPaused(true, at: t0.addingTimeInterval(11.0))
-    sensitive.setPaused(false, at: t0.addingTimeInterval(31.0))
+    sensitive.setPaused(true, at: t0.addingTimeInterval(13.0))
+    sensitive.setPaused(false, at: t0.addingTimeInterval(33.0))
 
-    var moderateNoRep = nextSetSnap
+    var moderateNoRep = nextSetSnap3
     moderateNoRep.activity = 0.09
-    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(32.0)) == .none)
-    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(35.4)) == .none)
+    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(34.0)) == .none)
+    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(37.4)) == .none)
 
-    let noRepClose = sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(35.5))
+    let noRepClose = sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(37.5))
     #expect(noRepClose.completedSet?.number == 2)
-    #expect(noRepClose.completedSet?.reps == 1)
-    #expect(noRepClose.finalizedSetReps == 1)
+    #expect(noRepClose.completedSet?.reps == 3)
+    #expect(noRepClose.finalizedSetReps == 3)
     #expect(sensitive.completedSetsCount == 2)
-    #expect(sensitive.restStartDate == t0.addingTimeInterval(31.0))
+    #expect(sensitive.restStartDate == t0.addingTimeInterval(33.0))
 
-    // 3. 仅手动模式：屏蔽算法自动切组与静音超时，仅响应手动「完成本组」与新动作计次退出休息
+    // 3. 仅手动模式：屏蔽算法自动切组与静音超时，仅响应手动「完成本组」与连续 3 次有效动作退出休息
     var manual = WorkoutRestTracker(mode: .manualOnly)
     var m1 = LiveSnapshot()
     m1.inSet = true
@@ -226,14 +241,29 @@ import Testing
     #expect(manual.isInRest == true)
     #expect(manual.completedSetsCount == 1)
 
-    var mNextRep = mAutoEnd
-    mNextRep.inSet = true
-    mNextRep.repCount = 6
-    mNextRep.repsInSet = 1
-    mNextRep.activity = 0.20
-    #expect(manual.ingest(snapshot: mNextRep, at: t0.addingTimeInterval(20.0)) == .none)
+    var mNextRep1 = mAutoEnd
+    mNextRep1.inSet = true
+    mNextRep1.repCount = 6
+    mNextRep1.repsInSet = 1
+    mNextRep1.activity = 0.20
+    mNextRep1.lastRepPeakVelocity = 0.50
+    #expect(manual.ingest(snapshot: mNextRep1, at: t0.addingTimeInterval(20.0)) == .none)
+    #expect(manual.isInRest == true)
+    #expect(manual.displayedRepsInSet == 0)
+
+    var mNextRep2 = mNextRep1
+    mNextRep2.repCount = 7
+    mNextRep2.repsInSet = 2
+    #expect(manual.ingest(snapshot: mNextRep2, at: t0.addingTimeInterval(21.5)) == .none)
+    #expect(manual.isInRest == true)
+    #expect(manual.displayedRepsInSet == 0)
+
+    var mNextRep3 = mNextRep2
+    mNextRep3.repCount = 8
+    mNextRep3.repsInSet = 3
+    #expect(manual.ingest(snapshot: mNextRep3, at: t0.addingTimeInterval(23.0)) == .none)
     #expect(manual.isInRest == false)
-    #expect(manual.displayedRepsInSet == 1)
+    #expect(manual.displayedRepsInSet == 3)
 
     // 4. 暂停隔离回归：暂停期间收到的快照既不能清空已冻结的休息计时，也不能吞掉 setCount 边沿。
     var pauseGuard = WorkoutRestTracker(mode: .standard)
@@ -270,6 +300,85 @@ import Testing
     #expect(pauseGuard.ingest(snapshot: ghostRep, at: t0.addingTimeInterval(20.0)) == .none)
     #expect(pauseGuard.isInRest == true)
     #expect(abs(pauseGuard.restElapsed(at: t0.addingTimeInterval(25.0)) - 5.0) < 0.0001)
+}
+
+/// 真机防瞬退休息回归：
+/// 1) 点击「完成本组」后 5 秒缓冲期内到达的延迟批次/放手尾随计次被水位线吸收，绝不瞬退休息；
+/// 2) 缓冲期后微弱非发力晃动（峰速 < 0.22 m/s，如看表/走动）无论多少次都被直接吸收，不退出休息；
+/// 3) 孤立 1–2 次有效动作不退出休息，8 秒超时后自动吸收，跨多次抬腕不叠加；
+/// 4) 窗口内连续 3 次有效动作退出休息并保留这 3 次计次；
+/// 5) 休息中带着未确认杂波收尾时，不凭空多记一组。
+@Test func restTrackerAbsorbsEntryGraceAndSingleStrayReps() {
+    let t0 = Date(timeIntervalSince1970: 1_735_005_000)
+    var tracker = WorkoutRestTracker(mode: .standard)
+
+    var s = LiveSnapshot()
+    s.inSet = true
+    s.repCount = 5
+    s.repsInSet = 5
+    s.lastRepPeakVelocity = 0.55
+    #expect(tracker.ingest(snapshot: s, at: t0) == .none)
+
+    // 手动完成第 1 组并进入休息
+    let close = tracker.completeCurrentSetManually(at: t0.addingTimeInterval(1.0))
+    #expect(close.completedSet?.reps == 5)
+    #expect(tracker.isInRest == true)
+
+    // 4.0 秒内（5 秒缓冲期内）高频批量传感器送达放手尾随计次：完全吸收，不退出休息
+    s.repCount = 8
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(4.5)) == .none)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.displayedRepsInSet == 0)
+    #expect(tracker.closedRepCountWatermark == 8)
+
+    // 缓冲期满后（10 s）：微弱晃动（峰速 0.14 m/s < 0.22 m/s）连跳 4 次仍完全吸收，绝不退出休息
+    s.lastRepPeakVelocity = 0.14
+    s.repCount = 12
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(10.0)) == .none)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.displayedRepsInSet == 0)
+    #expect(tracker.closedRepCountWatermark == 12)
+
+    // 14 s：有效峰速 1–2 次偶发动作仍不退出休息；超过 8 秒窗口（23 s）后自动吸收，不跨次叠加
+    s.lastRepPeakVelocity = 0.52
+    s.repCount = 14
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(14.0)) == .none)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.displayedRepsInSet == 0)
+
+    s.repCount = 15
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(23.0)) == .none)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.displayedRepsInSet == 0)
+    #expect(tracker.closedRepCountWatermark == 14)
+
+    // 24.5 s、26.0 s 连续凑齐第 2、3 下有效发力：立即退出休息，且保留全部 3 次计次
+    s.repCount = 16
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(24.5)) == .none)
+    #expect(tracker.isInRest == true)
+    s.repCount = 17
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(26.0)) == .none)
+    #expect(tracker.isInRest == false)
+    #expect(tracker.displayedRepsInSet == 3)
+
+    // 再次进入休息后收到 1 次未确认动作并立刻结束训练：不应凭空多记一组
+    let close2 = tracker.completeCurrentSetManually(at: t0.addingTimeInterval(32.0))
+    #expect(close2.completedSet?.number == 2 && close2.completedSet?.reps == 3)
+    s.repCount = 18
+    #expect(tracker.ingest(snapshot: s, at: t0.addingTimeInterval(40.0)) == .none)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.finish() == nil)
+    #expect(tracker.completedSetsCount == 2)
+}
+
+/// 离开前台（非 Always-On、非播放启动动画期间）覆盖纯黑快照底，避免二次冷启动先闪现关闭前缓存页面。
+@MainActor @Test func rootViewMasksSnapshotOnlyWhenLeavingForegroundOutsideAOD() {
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .active, lowPower: false, showSplash: false) == false)
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .inactive, lowPower: true, showSplash: false) == false)
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .background, lowPower: true, showSplash: false) == false)
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .inactive, lowPower: false, showSplash: true) == false)
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .inactive, lowPower: false, showSplash: false) == true)
+    #expect(RootView.showsLaunchSnapshotBackdrop(scenePhase: .background, lowPower: false, showSplash: false) == true)
 }
 
 /// 本地历史存储支持力量/跑步往返还原、20 条上限截断、单条删除以及损坏文件只报错不覆写保护。
@@ -475,6 +584,45 @@ import Testing
     var first: CGPoint?
     path.forEach { el in if first == nil, case .move(let pt) = el { first = pt } }
     #expect(first == CGPoint(x: 104, y: 0))
+}
+
+/// 休息倒计时配色规则：倒数全程（含剩不足 10 秒）边缘线为日光黄、数字白色；到 0 与超时后线与数字同切已保存绿。
+@MainActor @Test func restCountdownTonesAndColorsStaySunUntilReached() {
+    let start = RestCountdown(elapsed: 0, target: 60)
+    let warn = RestCountdown(elapsed: 54, target: 60)
+    let exact = RestCountdown(elapsed: 60, target: 60)
+    let over = RestCountdown(elapsed: 75, target: 60)
+
+    #expect(start.lineTone == .active && start.digitTone == .active)
+    #expect(warn.isWarning && warn.lineTone == .active && warn.digitTone == .active)
+    #expect(exact.reached && exact.lineTone == .reached && exact.digitTone == .reached)
+    #expect(over.isOvertime && over.lineTone == .reached && over.digitTone == .reached)
+
+    #expect(ScreenPerimeterLine.color(for: .active) == LymmaColor.sun)
+    #expect(ScreenPerimeterLine.color(for: .reached) == LymmaColor.saved)
+    #expect(MetricsPage.restDigitColor(for: .active) == .white)
+    #expect(MetricsPage.restDigitColor(for: .reached) == LymmaColor.saved)
+}
+
+/// 导航栏总用时仅在力量休息页隐藏（改由居中行显示），控制页、跑步页与力量非休息态保持右上角显示；
+/// 居中后的休息页内容在 42mm 与 46mm 表盘上均无需缩放，杜绝休息期间忽大忽小。
+@MainActor @Test func restToolbarVisibilityAndFixedScaleFit42And46mm() {
+    #expect(SessionView.showsToolbarTotalElapsed(page: 1, kind: .motion, stage: .resting) == false)
+    #expect(SessionView.centersSystemClockInToolbar(page: 1, kind: .motion, stage: .resting) == true)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 0, kind: .motion, stage: .resting) == true)
+    #expect(SessionView.centersSystemClockInToolbar(page: 0, kind: .motion, stage: .resting) == false)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 1, kind: .motion, stage: .lifting) == true)
+    #expect(SessionView.centersSystemClockInToolbar(page: 1, kind: .motion, stage: .lifting) == false)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 1, kind: .motion, stage: .ready) == true)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 0, kind: .motion, stage: .lifting) == true)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 1, kind: .route, stage: .resting) == true)
+    #expect(SessionView.showsToolbarTotalElapsed(page: 0, kind: .route, stage: .lifting) == true)
+
+    // Series 10 42mm (223 pt) 与 46mm (248 pt) 扣除 FitCenter(top: 38, bottom: 26) 后的可用高度
+    let fit42 = FitCenter<EmptyView>.plan(contentHeight: MetricsPage.restEstimatedHeight, available: 223 - 64, minScale: 0.72)
+    let fit46 = FitCenter<EmptyView>.plan(contentHeight: MetricsPage.restEstimatedHeight, available: 248 - 64, minScale: 0.72)
+    #expect(fit42.scale == 1 && !fit42.scrolls)
+    #expect(fit46.scale == 1 && !fit46.scrolls)
 }
 
 @Test func finalizationRequiresCurrentSessionAndReportsIndependentSaveResults() {

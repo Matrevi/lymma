@@ -24,23 +24,16 @@ import XCTest
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["homeLogin"].exists)
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
-        let week = app.descendants(matching: .any)["weeklyProgress"]
         let start = app.buttons["startWorkout"]
         XCTAssertTrue(room.waitForExistence(timeout: 5))
-        XCTAssertTrue(week.waitForExistence(timeout: 5))
-        XCTAssertEqual(week.label, "本周已训练0天")
+        let preview = app.buttons["mochi.preview"]
+        XCTAssertTrue(preview.label.contains("想聊"))
         XCTAssertTrue(start.isHittable)
         XCTAssertEqual(start.label, "选动作")
-        let energy = app.descendants(matching: .any)["energyReading"]
-        let water = app.descendants(matching: .any)["homeWater"]
-        let weather = app.descendants(matching: .any)["todayWeather"]
-        XCTAssertEqual(energy.label, "今日消耗暂无读数")
-        XCTAssertEqual(water.label, "已喝0毫升")
-        XCTAssertEqual(weather.label, "暂无天气")
-        XCTAssertEqual(app.staticTexts["planDirection"].label, "未安排")
-        XCTAssertLessThanOrEqual(energy.frame.maxY, start.frame.minY)
-        XCTAssertLessThanOrEqual(start.frame.maxY, week.frame.minY)
-        XCTAssertLessThanOrEqual(week.frame.maxY, water.frame.minY)
+        XCTAssertLessThanOrEqual(room.frame.maxY, preview.frame.minY)
+        XCTAssertLessThanOrEqual(preview.frame.maxY, start.frame.minY)
+        XCTAssertTrue(app.buttons["mochi.write"].isHittable)
+        XCTAssertTrue(app.buttons["mochi.microphone"].isHittable)
         capture(app, "empty-home")
         start.tap()
         XCTAssertTrue(app.navigationBars["动作库"].waitForExistence(timeout: 5))
@@ -64,23 +57,21 @@ import XCTest
             let room = all["homeMochi"].firstMatch
             XCTAssertTrue(room.waitForExistence(timeout: 12))
             XCTAssertTrue(app.buttons["startWorkout"].isHittable)
-            let energy = all["energyReading"].frame
-            let weather = all["todayWeather"].frame
-            let action = app.buttons["startWorkout"].frame
             return ["小屋顶部": room.frame.minY, "小屋底部": room.frame.maxY,
-                    "消耗": energy.midY, "天气": weather.midY, "训练操作": action.midY,
-                    "本周": all["weeklyProgress"].frame.midY, "饮水": all["homeWater"].frame.midY,
-                    "刻度右沿": energy.maxX, "天气左沿": weather.minX, "训练操作左沿": action.minX,
+                    "小屋左侧": room.frame.minX, "小屋右侧": room.frame.maxX,
+                    "摘要": app.buttons["mochi.preview"].frame.midY,
+                    "语音输入": app.buttons["mochi.microphone"].frame.midY,
+                    "训练入口": app.buttons["startWorkout"].frame.midY,
                     "标签栏": app.tabBars.firstMatch.frame.minY]
         }
         let blank = positions()
-        capture(app, "empty-four-rows")
+        capture(app, "empty-conversation")
         app.terminate()
         app.launchArguments.append("-preview-content")
         app.launch()
         let filled = positions()
-        XCTAssertTrue(app.descendants(matching: .any)["energyReading"].label.contains("335"))
-        capture(app, "full-dashboard")
+        XCTAssertTrue(app.buttons["mochi.preview"].label.contains("健身房"))
+        capture(app, "unread-conversation")
         for (name, value) in blank {
             guard let other = filled[name] else { return XCTFail(name) }
             XCTAssertEqual(value, other, accuracy: 1, name)
@@ -152,10 +143,9 @@ import XCTest
         XCTAssertEqual(app.buttons["waterPlan"].value as? String, "0 mL")
         capture(app, "empty-nutrition")
         water.tap()
+        XCTAssertEqual(app.buttons["waterPlan"].value as? String, "250 mL")
         app.tabBars.buttons["运动"].tap()
-        let amount = app.descendants(matching: .any)["homeWater"]
-        XCTAssertTrue(amount.waitForExistence(timeout: 5))
-        XCTAssertEqual(amount.label, "已喝250毫升")
+        XCTAssertFalse(app.descendants(matching: .any)["homeWater"].exists)
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
         app.openProfile()
         app.buttons["profileSpace"].tap()
@@ -222,16 +212,19 @@ import XCTest
         field.typeText(value)
     }
 
-    // 保留产品的密码自动填充。模拟器不保存这组测试输入。
+    // 保留产品的密码自动填充，测试不保存合成账号的密码。
     private func declinePasswordSave(_ app: XCUIApplication) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = NSPredicate(format: "label IN %@", ["Not Now", "暂不", "以后再说", "现在不"])
         // 首次写入钥匙串时，底栏可能先于系统提示变得可点。
         let systemButton = springboard.buttons.matching(later).firstMatch
         let appButton = app.buttons.matching(later).firstMatch
+        // 真机也会显示「以后」，只在保存密码的弹窗内点击这个通用按钮。
+        let passwordSheetButtons = [app, springboard].map { $0.sheets["保存密码？"].buttons["以后"] }
+        let dismissButtons = [systemButton, appButton] + passwordSheetButtons
         let deadline = ContinuousClock.now.advanced(by: .seconds(45))
         while ContinuousClock.now < deadline {
-            if let dismiss = [systemButton, appButton].first(where: { $0.exists && $0.isHittable }) {
+            if let dismiss = dismissButtons.first(where: { $0.exists && $0.isHittable }) {
                 dismiss.tap()
                 XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
                 break
@@ -243,7 +236,6 @@ import XCTest
 
     private func enterNewPassword(_ app: XCUIApplication, value: String) {
         let password = app.secureTextFields["loginPassword"]
-        password.tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fill = NSPredicate(format: "label IN %@", ["Fill Strong Password", "填充强密码", "使用强密码"])
         let close = NSPredicate(format: "label IN %@", ["Close", "关闭"])
@@ -287,8 +279,7 @@ import XCTest
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 8))
         declinePasswordSave(app)
         XCTAssertFalse(app.buttons["homeLogin"].exists)
-        let energy = app.descendants(matching: .any)["energyReading"]
-        XCTAssertTrue(energy.label.contains("335"))
+        XCTAssertTrue(app.buttons["mochi.preview"].label.contains("健身房"))
         capture(app, "demo-home")
         app.openHealthTools()
         XCTAssertNotEqual(app.buttons["weightTrend"].value as? String, "暂无记录")
@@ -307,8 +298,8 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         app.terminate()
         app.launch()
-        XCTAssertTrue(energy.waitForExistence(timeout: 10))
-        XCTAssertTrue(energy.label.contains("335"))
+        XCTAssertTrue(app.buttons["mochi.preview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["mochi.preview"].label.contains("健身房"))
         XCTAssertFalse(app.textFields["loginEmail"].exists)
         app.openHealthTools(food: true)
         XCTAssertEqual(app.buttons["waterPlan"].value as? String, "1250 mL")
@@ -330,7 +321,8 @@ import XCTest
         app.buttons["switchAccountMode"].tap()
         let email = app.textFields["loginEmail"]
         let password = app.secureTextFields["loginPassword"]
-        enter(email, "runner@example.org")
+        // 从邮箱按「下一项」，避免第一次点密码框被「隐藏邮件地址」浮层拦截。
+        enter(email, "runner@example.org\n")
         enterNewPassword(app, value: "Running09")
         let start = app.buttons["startWorkout"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))

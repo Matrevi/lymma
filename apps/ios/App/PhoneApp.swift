@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct PhoneApp: App {
@@ -26,6 +27,7 @@ struct PhoneApp: App {
             return
         }
         #endif
+        UNUserNotificationCenter.current().delegate = MochiReminderLink.shared
         data = .device
         _account = State(initialValue: PhoneAccount())
     }
@@ -133,13 +135,14 @@ enum PhoneData {
             let preferences = UserDefaults(suiteName: "lymma.account." + id)
             let runtime = PhoneWatchRuntime.live(folder: folder, issued: session.issued)
             return PhoneContent(journal: runtime.journal,
-                                session: FrontendSession(defaults: preferences),
+                                session: FrontendSession(defaults: preferences, conversationFolder: folder),
                                 space: PersonalSpace(directory: folder.appending(path: "Profile")),
                                 runtime: runtime)
         #if DEBUG
         case .isolated(let suite, let preview):
             let folder = URL.temporaryDirectory.appending(path: suite.uuidString).appending(path: id)
-            return PhoneContent(journal: LocalJournal(folder: folder), session: FrontendSession(previewContent: preview),
+            return PhoneContent(journal: LocalJournal(folder: folder),
+                                session: FrontendSession(previewContent: preview, conversationFolder: preview ? nil : folder),
                                 space: PersonalSpace())
         case .review:
             return PhoneContent(journal: JournalStub(), session: FrontendSession(), space: PersonalSpace())
