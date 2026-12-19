@@ -519,15 +519,24 @@ struct LaunchSplash: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { finishOnce() }
-        .task {
-            if lowPower || reduceMotion || scenePhase != .active {
+        // 随 scenePhase 重启：刚启动（尤其是 iPhone 远程唤起）时场景常常还是非活动状态，
+        // 先等最多 1 秒让它变成活动，再开始播放；等不到才跳过
+        .task(id: scenePhase) {
+            guard !finished, startedAt == nil else { return }
+            if lowPower || reduceMotion {
                 finishOnce()
                 return
             }
-            startedAt = Date()
-            try? await Task.sleep(for: .milliseconds(Int(LymmaLaunchTimeline.activeDuration * 1000)))
-            guard !Task.isCancelled else { return }
-            finishOnce()
+            if scenePhase == .active {
+                startedAt = Date()
+                try? await Task.sleep(for: .milliseconds(Int(LymmaLaunchTimeline.activeDuration * 1000)))
+                guard !Task.isCancelled else { return }
+                finishOnce()
+            } else {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }   // 变成活动状态会重启这个任务
+                finishOnce()
+            }
         }
         .onChange(of: lowPower) { _, reduced in
             if reduced { finishOnce() }

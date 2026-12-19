@@ -19,9 +19,8 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
 ### 何时播放
 
 - 只在 App 进程冷启动、停在开始页时播放，每个进程只播放一次。从后台回到前台不播。
+- iPhone 远程唤起并开始训练时**同样播放**：训练在后台立即开始（计时、采集不推迟），启动动画盖在训练页上播完，再露出训练页；训练状态变化不会打断动画。轻点仍可跳过。
 - 以下情况不播放，直接进入对应页面：
-  - 启动时已经有训练在进行（`phase` 不是空闲），例如 iPhone 远程唤起并开始了训练；
-  - 播放过程中训练被远程开始：立即结束动画，进入训练页；
   - 减弱动态效果（`accessibilityReduceMotion`）开启，或手腕放下处于 Always-On（`isLuminanceReduced`）。
 - 播放中轻点屏幕任意位置可立即跳过，直接进入开始页。
 
@@ -44,7 +43,7 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
 
 1. 冷启动后在纯黑 OLED 底上看到深色小马启动动画：柔颈左右探头并眨眼、淡紫围巾顺颈向左展开成 `m` 并在空中轻飘、官方 `Lymma` 字标浮现，约 2.9 秒后经 0.4 秒过渡进入开始页，开始页顶部同步显示小马标志而非太阳图标。
 2. 轻点屏幕任意位置可立即跳过。
-3. 启动时已有训练在进行、或播放中被远程开始训练：不播放或立即结束，直接进入训练页。
+3. iPhone 远程唤起并开始训练：动画照常播放（不会被训练状态变化打断），训练同时在后台开始；动画结束后露出训练页。
 4. 开启减弱动态效果、Always-On 或中途退到后台：不播放或立即结束，不重播。
 5. 每个进程只播放一次，回到前台不重播，且 `apps/watchos` 中不再包含浅色模式启动动画或 `apps/ios` 改动。
 6. 代码中除 `LymmaColor` 定义外不散落自定义 RGB 颜色；动画几何与时间线由纯确定性模型 `LymmaLaunchTimeline` 驱动并覆盖单元测试（静止与官方 SVG 顶点一致、L 底座稳固、`2.89 s` 完整展开与字标可见）。
@@ -61,3 +60,7 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
   - 更新 [Views.swift](../../apps/watchos/Features/Views.swift)（在 `LymmaColor` 中集中登记官方深色品牌色值，开始页 `LymmaWordmark` 接入 `LymmaPonyMark` 并移除 `SunMark` 与旧版太阳 `LaunchSplash`）、[LymmaWatchTests.swift](../../apps/watchos/Tests/LymmaWatchTests.swift)（新增 `ponyLaunchTimelineGroundsBaseAndCompletesByClimax` 单测）与 [LaunchTests.swift](../../apps/watchos/UITests/LaunchTests.swift)；
   - 验证：`xcodebuild` `lymma-watch`（`generic/platform=watchOS`）、`lymma-watch`（`generic/platform=watchOS Simulator` `build-for-testing`）与 `lymma`（`generic/platform=iOS` 含内嵌手表端）均 `CODE_SIGNING_ALLOWED=NO` 编译通过，新增/改动文件 0 告警 0 错误；`Color(red:` 仅存在于 `LymmaColor` 定义中；`apps/watchos/` 已无 `SunMark`；`tools.changes.spec_errors` 为 `[]`，`git diff --check` 通过。
   - 未验证：当前构建机无 watchOS Simulator Runtime 与配对真机，实际表盘帧率、视觉过渡观感、轻点跳过、退后台不重播、Always-On / 减弱动态效果下立即退出及真机功耗待真机或模拟器实测补录。
+- 2026-12-19：用户反馈从手机唤醒手表没有动画。原因是 `RootView` 在训练状态变化时立即关掉启动动画，且初始化时要求当前无训练。改为远程唤起也播放：去掉这两条限制，训练照常在后台开始。深链（`lymma://`）打开仍然跳过动画。
+  - 同时修改 `BrandLaunchSplash.swift`：任务改为随 `scenePhase` 重启。刚启动（尤其是 iPhone 远程唤起）时场景常常还是非活动状态，先等最多 1 秒让它变成活动再播放，等不到才跳过；原来是一启动发现非活动就立即跳过，并用掉“每进程一次”的机会。
+  - 验证：模拟器（Series 10 46mm）用临时入口在启动 0.3 秒后把状态切到训练中来模拟远程唤起，连拍确认动画（小马、发带、字标）完整播放，没有被打断，训练页在动画下面淡入；`lymma-watch`（`generic/platform=watchOS`）与 `lymma`（`generic/platform=iOS`）均 `CODE_SIGNING_ALLOWED=NO` 编译成功；手表单元测试 10 项通过。临时入口已清除。
+  - 未验证：真机上从 iPhone 唤起时的实际表现（场景是否在 1 秒内变为活动、屏幕是否亮着）；`startWatchApp` 的启动路径我只用状态切换模拟，没有真正走一遍。

@@ -1,5 +1,6 @@
 import Foundation
 import MotionKit
+import SwiftUI
 import Testing
 @testable import LymmaWatch
 
@@ -386,3 +387,26 @@ import Testing
     #expect(recovered.count == 1)
     #expect(recovered[0].recap == strengthRecap)
 }
+
+/// 开始页只有力量训练和跑步两个按钮；自由运动的定义保留（深链仍可用），但开始页不给入口。
+@Test func startPageShowsOnlyStrengthAndRun() {
+    #expect(StartView.visibleModes.map(\.id) == ["strength", "run"])
+    #expect(WorkoutMode.all.map(\.id).contains("free"))
+}
+
+/// 居中并贴合：放得下不缩；放不下等比缩小到刚好；缩到下限还放不下才改为滚动。
+@Test func fitCenterPlansScaleAndScroll() {
+    let fits = FitCenter<EmptyView>.plan(contentHeight: 140, available: 172, minScale: 0.72)
+    #expect(fits.scale == 1 && !fits.scrolls)
+
+    let shrink = FitCenter<EmptyView>.plan(contentHeight: 200, available: 160, minScale: 0.72)
+    #expect(abs(shrink.scale - 0.8) < 0.0001 && !shrink.scrolls)
+
+    let tooTall = FitCenter<EmptyView>.plan(contentHeight: 300, available: 160, minScale: 0.72)
+    #expect(tooTall.scrolls)
+
+    // 还没量出内容高度（第一帧）时不缩放、不滚动
+    let unmeasured = FitCenter<EmptyView>.plan(contentHeight: 0, available: 160, minScale: 0.72)
+    #expect(unmeasured.scale == 1 && !unmeasured.scrolls)
+}
+

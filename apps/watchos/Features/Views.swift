@@ -159,6 +159,25 @@ struct ModeRowLabel: View {
 
 /// 开始页顶部的品牌标题：官方深色 Lymma 小马标志 + 字标。字母逐个弹入，高光定时扫过；
 /// 减弱动态效果或 Always-On 时静态显示。
+/// 官方字标的一个字母（取自 `assets/brand/lymma-wordmark-dark.svg` 的矢量路径，斜体）。
+/// 5 个字母叠在同一个 1250 × 330 的坐标系里，各自带着自己的水平偏移，所以可以逐个做动画。
+struct LymmaGlyph: Shape {
+    let index: Int
+
+    func path(in rect: CGRect) -> Path {
+        let letter = LymmaLaunchTimeline.wordmarkLetters[index]
+        let sx = rect.width / 1250.0
+        let sy = rect.height / 330.0
+        let skew = tan(-15.0 * Double.pi / 180.0)
+        return LymmaLaunchTimeline.buildPath(letter.cmds) { x, y in
+            let px = x + letter.baseX
+            return CGPoint(x: rect.minX + (px + skew * y + 85.0) * sx, y: rect.minY + (y + 4.0) * sy)
+        }
+    }
+}
+
+/// 开始页顶部的品牌标题：官方小马标志 + 官方斜体字标。
+/// 进入时小马放大淡入、字母逐个落下，之后金色高光定时扫过字标；减弱动态效果或 Always-On 时静态显示。
 struct LymmaWordmark: View {
     @Environment(\.isLuminanceReduced) private var lowPower
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -166,19 +185,18 @@ struct LymmaWordmark: View {
     @State private var shine: CGFloat = -0.6
 
     private var animated: Bool { !reduceMotion && !lowPower }
-    private let letters = Array("Lymma")
+    private let wordmarkHeight: CGFloat = 24
+    private var wordmarkWidth: CGFloat { wordmarkHeight * 1250.0 / 330.0 }
 
     var body: some View {
-        HStack(spacing: 6) {
-            LymmaPonyMark(size: 26, animated: animated)
+        HStack(spacing: 8) {
+            LymmaPonyMark(size: 32, animated: animated)
                 .scaleEffect(appeared || !animated ? 1 : 0.3)
                 .opacity(appeared || !animated ? 1 : 0)
                 .animation(animated ? .spring(response: 0.5, dampingFraction: 0.6) : nil, value: appeared)
             wordmark
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 2)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lymma")
         .accessibilityAddTraits(.isHeader)
@@ -195,36 +213,38 @@ struct LymmaWordmark: View {
         }
     }
 
-    private var wordmarkText: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(letters.enumerated()), id: \.offset) { i, ch in
-                Text(String(ch))
-                    .offset(y: appeared || !animated ? 0 : -12)
+    /// 5 个字母叠放，各自带入场动画。
+    private var glyphs: some View {
+        ZStack {
+            ForEach(0..<LymmaLaunchTimeline.wordmarkLetters.count, id: \.self) { i in
+                LymmaGlyph(index: i)
+                    .fill(LymmaColor.brandWordmark, style: FillStyle(eoFill: true))
+                    .offset(y: appeared || !animated ? 0 : -8)
                     .opacity(appeared || !animated ? 1 : 0)
-                    .animation(animated ? .spring(response: 0.45, dampingFraction: 0.55).delay(0.2 + Double(i) * 0.05) : nil,
+                    .animation(animated ? .spring(response: 0.45, dampingFraction: 0.6).delay(0.2 + Double(i) * 0.06) : nil,
                                value: appeared)
             }
         }
-        .font(.system(size: 26, weight: .heavy, design: .rounded))
+        .frame(width: wordmarkWidth, height: wordmarkHeight)
     }
 
     private var wordmark: some View {
-        wordmarkText
-            .foregroundStyle(LinearGradient(colors: [LymmaColor.sun, LymmaColor.honey], startPoint: .top, endPoint: .bottom))
+        glyphs
             .overlay {
                 if animated {
                     GeometryReader { g in
-                        LinearGradient(colors: [.clear, LymmaColor.cream.opacity(0.9), .clear],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: g.size.width * 0.45)
+                        LinearGradient(colors: [.clear, LymmaColor.brandPony, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: g.size.width * 0.4)
                             .offset(x: g.size.width * shine)
                     }
-                    .mask(wordmarkText)
+                    .mask(ZStack {
+                        ForEach(0..<LymmaLaunchTimeline.wordmarkLetters.count, id: \.self) { i in
+                            LymmaGlyph(index: i).fill(Color.white, style: FillStyle(eoFill: true))
+                        }
+                    })
                     .allowsHitTesting(false)
                 }
             }
-            .minimumScaleFactor(0.7)
-            .lineLimit(1)
     }
 }
 
@@ -240,71 +260,35 @@ struct StartView: View {
 
     private var animated: Bool { !reduceMotion && !lowPower }
 
+    /// 开始页上显示的模式：只有力量训练和跑步。自由运动的数据定义和深链保留，但开始页不再给入口。
+    static let visibleModes: [WorkoutMode] = WorkoutMode.all.filter { $0.id != "free" }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 8) {
+            // 内容在屏幕正中间；上下对称各留 38 点，右上角的系统时间在上面那一行
+            FitCenter(top: 38, bottom: 38) {
+                VStack(spacing: 10) {
                     LymmaWordmark()
                     if let err = workout.errorMessage {
-                        // 放在最上面：放在列表底部时，开始失败用户什么都看不到
+                        // 开始失败的提示放在标题下面、按钮上面
                         Label(err, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(LymmaColor.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    ForEach(Array(WorkoutMode.all.enumerated()), id: \.element.id) { index, mode in
-                        VStack(spacing: 4) {
-                            modeButton(mode, primary: index == 0)
-                            if mode.id == "run", let target = workout.runTargetMeters {
-                                Text("目标 \(RunMetricsPage.kmText(target)) 公里（在 iPhone 上设置）")
-                                    .font(.caption2).foregroundStyle(LymmaColor.secondaryText)
-                            }
-                        }
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared || !animated ? 0 : 16)
-                        .animation(animated ? .spring(response: 0.5, dampingFraction: 0.8).delay(Double(index) * 0.06) : nil,
-                                   value: appeared)
+                    ForEach(Array(Self.visibleModes.enumerated()), id: \.element.id) { index, mode in
+                        modeButton(mode, primary: index == 0)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared || !animated ? 0 : 16)
+                            .animation(animated ? .spring(response: 0.5, dampingFraction: 0.8).delay(Double(index) * 0.06) : nil,
+                                       value: appeared)
                     }
-                    NavigationLink {
-                        WatchHistoryListView()
-                    } label: {
-                        Label(historyButtonTitle, systemImage: "clock.arrow.circlepath")
-                    }
-                    .buttonStyle(LymmaSecondaryButtonStyle())
-                    .disabled(workout.phase == .starting)
-                    NavigationLink {
-                        DiagnosticsView()
-                    } label: {
-                        Label("传感器自检", systemImage: "stethoscope")
-                    }
-                    .buttonStyle(LymmaSecondaryButtonStyle())
-                    .disabled(workout.phase == .starting)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker("组间休息判定", selection: $workout.restDetectionMode) {
-                            ForEach(RestDetectionMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.navigationLink)
-                        .font(.footnote)
-                        .disabled(workout.phase == .starting)
-                        Text(workout.restDetectionMode.shortHint)
-                            .font(.caption2)
-                            .foregroundStyle(LymmaColor.secondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
-                    }
-                    Toggle("组结束轻触提示", isOn: $workout.hapticOnSetEnd)
-                        .font(.footnote)
-                    Toggle("实时推送到 iPhone", isOn: Binding(
-                        get: { LiveStreamer.shared.streamToPhone },
-                        set: { LiveStreamer.shared.streamToPhone = $0 }
-                    ))
-                    .font(.footnote)
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 10)
             }
+            // 隐藏导航栏，内容位置完全由 FitCenter 决定
+            .toolbar(.hidden, for: .navigationBar)
             .navigationTitle("")
         }
         .tint(LymmaColor.sun)
@@ -314,10 +298,6 @@ struct StartView: View {
             try? await Task.sleep(for: .milliseconds(900))
             glowReady = true
         }
-    }
-
-    private var historyButtonTitle: String {
-        workout.recentHistory.isEmpty ? "训练历史" : "训练历史 · \(workout.recentHistory.count)"
     }
 
     /// 第一项（力量训练）是同屏唯一的主按钮，其余为次要按钮。
@@ -384,7 +364,7 @@ struct ControlsPage: View {
             if lowPower {
                 aodStatusView
             } else {
-                ScrollView {
+                FitCenter(top: 38, bottom: 26) {
                     VStack(spacing: 8) {
                         Button {
                             guard !pausePending, workout.phase == .running || workout.phase == .paused else { return }
@@ -434,9 +414,7 @@ struct ControlsPage: View {
                         }
                     }
                     .padding(.horizontal)
-                    .padding(.vertical, 4)
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .sheet(isPresented: $confirmingEnd) {
@@ -896,7 +874,8 @@ struct MetricsPage: View {
     }
 
     private var content: some View {
-        ScrollView {
+        // 居中并整体缩放贴合：底部的「完成本组」按钮不会再被屏幕边缘和页面小圆点挤掉
+        FitCenter(top: 38, bottom: 26) {
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -944,10 +923,9 @@ struct MetricsPage: View {
             }
             .padding(.horizontal)
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 
-    /// 第N组 + 次数。每计一次：数字滚动并弹一下，光环扩散，哑铃弹跳。
+    /// 第N组 + 次数。每计一次：数字滚动并弹一下，哑铃弹跳（没有扩散的光环）。
     private var liftingBlock: some View {
         let reps = workout.displayedRepsInSet
         return VStack(alignment: .leading, spacing: 2) {
@@ -974,10 +952,6 @@ struct MetricsPage: View {
                             SpringKeyframe(1.0, duration: 0.35, spring: .bouncy)
                         }
                     }
-                    .background(
-                        PulseRing(color: LymmaColor.sun, trigger: animated ? reps : 0)
-                            .frame(width: 52, height: 52)
-                    )
                 Text("次").foregroundStyle(LymmaColor.secondaryText)
             }
             .font(.title3)
@@ -1056,8 +1030,9 @@ struct RunMetricsPage: View {
     }
 
     private var runContent: some View {
-        // 按真实时钟每秒刷新，不依赖定位数据
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        FitCenter(top: 38, bottom: 26) {
+            // 按真实时钟每秒刷新，不依赖定位数据
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let elapsed = workout.elapsed(at: ctx.date)
             let distance = workout.runDistance
             VStack(alignment: .leading, spacing: 3) {
@@ -1096,6 +1071,7 @@ struct RunMetricsPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
+            }
         }
     }
 

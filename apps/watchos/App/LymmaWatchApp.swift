@@ -81,10 +81,9 @@ struct RootView: View {
     @State private var showSplash: Bool
 
     init() {
-        // 冷启动、停在开始页、没有开启「减弱动态效果」才播放；启动时已有训练（iPhone 远程唤起）不播放
-        let play = !SplashOnce.played
-            && !WKAccessibilityIsReduceMotionEnabled()
-            && WorkoutManager.shared.phase == .idle
+        // 冷启动且没有开启「减弱动态效果」才播放。iPhone 远程唤起并开始训练时同样播放：
+        // 训练在后台照常开始，动画盖在上面播完再露出训练页
+        let play = !SplashOnce.played && !WKAccessibilityIsReduceMotionEnabled()
         if play { SplashOnce.played = true }
         _showSplash = State(initialValue: play)
     }
@@ -105,10 +104,6 @@ struct RootView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.12)))
                     .zIndex(1)
             }
-        }
-        // 播放中训练被远程开始：立即结束动画，进入训练页
-        .onChange(of: workout.phase) { _, phase in
-            if phase != .idle { showSplash = false }
         }
         .onOpenURL { handleDeepLink($0) }
     }
