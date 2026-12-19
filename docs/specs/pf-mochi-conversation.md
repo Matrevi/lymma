@@ -2,13 +2,20 @@
 
 涉及范围 `apps`、`repo`
 
-**设计草案，待评审。** 基线为 `origin/main` 的 `31c9fa4`。本轮只交付设计，现有首页继续按[首页概览](pf-home-overview.md)运行。
+**iPhone 实施版。** 设计稿基于 `31c9fa4`，开发基于已合入三栏的 `main`。本规格替换[旧首页概览](pf-home-overview.md)的四行指标，保留「运动、健康、社交」导航与登录门槛。
 
 ## 需求与边界
 
 打开首页，第一眼看到墨驰（Mochi）和它留下的一句话。想说就按住麦克风，想静静看完或打字就点留言，准备运动时仍可一步开练。
 
-**建议保留小屋原框，只替换下面的四行指标。** 让墨驰主动留下的消息、用户打的字和语音转成的文字接在同一段对话里。用户从一条晨间留言开始，晚上仍能找到它并接着问。
+**保留小屋原框，只替换下面的四行指标。** 让墨驰主动留下的消息、用户打的字和语音转成的文字接在同一段对话里。用户从一条晨间留言开始，晚上仍能找到它并接着问。
+
+### 本次交付
+
+- 首页采用三项控件与独立摘要，沿用现有小屋和开练路由。使用[本地材质](pf-iphone-liquid-glass.md)，参考 [DawnUI 菜单](https://dawnuix.vercel.app/components/?type=menus) 的 Bottom Sheet 吸附、Mic Mute 符号过渡、Badge 与 New Messages 提示收放。把回弹用于录音按压和取消，把展开用于设定时间，把未读变化留在原位。减弱动态时直接切换。
+- 按住使用本机中文语音转写，首次长按才申请麦克风和语音识别，拒绝或不支持时可继续打字。回复优先使用可用且支持中文的 [Apple 端侧语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)，否则用本机训练问答规则。仅使用对话内容，不请求健康资料，不传音频或消息给服务器。没有网络请求时，离线可直接回答。
+- 对话、草稿、未读与提醒设置按登录账号保存在本机保护文件内，体验账号和隔离测试使用独立会话。体验账号初始提供一条合成留言。每日留言默认关闭，前台到点写入，晚打开只补当天。可选本地通知用通用文案，退出时撤销。只给建议，不写日程。服务端推送、云同步、跨日后台生成及计划草案留待后续联调。
+- 真机以旧版默认字号小屋边界为对照，辅助字号优先完整阅读和滚动。验收覆盖开练、输入和收起、已读、按住与上滑、取消后不发送、改时与跨日去重、切页和退出隔离。
 
 ### 三屏概念图
 
@@ -16,7 +23,7 @@
 
 从左到右看三个时刻。**读到一句留言 → 按住说话 → 在文字窗继续聊。** 两个入口可独立使用，发语音后仍留在首页，只有主动点开才显示对话窗。
 
-这张[内置 ImageGen 概念图与生成指令](../../assets/previews/lymma-iphone/lymma-mochi-conversation-prompt.md)沿用 `main` 的五项底栏。图中小屋、字标和间距有生成偏差，开发时以原组件和下方实测边界为准。
+这张[内置 ImageGen 概念图与生成指令](../../assets/previews/lymma-iphone/lymma-mochi-conversation-prompt.md)沿用设计时的五项底栏。实现沿用当前三项底栏。图中小屋、字标和间距有生成偏差，开发时以原组件和下方实测边界为准。
 
 | 位置 | 用户看到什么 | 点按后的结果 |
 | --- | --- | --- |
@@ -29,9 +36,9 @@
 
 ### 页面归属与原功能
 
-- 目标是带小屋的 [TodayView](../../apps/ios/Features/Today/TodayView.swift)。[main 的导航](../../apps/ios/App/PhoneRoot.swift)称它为「首页」，本地三栏版称它为「运动」。本方案不改标签数量、启动页、登录策略和手表入口。
-- 首页移出消耗、天气、计划详情、周进度和饮水。保留训练入口原有的动作选择、日历与准备页分流，点「开练」不会直接开始录制或写日记。计划和目标仍归运动页，饮水仍归饮食页，训练记录仍归「我的」。三栏版沿用「健康」里的记录和趋势。
-- 首页不再展示天气，拟同步收起[设置](pf-settings.md)中的「首页天气」，保留原偏好值。移走水杯后，首页应停止[水面调平](pf-home-water-level.md)采样。无须删除已有记录或改动饮食功能。
+- 目标是带小屋的 [TodayView](../../apps/ios/Features/Today/TodayView.swift)。在[当前导航](../../apps/ios/App/PhoneRoot.swift)中对应「运动」。本方案不改标签数量、启动页、登录策略和手表入口。
+- 首页移出消耗、天气、计划详情、周进度和饮水。保留训练入口原有的动作选择、日历与准备页分流，点「开练」不会直接开始录制或写日记。计划、目标、饮水和趋势在「健康」查看，训练记录仍可从个人中心进入。
+- 首页不再展示天气，同步收起[设置](pf-settings.md)中的「首页天气」，保留原偏好值。移走水杯后，首页停止[水面调平](pf-home-water-level.md)采样。无须删除已有记录或改动饮食功能。
 - [墨驰的小屋](pf-mochi-room.md)仍由原模块控制。保持角色大小、机位、动作、光照、家具和触点。关闭形象时按现有设置收起小屋，对话入口仍可用，不留等高空白。
 - 每个账号只有一个私人的墨驰对话。独立于[社群私信](pf-community-feed.md)、手表、日记和训练语音提示。个人助手的建议只供查看，涉及改计划时进入[计划草案](workout-plan-cart-v1.md)核对，用户确认后才可应用。
 
@@ -147,7 +154,7 @@
 
 ## 验收条件
 
-以下是实施后的验收场景。当前仅完成设计，运行结果另填。
+以下列出完整验收场景，已测范围与待验证项见执行记录。
 
 | 场景 | 操作与通过条件 |
 | --- | --- |
@@ -161,11 +168,22 @@
 | 08 · 恢复与隐私 | 离线发送后重试、重复回调、退出后换号、清空对话后收到旧回复。无重复消息、串号、误写计划或历史复现 |
 | 09 · 辅助使用 | 分别开启 VoiceOver、减弱动态、增强对比和降低透明度。不依赖颜色或长按即可完成同一轮提问、取消、查看与回复 |
 
-实施时沿用[首页测试](../../apps/ios/UITests/HomeOverviewTests.swift)和[比例对照测试](../../apps/ios/UITests/GuestAccountTests.swift)的测量方法。只替换依赖旧四行的断言，保留小屋、开练、标签栏和空数据位置的回归覆盖。评审通过后再同步首页概览、设置、设计规范与相关 UI 技能中的旧规则。
+实施时沿用[首页测试](../../apps/ios/UITests/HomeOverviewTests.swift)和[比例对照测试](../../apps/ios/UITests/GuestAccountTests.swift)的测量方法。只替换依赖旧四行的断言，保留小屋、开练、标签栏和空数据位置的回归覆盖。首页概览、设置、设计规范与相关 UI 技能已同步。
 
 ## 执行记录
+
+### 设计阶段
 
 - 2026-12-19 核对远端分支、首页布局、房间触点、现有语音用途和两张基准截图。用 ImageIO 读取图片中心线的色块边界和中段横向边界，两张图的小屋与数据面板尺寸一致。
 - 先写规格，再生成并检查 1484 × 1060 px 三屏概念图。`cmp` 确认归档图与生成原件一致。概念图只用于评审。
 - `make check` 通过，含 39 项仓库工具测试。`git diff --check` 通过。用 `tools.checks.markdown` 分别在 `31c9fa4` 文件清单及当前工作区校验文档引用，均通过。`make overlap BASE=origin/main` 显示本次四个文件均无重叠。工作区其他改动不属于本轮。
-- 本轮没有修改 SwiftUI、权限或服务。真机尺寸、录音、触感、读屏、消息投递及跨账号隔离均待实现后验证。
+- 设计阶段只提交规格与概念图。
+
+### 2026-12-19 · main 实施与真机验证
+
+- 在 iPhone 15 Pro Max（iOS 27.4）使用 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -showdestinations` 确认目标，再指定 `-destination 'platform=iOS,id=<本机设备>'` 执行 `build-for-testing` 与 `test-without-building`。本机签名构建、`codesign --verify --deep --strict` 和 `plutil -lint apps/Config/Phone-Info.plist` 通过。
+- `-only-testing:PhoneTests` 通过 156 项。新增[对话测试](../../apps/ios/Tests/Features/MochiConversationTests.swift)覆盖本机草稿、隔离、到点补齐、跨日去重、关闭、连续提问和清空后的回调。修复了提醒组件取账号环境时的启动异常，改为由根视图传入当前账号标识。
+- 真机界面用例通过 6 项。运行 `PhoneUITests/MochiConversationUITests` 的三项，以及 `GuestAccountTests/testSameHomeProportionsWithAndWithoutData`、`HomeOverviewUITests/testChooseTodayAndOpenOneOfSeveralExercises`、`TabSwipeUITests/testReservedAreasAndQuickSwipeFromMessagePreview`。首次长按用例在转写完成前点击了停用的摘要，改为等待恢复可点后验证上滑取消、松开发送和单条入窗，复测通过。
+- 从真机测试附件用 ImageIO 量得 1290 × 2796 px 截图的小屋范围为左 48、顶 369、宽 1194、高 1377 px，和原图一致。空白、有未读、收起对话及保存每日留言后外框稳定。截图留在本机构建目录。
+- 真实手势配合隔离账号的合成转写，未录制现场声音。麦克风、中文识别、系统授权与锁屏提醒的实际送达、端侧模型质量、来电打断、读屏和其他机型仍需人工复核。未执行手表联测、模拟器检查或完整 CI。
+- `make plan BASE=origin/main` 识别 ABCEF，`make overlap BASE=origin/main` 显示重叠 0。`make check` 通过 42 项仓库工具测试，`git diff --check` 通过。

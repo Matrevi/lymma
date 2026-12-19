@@ -80,7 +80,7 @@ final class SportCalendarUITests: XCTestCase {
         XCTAssertTrue(app.buttons["editSportToday"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["editSportToday"].label.contains("休息"))
         app.tabBars.buttons["运动"].tap()
-        XCTAssertEqual(app.staticTexts["planDirection"].label, "休息日")
+        XCTAssertEqual(app.buttons["startWorkout"].value as? String, "休息日")
     }
 
     @MainActor func testTextPlanAndAdoptOnlySelectedDays() {

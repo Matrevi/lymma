@@ -152,6 +152,7 @@ final class PhoneAccount {
     }
 
     private func clearSession() async {
+        if let id = session?.accountID { MochiReminderLink.cancel(id) }
         defaults.removeObject(forKey: Self.markerKey)
         presenting = false
         state = .checking

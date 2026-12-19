@@ -78,6 +78,15 @@ struct PhoneRoot: View {
 
     var body: some View {
         tabs
+        .modifier(MochiDailyDelivery(chat: session.conversation, today: today, accountID: account.session?.accountID))
+        .onChange(of: MochiReminderLink.shared.destination, initial: true) { _, id in
+            guard let id, let current = account.session else { return }
+            MochiReminderLink.shared.destination = nil
+            guard id == MochiReminderLink.key(current.accountID) else { return }
+            homePath = []
+            page = .home
+            session.conversation.openRequested = true
+        }
         .sheet(item: $review) { current in
             ReviewSheet(request: current, journal: journal) { saved in
                 if current.isWristCandidate { reviewedSegmentIDs.insert(saved.draft.setID) }

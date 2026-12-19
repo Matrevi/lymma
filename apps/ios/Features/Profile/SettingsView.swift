@@ -124,8 +124,6 @@ struct SettingsDetail: View {
                     AppearanceSelector(selection: $session.preferences.appearance)
                 }
                 Section("首页") {
-                    Toggle("显示天气", isOn: $session.preferences.weather)
-                        .accessibilityIdentifier("settings.weather")
                     Toggle("显示形象窗口", isOn: $session.preferences.character)
                         .accessibilityIdentifier("settings.character")
                 }

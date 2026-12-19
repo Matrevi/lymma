@@ -106,14 +106,14 @@ import XCTest
         XCTAssertEqual(story.frame.minY, before, accuracy: 3)
     }
 
-    func testReservedAreasAndQuickSwipeFromMetrics() {
+    func testReservedAreasAndQuickSwipeFromMessagePreview() {
         let app = launch(preview: true)
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
         XCTAssertTrue(room.waitForExistence(timeout: 6))
         drag(room, from: 0.5, to: 0.12, y: 0.55)
         selected("运动", in: app)
-        let metrics = app.descendants(matching: .any)["energyReading"].firstMatch
-        let y = metrics.frame.midY / app.frame.height
+        let preview = app.buttons["mochi.preview"]
+        let y = preview.frame.midY / app.frame.height
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: y))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: y))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
