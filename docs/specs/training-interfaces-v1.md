@@ -4,7 +4,7 @@
 
 ## 需求与边界
 
-**当前工程已接入端内协议和首种合成消息。** 见[手机声明](../../apps/ios/Contracts/PhoneTraining.swift)、[手表声明](../../apps/watchos/Contracts/WatchTraining.swift)和[固定样例](../../packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json)。当前提供本机手记和腕上前台计时。后续真实采集、健康写入与消息投递仍须独立验证。以下声明列出最小契约，修改前先修订本规格。沿用[数据归属](../architecture.md)、[分组与休息](../../packages/training-core/README.md)与[设备验收矩阵](../verification.md)。
+**当前工程已接入端内协议和首种合成消息。** 见[手机声明](../../apps/ios/Contracts/PhoneTraining.swift)、[手表声明](../../apps/watchos/Legacy/Contracts/WatchTraining.swift)和[固定样例](../../packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json)。当前提供本机手记和腕上前台计时。后续真实采集、健康写入与消息投递仍须独立验证。以下声明列出最小契约，修改前先修订本规格。沿用[数据归属](../architecture.md)、[分组与休息](../../packages/training-core/README.md)与[设备验收矩阵](../verification.md)。
 
 第一步支持手机独立记组和手表独立保存系统训练。第二步接入相机、健康回看和已关联会话内的组状态同步。腕部原始流、跨端控制休息、独练候选回传及云端接口各自另开规格，不能偷偷塞进组消息。无表、断网或对方还没交付时，两端可各自开发和验收。
 
