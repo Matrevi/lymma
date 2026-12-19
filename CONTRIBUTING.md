@@ -23,10 +23,10 @@
 
 ## 从规格到合并
 
-1. 从最新 `main` 建立短分支。建议 `feat/<主题>`、`fix/<主题>` 或 `chore/<主题>`，Codex 分支用 `codex/<主题>`。
+1. 日常开发使用跟踪 `origin/main` 的 `main`。先用 `git fetch origin main` 核对远端，在工作树干净且可快进时用 `git merge --ff-only origin/main` 同步。推送前再次核对并行提交，保留双方历史。见[主线与真机交接](docs/specs/main-device-handoff.md)。
 2. 功能、修复和工具变更先更新已有 Spec，或用 `make spec NAME=rest-timer TITLE="组间计时" SCOPE=apps` 创建[规格](docs/specs/TEMPLATE.md)。写清异常与验收，再提交实现和测试。纯文案、排版修改可直接说明原因。
-3. 执行 `make test` 和相关专项验证，回填 Spec。用 `make ci BASE=origin/main` 核对相对于目标分支的完整变更。真机项目列明设备、系统和[用例编号](docs/verification.md)。无法验证时写清原因。
-4. 按 [PR 模板](.gitee/PULL_REQUEST_TEMPLATE.zh-CN.md)填写。标题使用「类型(模块) 动作与结果」，例如 `fix(ios) 遮挡恢复后丢弃半次动作`。一个 PR 聚焦一个问题，关联实际 Issue 和 Spec。无 Issue 的小改动说明原因。
+3. 执行 `make overlap BASE=origin/main`、`make plan BASE=origin/main`、`make check` 和相关专项验证，回填 Spec。按[本地真机规则](AGENTS.md)列明设备、系统和[用例编号](docs/verification.md)。无法验证时写清原因。完整的 `make ci BASE=origin/main` 交给具备所需环境的 CI 节点。
+4. 使用 PR 时按 [PR 模板](.gitee/PULL_REQUEST_TEMPLATE.zh-CN.md)填写。标题使用「类型(模块) 动作与结果」，例如 `fix(ios) 遮挡恢复后丢弃半次动作`。一个 PR 聚焦一个问题，关联实际 Issue 和 Spec。无 Issue 的小改动说明原因。
 5. 至少一名非作者复核。跨端协议或隐私变更请受影响模块的维护者参与。确认最新提交的必需检查通过、阻塞意见已解决、风险与回退可执行后再合并。若目标分支变化，重新验证合并结果。
 
 [开发规则](AGENTS.md) · [CI/CD](ci/README.md) · [模块索引](docs/README.md)

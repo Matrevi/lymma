@@ -4,7 +4,7 @@
 
 ## 开发入口
 
-[本地 V3 合并与验证](specs/v3-local-main-integration.md) · [启动与账号](specs/pf-phone-login-session.md) · [运动、健康与社交](specs/pf-v3-health-social.md)
+[主线与真机交接](specs/main-device-handoff.md) · [本地 V3 合并与验证](specs/v3-local-main-integration.md) · [启动与账号](specs/pf-phone-login-session.md) · [运动、健康与社交](specs/pf-v3-health-social.md)
 
 [打开 Xcode 工程与运行测试](../apps/README.md) · [工程与手机界面](specs/pf-app-foundation.md) · [本地日记](specs/pb-journal-decision.md) · [腕上入口与联测](specs/wf-watch-foundation.md) · [手表协议与计时](specs/wb-training-foundation.md)
 
