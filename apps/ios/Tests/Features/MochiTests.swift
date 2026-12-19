@@ -3,12 +3,14 @@ import Testing
 import UIKit
 @testable import LymmaPhone
 
-@MainActor @Test func characterPreviewsMatchTheTwelveBundledPortraits() throws {
+@MainActor @Test func characterPickerStartsWithMochiBeforeTheTwelvePreviews() throws {
     let portraits = CharacterPreview.catalog
-    #expect(portraits.map(\.name) == ["青柠", "布丁", "莓桃", "海盐", "云杉", "栗金",
+    #expect(portraits.map(\.name) == ["墨驰", "青柠", "布丁", "莓桃", "海盐", "云杉", "栗金",
                                     "轻羽", "芋圆", "霜刃", "赤焰", "抹茶", "蓝莓"])
+    #expect(portraits.map(\.id) == Array(0...12))
     for (index, item) in portraits.enumerated() {
-        #expect(item.imageName == String(format: "avatar-community-%02d", index + 1))
+        let expected = index == 0 ? "lymma-mochi-portrait" : String(format: "avatar-community-%02d", index)
+        #expect(item.imageName == expected)
         let image = try #require(UIImage(named: item.imageName)?.cgImage)
         #expect(image.width == 256 && image.height == 256)
     }

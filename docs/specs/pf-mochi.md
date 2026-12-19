@@ -16,15 +16,15 @@
 ### 形象选择
 
 - 首页只在形象窗口右上角提供 44 pt 圆形玻璃切换按钮。保留触摸旋转、回正和原有比例，不挤压角色与指标。关闭形象开关时一起隐藏。点击「我的形象」整块也可打开同一个系统面板，昵称和本人头像仍独立编辑。
-- 首次打开上方为墨驰的同源正面和「正在使用」。在下方按[角色编号](../../assets/avatars/README.md#社区头像参考)提供 01–12 共十二个头像，常规字号四列三行，浅深色都用白色圆底。只复用现有 `avatar-community-XX` 手机资源，不加入高清母图、背面或其他模型。
-- 点击其他头像只在面板内放大预览，并标明「暂不可用」。仅墨驰可用，不把二维头像当成三维模型，不落盘、不修改主页、个人照片或社群身份。点「回到墨驰」或关闭后重新进入回到正在使用的角色。关闭、下拉返回都保留之前的旋转角度。
+- 首次打开上方为墨驰的同源正面和「正在使用」。下方共 13 个头像，首位使用[墨驰正面头像](../../assets/avatars/mochi/mochi-portrait.png)的 256 × 256 手机版，其余按[角色编号](../../assets/avatars/README.md#社区头像参考)复用 `avatar-community-01` 至 `12`。常规字号五列三行，浅深色都用白色圆底。高清母图、背面和其他模型不随包分发。
+- 墨驰头像保留绿色描边和右下角圆勾，下面保留姓名。读屏只有墨驰标记为已选中。点击其他头像只在面板内放大预览，候选用日光黄描边并在上方标明「暂不可用」，绿色勾不移动。点首位墨驰、点「回到墨驰」或关闭重开均回到当前形象。重复点墨驰不取消选中。预览不落盘，不修改首页模型、旋转角度、个人照片或社群身份。
 - 短促过渡只用于当前预览和高亮。触感服从用户设置。减弱动态效果关闭自定义缩放，增强对比度、降低透明度使用相同操作。辅助大字减少列数，窄屏和横屏可以滚动，读屏说明姓名和可用状态。缺图显示系统人物轮廓，仍不能切换。
 
 ## 验收条件
 
 - 核对模型的尺寸、贴图、预算、朝向和包内路径。检查 iPhone 资源和独立模型加载，关闭首页开关或模型加载失败时仍能训练。
 - 在大小屏和浅深色检查站位、裁切、首屏指标与下方菜单。左右拖动看到真实侧面和背面，点击回正，纵向滑动不冲突。「我的」小窗保持正面。
-- 两个入口均能看到 12 个候选。验证首末编号、选择、返回、重开与关闭，确认选图只影响当前预览，退出后墨驰仍可旋转。隐藏首页形象时个人页入口保留。
+- 两个入口均能看到墨驰和 12 个候选。验证 13 张头像的顺序、分辨率与唯一选中状态。预览青柠、蓝莓时墨驰仍有绿勾，点击墨驰能恢复上方预览。复查重复点按、工具栏返回、关闭重开、退出后旋转及隐藏首页形象时的个人页入口。
 - 核对资源缺失、取消加载、前后台、读屏与减弱动态效果。记录签名构建、原位安装、模拟器测试和真机待验项。
 
 ## 执行记录
@@ -54,3 +54,11 @@
 - 工作目录运行 `make check` 通过 39 项，`make overlap BASE=origin/main` 零重叠，`git diff --check` 通过。完整 CI 的阶段和未完成的配对验收见[同期记录](pf-profile-showcase.md#全屏头像与年度点阵)。
 
 - `test-without-building -only-testing:PhoneUITests/FrontendTests/testProfileShowcase -only-testing:PhoneUITests/SettingsUITests/testAppearanceAndHome` 两项通过，开关关闭后首页的模型与双向箭头同时消失。核对两次提交的隔离候选，排除本机签名、手表方案以及并行的仓库工具与首页文档。候选的 `make check` 为 38 项通过，`make overlap BASE=origin/main` 零重叠。
+
+### 2026-12-19 · 标识当前形象
+
+- 用 `sips -Z 256` 从墨驰正面头像等比导出 [iPhone 头像](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-portrait.imageset/lymma-mochi-portrait.png)。不改变 01–12 的编号与用途。先添加资源顺序测试，确认原版缺少首位墨驰，接入后通过。
+- iPhone 17e 模拟器运行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS Simulator,id=<模拟器>' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test -only-testing:PhoneTests -only-testing:PhoneUITests/FrontendTests/testCharacterPicker -only-testing:PhoneUITests/HomeOverviewUITests/testMochiRotationAndReturn`。51 项单测与两项界面测试通过。两个入口打开同一面板，预览首尾候选时只有墨驰带选中语义，重复点击、点墨驰返回、从工具栏返回及重开均正常。
+- `test-without-building -only-testing:PhoneUITests/FrontendTests/testCharacterPicker` 在 17e 浅深色、SE 第三代默认字号和加大两档字号（同时开启增强对比度）均通过。复核[首位头像和绿勾](../../assets/previews/lymma-iphone/lymma-characters.png)与[预览圈](../../assets/previews/lymma-iphone/lymma-character-preview-dark.png)，小屏默认五列，大字三列，滚动可点末行。
+- `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination generic/platform=iOS build` 和 `codesign --verify --deep --strict` 通过。用 `xcrun assetutil --info` 确认包内 13 个头像和正面静帧齐全，唯一 USDZ 与原版相同。`xcrun devicectl` 原位覆盖安装至 iPhone 15 Pro Max 后启动，5 秒后进程仍在。交互验证使用 iOS 27.3 模拟器。真机手感、VoiceOver 和 iOS 18 运行未实测。
+- 工作目录执行 `make check` 通过 39 项。`make overlap BASE=origin/main` 相对 `be48766` 无重叠路径。`git diff --check` 通过。此次仅复测角色相关界面，未重跑完整双端 CI。

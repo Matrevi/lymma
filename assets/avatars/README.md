@@ -54,6 +54,8 @@
 | [三视图](./mochi/mochi-turnaround.png) | 正、侧、背并排对照 | 3072 × 1536 |
 | [人设卡](./mochi/mochi-sheet.png) | 头像、配色与三视图总览 | 2400 × 1280 |
 
+「选择形象」的首位使用[墨驰头像手机版](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-portrait.imageset/lymma-mochi-portrait.png)，由上表的正面头像等比导出为 256 × 256 像素。绿色圆勾由界面绘制。编号 01–12 仍对应原来的社区头像。
+
 ### 墨驰 R94 · 黑白训练服
 
 用 Blender 5.2.6 LTS 打开 [R94 母版](./mochi/mochi-r94.blend)。默认场景 `Mochi | Three views` 展示同一角色的正面、左侧和背面，切换至 `Scene` 可编辑角色。文件内嵌全部 21 张贴图。[对应渲染图](./mochi/mochi-r94-turnaround.png)为 1280 × 720 像素。手机端从单体场景派生[墨驰 R94 展示版](../../apps/ios/Resources/mochi-r94.usdz)，不包含骨架与棚拍场景。首页支持旋转，「我的形象」使用[同源正面渲染](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-front.imageset/lymma-mochi-front.png)。尺寸、性能预算与回退方案见[接入规格](../../docs/specs/pf-mochi.md)。

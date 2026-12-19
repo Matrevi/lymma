@@ -26,7 +26,7 @@
 
 [交互规格](../../docs/specs/pf-profile-showcase.md) · [浅深色对照稿](../../assets/previews/lymma-iphone/lymma-training-year-design.png) · [我的](Features/Profile/ProfileView.swift) · [徽章库](Features/Profile/BadgeLibrary.swift)
 
-- 右上角保留设置。点头像进入黑底全屏大图，可拍照、从相册选择或保存头像。点昵称单独编辑。昵称下的两个方格随辅助大字改为上下排列。左侧显示同一版墨驰的正面静帧。点击「我的形象」或首页形象窗口右上角的双向箭头，打开[形象选择](Features/DesignSystem/CharacterPicker.swift)。墨驰为当前三维角色，其余 12 个头像可放大浏览，关闭后保留原形象、视角和本人资料。装扮仍从下方列表进入。
+- 右上角保留设置。点头像进入黑底全屏大图，可拍照、从相册选择或保存头像。点昵称单独编辑。昵称下的两个方格随辅助大字改为上下排列。左侧显示同一版墨驰的正面静帧。点击「我的形象」或首页形象窗口右上角的双向箭头，打开[形象选择](Features/DesignSystem/CharacterPicker.swift)。首位墨驰的绿勾表示正在使用。其余 12 个头像可放大浏览，黄圈表示正在预览。点墨驰回到当前形象，关闭后保留原形象、视角和本人资料。装扮仍从下方列表进入。
 - [已自律](Features/Profile/TrainingYearView.swift)按日展示全年训练，选择年份可查看往年记录。点阵按周排列，轻点可打开当月的逐日清单。天数按有确认记录的本地日期去重。颜色表示与本人过去 28 天同一动作相比的训练量，算法和缺测规则见[点阵规格](../../docs/specs/pf-profile-showcase.md#训练强度点阵)。
 - 年度点阵下方首行进入[我的空间](Features/Profile/ProfileSpaceView.swift)。点右上角照片按钮更改封面。点头像可以用系统相机前后镜头拍照，或从系统相册选一张。确认取景后替换，重新点开可恢复默认。点签名可以修改或清空，最多 60 个字符。签名和处理后的图片保存在本机，不上传，不写入日记。仅在主动点「保存头像」时申请向相册添加一张图片。隔离日记下只在内存预览。
 - 右侧按星级优先叠放最多三枚已获得徽章，第一枚居中。点整块进入[徽章库](../../assets/previews/lymma-iphone/lymma-achievements-design.png)，彩色已获得排在灰色未获得之前。两种都可点开，在大图下方查看解锁条件。轻拖大图可改变倾角和反光，松手回正。

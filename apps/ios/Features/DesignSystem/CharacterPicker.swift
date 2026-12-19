@@ -1,14 +1,18 @@
 import SwiftUI
 
-/// 这些图像只有二维头像。预览不持有或修改用户正在使用的三维形象。
+/// 墨驰是唯一可用的三维形象。浏览其他头像只改变面板预览。
 struct CharacterPreview: Identifiable, Equatable {
     let id: Int
     let name: String
-    var imageName: String { String(format: "avatar-community-%02d", id) }
+    let imageName: String
 
-    static let catalog = ["青柠", "布丁", "莓桃", "海盐", "云杉", "栗金",
-                          "轻羽", "芋圆", "霜刃", "赤焰", "抹茶", "蓝莓"]
-        .enumerated().map { CharacterPreview(id: $0.offset + 1, name: $0.element) }
+    static let mochi = CharacterPreview(id: 0, name: "墨驰", imageName: "lymma-mochi-portrait")
+    static let catalog = [mochi] + [
+        "青柠", "布丁", "莓桃", "海盐", "云杉", "栗金",
+        "轻羽", "芋圆", "霜刃", "赤焰", "抹茶", "蓝莓"
+    ].enumerated().map { index, name in
+        CharacterPreview(id: index + 1, name: name, imageName: String(format: "avatar-community-%02d", index + 1))
+    }
 }
 
 struct CharacterPickerButton<Label: View>: View {
@@ -18,7 +22,7 @@ struct CharacterPickerButton<Label: View>: View {
     var body: some View {
         Button { showing = true } label: { label() }
             .buttonStyle(.plain)
-            .accessibilityValue("墨驰")
+            .accessibilityValue(CharacterPreview.mochi.name)
             .accessibilityHint("选择形象")
             .sheet(isPresented: $showing) { CharacterPicker() }
     }
@@ -30,7 +34,7 @@ private struct CharacterPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.verticalSizeClass) private var heightClass
-    @State private var preview: CharacterPreview?
+    @State private var preview = CharacterPreview.mochi
 
     var body: some View {
         NavigationStack {
@@ -66,9 +70,9 @@ private struct CharacterPicker: View {
                     Button("关闭", systemImage: "xmark") { dismiss() }
                         .accessibilityIdentifier("closeCharacters")
                 }
-                if preview != nil {
+                if preview != .mochi {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("回到墨驰") { preview = nil }
+                        Button("回到墨驰") { preview = .mochi }
                             .accessibilityIdentifier("returnMochi")
                     }
                 }
@@ -78,28 +82,28 @@ private struct CharacterPicker: View {
     }
 
     private var header: some View {
-        let name = preview?.name ?? "墨驰"
-        let status = preview == nil ? "正在使用" : "暂不可用"
+        let isCurrent = preview == .mochi
+        let status = isCurrent ? "正在使用" : "暂不可用"
         return VStack(spacing: 8) {
             ZStack {
-                if let preview {
+                if isCurrent {
+                    MochiStage { MochiPortrait() }
+                } else {
                     portrait(preview).padding(8).id(preview.id)
                         .transition(.opacity.combined(with: .scale(scale: 0.93)))
-                } else {
-                    MochiStage { MochiPortrait() }
                 }
             }
-            .frame(height: heightClass == .compact ? 130 : 172)
+            .frame(height: heightClass == .compact ? 130 : 210)
             .accessibilityHidden(true)
             .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: preview)
             HStack(spacing: 10) {
-                Text(name).font(.title2.bold())
-                Label(status, systemImage: preview == nil ? "checkmark.circle.fill" : "lock.fill")
+                Text(preview.name).font(.title2.bold())
+                Label(status, systemImage: isCurrent ? "checkmark.circle.fill" : "lock.fill")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(isCurrent ? Palette.success : Palette.muted)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name)，\(status)")
+            .accessibilityLabel("\(preview.name)，\(status)")
             .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("characterPreview")
         }
@@ -108,34 +112,53 @@ private struct CharacterPicker: View {
     }
 
     private var portraits: some View {
-        let count = size.isAccessibilitySize ? 2 : (size >= .xxLarge ? 3 : 4)
+        let count = size.isAccessibilitySize ? 2 : (size >= .xxLarge ? 3 : 5)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: count), spacing: 16) {
             ForEach(CharacterPreview.catalog) { item in
-                Button {
-                    preview = item
-                } label: {
-                    VStack(spacing: 7) {
-                        portrait(item)
-                            .frame(maxWidth: 80)
-                            .overlay {
-                                Circle().strokeBorder(Palette.sun, lineWidth: preview == item ? 3 : 0)
-                                    .opacity(preview == item ? 1 : 0)
-                            }
-                            .scaleEffect(preview == item && !reduceMotion ? 1.04 : 1)
-                        Text(item.name).font(.subheadline.weight(preview == item ? .bold : .medium))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.name)
-                .accessibilityValue(preview == item ? "预览中，暂不可用" : "仅可预览")
-                .accessibilityHint("查看角色头像")
-                .accessibilityIdentifier("previewCharacter-\(item.id)")
+                portraitButton(item)
             }
         }
         .padding(.vertical, 8)
         .frame(maxWidth: 520)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: preview)
+    }
+
+    private func portraitButton(_ item: CharacterPreview) -> some View {
+        let selected = item == .mochi
+        let previewing = !selected && preview == item
+        return Button { preview = item } label: {
+            VStack(spacing: 7) {
+                portrait(item)
+                    .frame(maxWidth: 80)
+                    .overlay {
+                        if selected || previewing {
+                            Circle().strokeBorder(selected ? Palette.success : Palette.sun, lineWidth: 2.5)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .black))
+                                .foregroundStyle(Palette.homeCanvas)
+                                .frame(width: 19, height: 19)
+                                .background(Palette.success, in: Circle())
+                                .padding(2)
+                                .background(Palette.homeCanvas, in: Circle())
+                        }
+                    }
+                    .scaleEffect(previewing && !reduceMotion ? 1.04 : 1)
+                Text(item.name)
+                    .font(.subheadline.weight(selected || previewing ? .bold : .medium))
+                    .foregroundStyle(selected ? Palette.success : Color.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selected ? "正在使用" : (previewing ? "预览中，暂不可用" : "仅可预览"))
+        .accessibilityHint(selected ? "查看当前形象" : "查看角色头像")
+        .accessibilityIdentifier("previewCharacter-\(item.id)")
     }
 
     private func portrait(_ item: CharacterPreview) -> some View {
