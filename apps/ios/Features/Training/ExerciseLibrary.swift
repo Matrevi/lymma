@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct ExerciseLibrary: View {
-    let start: (Exercise) -> Void
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,8 +20,7 @@ struct ExerciseLibrary: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 searchAndPlan
-                quickActions
-                SectionHeading(title: "动作库") {
+                SectionHeading(title: "选择动作") {
                     Menu {
                         Button("全部部位") { region = nil }
                         ForEach(Set(Exercise.allCases.map(\.region)).sorted(), id: \.self) { part in
@@ -61,7 +59,7 @@ struct ExerciseLibrary: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("动作库")
         .scrollDismissesKeyboard(.interactively)
         .cartBar {
             if !searching {
@@ -174,40 +172,6 @@ struct ExerciseLibrary: View {
         .accessibilityValue("\(count) 个动作")
     }
 
-    private var quickActions: some View {
-        let stacked = size >= .xxLarge
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            Menu {
-                ForEach(Exercise.allCases) { exercise in
-                    NavigationLink(exercise.title, value: PhoneRoute.preparation(PlanEntry(exercise: exercise)))
-                }
-            } label: {
-                Label("相机计次", systemImage: "viewfinder")
-                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("chooseCamera")
-            .accessibilityHint("选择动作，进入计次准备")
-            if stacked {
-                Divider().padding(.horizontal, 16)
-            } else {
-                Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 24)
-            }
-            Menu {
-                ForEach(Exercise.allCases) { exercise in
-                    Button(exercise.title) { start(exercise) }
-                        .accessibilityIdentifier(exercise.journalID == nil ? "manual." + exercise.id : "manual.journal")
-                }
-            } label: {
-                Label("手动记录", systemImage: "square.and.pencil")
-                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("startManual")
-        }
-        .font(.headline)
-        .buttonStyle(.plain)
-        .actionSurface(in: .rect(cornerRadius: stacked ? 24 : 32))
-    }
 }
 
 private extension View {

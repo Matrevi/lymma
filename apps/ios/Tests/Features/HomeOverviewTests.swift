@@ -105,6 +105,6 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     #expect(next.goals.split == .five)
     #expect(next.plan(for: .now, focus: .shoulders).first?.exercise == .raise)
     #expect(next.plan(for: .now, focus: .back).first?.exercise == .row)
-    next.plans[Calendar.current.startOfDay(for: .now)] = [PlanEntry(exercise: .curl), PlanEntry(exercise: .press)]
+    #expect(next.saveSchedule([.now: DayPlan(entries: [PlanEntry(exercise: .curl), PlanEntry(exercise: .press)])]))
     #expect(next.plan(for: .now, focus: .legs).count == 2)
 }

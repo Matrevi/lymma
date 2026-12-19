@@ -43,8 +43,8 @@ struct TodayView: View {
                         EnergyLine(progress: energy, weather: session.preferences.weather ? .today : nil, stacked: stacked)
                             .frame(minHeight: roomy ? 66 : 62)
                         Divider()
-                        DailyPlanLine(entries: session.plan(for: today, focus: progress?.focus),
-                                      focus: progress?.focus, stacked: stacked)
+                        DailyPlanLine(plan: session.dayPlan(today, today: today, focus: progress?.focus) ?? DayPlan(),
+                                      today: today, stacked: stacked)
                             .padding(.vertical, 6)
                         Divider()
                         WeekLine(progress: progress, goals: session.goals, stacked: stacked)
@@ -133,19 +133,11 @@ private struct HomeHeader: View {
 }
 
 private struct DailyPlanLine: View {
-    let entries: [PlanEntry]
-    let focus: TrainingFocus?
+    let plan: DayPlan
+    let today: Date
     let stacked: Bool
     private var destination: PhoneRoute {
-        if entries.count > 1 { return .todayPlan }
-        return entries.first.map(PhoneRoute.preparation) ?? .cart
-    }
-
-    private var title: String {
-        if entries.isEmpty { return focus.map { $0.rawValue + "训练" } ?? "自由训练" }
-        let regions = Set(entries.map(\.exercise.region))
-        if let region = regions.first, regions.count == 1 { return region + "训练" }
-        return regions.isSubset(of: ["胸部", "肩部", "背部", "手臂"]) ? "上肢训练" : "全身训练"
+        plan.entries.isEmpty ? .sportCalendar(today) : plan.startRoute
     }
 
     var body: some View {
@@ -159,9 +151,9 @@ private struct DailyPlanLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             NavigationLink(value: destination) {
                 HStack(spacing: 6) {
-                    Image(systemName: entries.isEmpty ? "plus" : "play.fill")
+                    Image(systemName: plan.entries.isEmpty ? "pencil" : "play.fill")
                         .font(.subheadline.bold())
-                    Text(entries.isEmpty ? "安排动作" : "开始训练")
+                    Text(plan.entries.isEmpty ? "编辑计划" : "开始训练")
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -173,6 +165,6 @@ private struct DailyPlanLine: View {
 
     @ViewBuilder private var direction: some View {
         Text("今日计划").font(.body).foregroundStyle(Palette.muted)
-        Text(title).font(.headline).accessibilityIdentifier("planDirection")
+        Text(plan.displayTitle).font(.headline).accessibilityIdentifier("planDirection")
     }
 }

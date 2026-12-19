@@ -6,7 +6,7 @@ struct CartView: View {
     @State private var date = Date.now
     @State private var ignored = false
     @State private var confirmReplacement = false
-    @State private var added = false
+    @State private var failed = false
 
     var body: some View {
         @Bindable var session = session
@@ -32,7 +32,7 @@ struct CartView: View {
             } header: {
                 Text("\(session.cart.entries.count) 个动作 · \(session.cart.entries.reduce(0) { $0 + $1.sets }) 组")
             } footer: {
-                Text("计划预览仅保留至本次应用退出，不会修改训练记录。")
+                Text("保存后会更新当天的安排，已完成的训练记录不受影响。")
             }
             if session.cart.suggestsPressFirst && !ignored {
                 Section("计划建议") {
@@ -45,7 +45,7 @@ struct CartView: View {
             if let first = session.cart.entries.first {
                 Section {
                     Button("保存到周计划") {
-                        if session.plans[Calendar.current.startOfDay(for: date)] != nil {
+                        if session.dayPlan(date, focus: session.goals.cycle.first) != nil {
                             confirmReplacement = true
                         } else { save() }
                     }
@@ -57,18 +57,18 @@ struct CartView: View {
         }
         .navigationTitle("训练计划车")
         .toolbar { EditButton() }
-        .confirmationDialog("替换这一天的预览计划？", isPresented: $confirmReplacement, titleVisibility: .visible) {
+        .confirmationDialog("替换这一天的计划？", isPresented: $confirmReplacement, titleVisibility: .visible) {
             Button("替换计划") { save() }
             Button("取消", role: .cancel) {}
         }
-        .alert("已更新本次会话的周计划", isPresented: $added) {
-            Button("完成") { dismiss() }
+        .alert("无法保存，请检查本机计划", isPresented: $failed) {
+            Button("好", role: .cancel) {}
         }
     }
 
     private func save() {
-        session.plans[Calendar.current.startOfDay(for: date)] = session.cart.entries
-        added = true
+        if session.saveSchedule([date: DayPlan(entries: session.cart.entries)]) { dismiss() }
+        else { failed = true }
     }
 }
 
@@ -106,11 +106,13 @@ struct WeeklyPlanView: View {
             }
             DatePicker("选择日期", selection: $date, displayedComponents: .date)
             ForEach(TrainingDates.days(in: TrainingDates.week(date)), id: \.self) { day in
-                let entries = session.plan(for: day, focus: focus)
+                let plan = session.dayPlan(day, focus: focus)
+                let entries = plan?.entries ?? []
                 Section {
-                    if entries.isEmpty {
-                        Text("未安排").foregroundStyle(Palette.muted)
-                    } else {
+                    NavigationLink(value: PhoneRoute.sportCalendar(day)) {
+                        Text(plan?.displayTitle ?? "未安排").font(.headline)
+                    }
+                    if !entries.isEmpty {
                         ForEach(entries) { item in
                             NavigationLink(value: PhoneRoute.preparation(item)) {
                                 Text(item.exercise.title)

@@ -42,7 +42,9 @@ struct PhoneRoot: View {
                 }
             }
             Tab("运动", systemImage: "dumbbell", value: .exercise) {
-                stack($exercisePath) { ExerciseLibrary(start: start) }
+                stack($exercisePath) {
+                    SportDashboard(today: today, records: records, focus: progress?.focus, start: start)
+                }
             }
             Tab("饮食", systemImage: "fork.knife", value: .nutrition) {
                 NavigationStack { NutritionView() }
@@ -133,7 +135,7 @@ struct PhoneRoot: View {
                     destination(route).toolbar(.visible, for: .navigationBar)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings)
-                                 || route == .badges || route == .space
+                                 || route == .badges || route == .space || route.hidesSportTabs
                                  ? .hidden : .automatic, for: .tabBar)
                 }
         }
@@ -150,6 +152,9 @@ struct PhoneRoot: View {
                     ExerciseLabel(exercise: entry.exercise, detail: "\(entry.sets) 组 × \(entry.reps) 次")
                 }
             }.navigationTitle("今日计划")
+        case .library: ExerciseLibrary()
+        case .sportCalendar(let date):
+            SportCalendarView(date: date, today: today, records: records, focus: progress?.focus)
         case .cart: CartView()
         case .preparation(let entry):
             PreparationView(entry: entry, start: start, front: session.preferences.frontCamera)

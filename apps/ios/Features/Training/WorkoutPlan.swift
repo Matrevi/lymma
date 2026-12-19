@@ -37,7 +37,7 @@ enum ExerciseCategory: String, CaseIterable {
     case frequent = "常用", bodyweight = "徒手", dumbbells = "哑铃", cardio = "有氧"
 }
 
-enum Exercise: String, CaseIterable, Identifiable {
+enum Exercise: String, CaseIterable, Identifiable, Codable {
     case rope, curl, press, crunch, row, jack, squat, raise, pushUp, calf, highKnees
     var id: String { rawValue }
 
@@ -116,7 +116,7 @@ enum Exercise: String, CaseIterable, Identifiable {
     }
 }
 
-struct PlanEntry: Identifiable, Hashable {
+struct PlanEntry: Identifiable, Hashable, Codable {
     let exercise: Exercise
     var sets = 3
     var reps = 8
@@ -146,7 +146,7 @@ struct WorkoutCart {
     }
 }
 
-/// 只持久化用户确认的目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
+/// 本机保留确认的日程、目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
     private let defaults: UserDefaults?
@@ -167,6 +167,7 @@ final class FrontendSession {
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        schedule = WorkoutSchedule(defaults: defaults)
         preferences = PhonePreferences.load(from: defaults)
         badgeDisplay = BadgeDisplay.load(from: defaults)
         waterPlan = HydrationPlan.load(from: defaults)
@@ -188,7 +189,7 @@ final class FrontendSession {
     }
 
     var cart = WorkoutCart()
-    var plans: [Date: [PlanEntry]] = [:]
+    private(set) var schedule: WorkoutSchedule
     var energy = EnergyReading.sample
     var nickname = "林一"
     var badgeDisplay: BadgeDisplay {
@@ -199,15 +200,25 @@ final class FrontendSession {
     var followedAuthors: Set<PostAuthor> = [.ye, .ji, .chen]
     var joinedCircles: Set<TrainingCircle> = []
 
-    func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
-        let calendar = Calendar.current
-        if let saved = plans[calendar.startOfDay(for: date)] { return saved }
-        guard calendar.isDateInToday(date), let focus else { return [] }
-        return focus.exercises.map { PlanEntry(exercise: $0) }
+    func dayPlan(_ date: Date, today: Date = .now, focus: TrainingFocus?) -> DayPlan? {
+        schedule.day(date, today: today, focus: focus)
     }
+
+    func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
+        dayPlan(date, focus: focus)?.entries ?? []
+    }
+
+    func saveSchedule(_ changes: [Date: DayPlan]) -> Bool { schedule.save(changes) }
+    func clearDay(_ date: Date) -> Bool { schedule.clear(date) }
 }
 
 enum PhoneRoute: Hashable {
     case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
+    case library, sportCalendar(Date)
+
+    var hidesSportTabs: Bool {
+        if case .sportCalendar = self { return true }
+        return false
+    }
 }

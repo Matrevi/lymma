@@ -35,13 +35,13 @@ final class FrontendTests: XCTestCase {
             XCTAssertLessThanOrEqual(leading.frame.maxX, trailing.frame.minX)
         }
 
-        let search = app.textFields["exerciseSearch"]
+        let month = app.buttons["sportMonth"]
         let plan = app.buttons["周计划"]
-        checkRow("运动", search, plan)
+        checkRow("运动", month, plan)
         plan.tap()
         XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 4))
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        XCTAssertTrue(month.waitForExistence(timeout: 4))
 
         checkRow("社群", app.buttons["关注"], app.buttons["bookmarksOnly"])
         for name in ["关注", "推荐", "圈子"] {
@@ -114,7 +114,8 @@ final class FrontendTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 10))
         app.tabBars.buttons["运动"].tap()
-        XCTAssertTrue(app.buttons["openCart"].isHittable)
+        app.buttons["openLibrary"].tap()
+        XCTAssertTrue(app.buttons["openCart"].waitForExistence(timeout: 5))
         app.buttons["有氧"].tap()
         XCTAssertTrue(app.buttons["add.rope"].exists)
         XCTAssertFalse(app.buttons["add.curl"].exists)
