@@ -29,6 +29,18 @@ struct RestCountdown: Equatable {
         self.overtime = max(0, e - t)
     }
 
+    /// 边缘倒计时线的语义色调：倒数全程（含剩余不足 10 秒）保持活跃色（日光黄），走到 0（含超时）切为已达成色（已保存绿）。
+    enum LineTone: Equatable {
+        case active
+        case reached
+    }
+
+    /// 倒计时主数字的语义色调：倒数阶段保持白色，走到 0（含超时）切为已达成色（已保存绿）。
+    enum DigitTone: Equatable {
+        case active
+        case reached
+    }
+
     /// 已经倒数到 0（含超时）
     var reached: Bool { remaining <= 0 }
     var isOvertime: Bool { overtime > 0 }
@@ -36,4 +48,6 @@ struct RestCountdown: Equatable {
     var isWarning: Bool { !reached && remaining <= Self.warnSeconds }
     /// 环形进度：满圈 1 走到空 0
     var progress: Double { target > 0 ? min(1, remaining / target) : 0 }
+    var lineTone: LineTone { reached ? .reached : .active }
+    var digitTone: DigitTone { reached ? .reached : .active }
 }

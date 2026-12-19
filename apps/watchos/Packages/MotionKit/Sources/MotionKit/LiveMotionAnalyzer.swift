@@ -71,6 +71,22 @@ public final class LiveMotionAnalyzer {
         energyAlpha = 1 - exp(-1 / (0.7 * sampleRate))
     }
 
+    /// 手动结束当前组时重置组内状态：立刻退出 `inSet` 并清空半周期与速度缓存，
+    /// 避免点击「完成本组」后的放手动作被误计为新一组次数。不改动累计 `repCount` / `setCount`。
+    public func endCurrentSet() {
+        snapshot.inSet = false
+        repsInCurrentSet = 0
+        snapshot.repsInSet = 0
+        belowFor = 0
+        aboveFor = 0
+        phaseUp = nil
+        halfCycles = 0
+        velocity = 0
+        ampV = 0
+        repPeakAccel = 0
+        repPeakVel = 0
+    }
+
     /// 训练结束时调用：收尾进行中的组。
     public func finish() {
         if snapshot.inSet, repsInCurrentSet > 0 { snapshot.setCount += 1 }

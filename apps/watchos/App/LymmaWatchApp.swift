@@ -26,6 +26,22 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
             await WorkoutManager.shared.start(configuration: workoutConfiguration)
         }
     }
+
+    /// 响应系统后台快照刷新，配合 RootView 的离线纯黑遮罩，防止关闭后再次冷启动闪现旧页面缓存。
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            switch task {
+            case let snapshotTask as WKSnapshotRefreshBackgroundTask:
+                snapshotTask.setTaskCompleted(
+                    restoredDefaultState: true,
+                    estimatedSnapshotExpiration: .distantFuture,
+                    userInfo: nil
+                )
+            default:
+                task.setTaskCompletedWithSnapshot(false)
+            }
+        }
+    }
 }
 
 /// 每个进程只播放一次启动动画。
@@ -78,7 +94,15 @@ enum WatchDeepLink: Equatable, Sendable {
 
 struct RootView: View {
     @EnvironmentObject private var workout: WorkoutManager
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isLuminanceReduced) private var lowPower
     @State private var showSplash: Bool
+
+    /// 离开前台且并非 Always-On 腕落时覆盖纯黑底（与冷启动动画首帧一致），
+    /// 避免 watchOS 系统快照缓存关闭前的页面、导致二次冷启动先闪旧页面再跳开机动画。
+    static func showsLaunchSnapshotBackdrop(scenePhase: ScenePhase, lowPower: Bool, showSplash: Bool) -> Bool {
+        !showSplash && !lowPower && scenePhase != .active
+    }
 
     init() {
         // 冷启动且没有开启「减弱动态效果」才播放。iPhone 远程唤起并开始训练时同样播放：
@@ -90,6 +114,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
+            Color.black.ignoresSafeArea()
             switch workout.phase {
             case .idle, .starting:
                 // 动画结束后才出现开始页，它自己的入场动画随后播放
@@ -103,6 +128,12 @@ struct RootView: View {
                 LaunchSplash(onFinish: dismissSplash)
                     .transition(.opacity.combined(with: .scale(scale: 1.12)))
                     .zIndex(1)
+            }
+            if Self.showsLaunchSnapshotBackdrop(scenePhase: scenePhase, lowPower: lowPower, showSplash: showSplash) {
+                Color.black
+                    .ignoresSafeArea()
+                    .zIndex(2)
+                    .transaction { $0.animation = nil }
             }
         }
         .onOpenURL { handleDeepLink($0) }

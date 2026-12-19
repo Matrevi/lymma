@@ -34,8 +34,8 @@
   - `.manualOnly`（「仅手动」）：自动忽略算法切组事件，仅累计本组次数，由用户点击「完成本组」切换休息、点击「结束休息」或开始新动作计次后进入下一组。
 - **水位线防重（`closedRepCountWatermark`）**：
   - 当前组显示次数恒为 `displayedRepsInSet = max(0, live.repCount - closedRepCountWatermark)`；当前组序号为 `completedSetsCount + 1`。
-  - 当用户手动点击「完成本组」（`completeCurrentSetManually()`，要求 `displayedRepsInSet > 0`）或 `.sensitive` 提前切组时，立即更新 `closedRepCountWatermark = live.repCount`、将本组次数写入 `setRepsHistory`、触发完成徽章并启动休息计时；若 `LiveMotionAnalyzer` 数秒后对该同一组补发 `setCount += 1`（此时 `snap.repCount == closedRepCountWatermark`），自动判为已结组并忽略，绝不重复入组或重置休息计时。
-  - 当新组产生首次新计次（`snap.repCount > closedRepCountWatermark`）或用户点击「结束休息 / 开始下一组」（`endRestManually()`）时，立即清除休息计时并回到训练态。
+  - 当用户手动点击「完成本组」（`completeCurrentSetManually()`，要求 `displayedRepsInSet > 0`）或 `.sensitive` 提前切组时，立即更新 `closedRepCountWatermark = live.repCount`、将本组次数写入 `setRepsHistory`、触发完成徽章并启动休息计时；同时通知 `LiveMotionAnalyzer` 退出当前组并清空半周期缓存。若 `LiveMotionAnalyzer` 数秒后对该同一组补发 `setCount += 1`（此时 `snap.repCount == closedRepCountWatermark`），自动判为已结组并忽略，绝不重复入组或重置休息计时。
+  - **防误退出休息（真机实测加固）**：进入休息后的 `5.0 s` 缓冲期内（覆盖完成徽章展示、高频批量传感器 `CMBatchedSensorManager` 的 1 秒延迟批次与点击「完成本组」后的放手余振），任何尾随计次自动吸收至 `closedRepCountWatermark` 不打断休息；缓冲期后过滤峰值速度低于 `0.22 m/s` 的微弱手腕晃动，需在 `8.0 s` 窗口内连续确认 `3` 次有效动作才自动退出休息（保留这 3 次计次进入下一组），孤立误触（如抬腕看表、喝水、走动）不退出休息并在 `8.0 s` 后吸收；用户点击「跳过休息 / 开始下一组」（`endRestManually()`）则不受缓冲期限制立即退出休息并吸收未确认杂波。
 - **暂停冻结休息计时**：
   - 训练进入 `.paused` 时记录 `restPausedAt`，暂停期间 `restElapsed(at:)` 返回冻结值不再增长；恢复 `.running` 时累加 `restPausedAccum` 后平滑续计。
 - **界面操作**：
@@ -100,3 +100,4 @@
 - 同一暂停边界也适用于 LocationTracker。入口收到暂停后停止请求位置，恢复时以系统回调时间为下限，旧坐标不得传给 HKWorkoutRouteBuilder 或 LiveLink。位置采用绝对时间，运动帧采用开机时钟，分别维护边界。
 - 收尾时降采样读取的原始帧数必须等于录制器接受的帧数。数量不符时不把截短文件宣称为完整，也不清理原始文件；下一次激活仍可按已恢复训练处理。空间耗尽和强退仍须实际故障注入。
 - 2026-12-19，合并 a6ef072 的测试后，首次复验 14 项、界面 1 项通过。调整隔离及暂停门控，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -destination "platform=watchOS Simulator,id=$WATCH_SIMULATOR_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test -parallel-testing-enabled NO` 在 Series 10 (46mm) 模拟器上 通过 15 项与 1 项冷启动界面测试。覆盖相同会话重复结束、健康和历史结果组合、排队两阶段失败与重试、文件排除备份和迟到帧。watchOS 通用未签名构建通过，仍缺实际 HealthKit、GPS、运动采样、断连恢复和低电量验证。
+- 2026-12-20，Apple Watch Series 10 真机实测组间休息防瞬退加固：新增 `LiveMotionAnalyzer.endCurrentSet()` 与 `ManualSetResetFlag`，并将 `WorkoutRestTracker` 升级为 `5.0 s` 入休缓冲期 + 过滤 `< 0.22 m/s` 微弱手腕晃动 + `8.0 s` 内连续 `3` 次有效动作确认退出（同时收尾吸收未确认杂波）。`MotionKit` `swift test` 26/26 通过，`WorkoutRestTracker` 宿主机断言、`lymma-watch`（watchOS + Simulator `build-for-testing`）、`lymma`（iOS）与 `make check` 均通过；最终包待手表亮屏安装后补真机实测确认。

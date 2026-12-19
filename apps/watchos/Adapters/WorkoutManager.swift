@@ -86,6 +86,28 @@ struct WorkoutSaveResult {
     }
 }
 
+/// 跨采集线程与主线程的轻量一次性标志，用于手动「完成本组」后在采集线程重置分析器组内状态。
+private final class ManualSetResetFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending = false
+
+    func request() {
+        lock.withLock { pending = true }
+    }
+
+    func clear() {
+        lock.withLock { pending = false }
+    }
+
+    func consume() -> Bool {
+        lock.withLock {
+            guard pending else { return false }
+            pending = false
+            return true
+        }
+    }
+}
+
 @MainActor
 final class WorkoutManager: NSObject, ObservableObject {
     static let shared = WorkoutManager()
@@ -158,6 +180,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private let pedometer = CMPedometer()
     private let recorder = MotionRecorder()
     private var analyzer: LiveMotionAnalyzer?
+    private let manualSetResetFlag = ManualSetResetFlag()
     private var restTracker: WorkoutRestTracker
     private let historyStore = WorkoutHistoryStore()
     private var sessionID = UUID()
@@ -222,6 +245,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     func completeCurrentSetManually() {
         guard canCompleteSetManually else { return }
+        manualSetResetFlag.request()
         let update = restTracker.completeCurrentSetManually(at: Date())
         syncRestTrackerState()
         applyRestTrackerUpdate(update)
@@ -482,6 +506,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     private func resetLiveState() {
         live = LiveSnapshot()
+        manualSetResetFlag.clear()
         restTracker.reset()
         restTracker.mode = restDetectionMode
         completedSetsCount = 0
@@ -569,8 +594,12 @@ final class WorkoutManager: NSObject, ObservableObject {
         var pendingWave: [(Double, Double, Double)] = []
         var meter = RateMeter()
         let recordingID = sessionID
+        let resetFlag = manualSetResetFlag
         recorder.onSample = { [weak self] s in
             LiveLinkSender.shared.offer(s)
+            if resetFlag.consume() {
+                analyzer.endCurrentSet()
+            }
             let counted = analyzer.process(s)
             meter.tick(s.t)
             LiveStreamer.shared.offer(mode: "workout", sample: s, rate: meter.rate, snapshot: analyzer.snapshot)

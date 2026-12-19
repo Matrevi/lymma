@@ -35,7 +35,8 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
 
 ### 异常
 
-- 动画中途 App 进入后台（`scenePhase != .active`）：立即结束启动动画，回来后直接显示开始页，不重播。
+- 动画中途 App 进入后台（`startedAt != nil && scenePhase != .active`）：立即结束启动动画，回来后直接显示对应页面，不重播；冷启动刚唤醒时的 `.background → .inactive → .active` 阶段过渡不得在动画未开始前误取消。
+- 防二次打开闪现关闭前页面（watchOS 系统快照缓存处理）：当 App 离开前台且并非 Always-On 腕落（`!showSplash && !lowPower && scenePhase != .active`）时，`RootView` 立即以无动画纯黑 OLED 画面（`#000000`，与启动动画 `t = 0` 首帧一致）遮罩页面，且 `WatchAppDelegate` 实现 `handle(_ backgroundTasks:)` 完成 `WKSnapshotRefreshBackgroundTask`（`restoredDefaultState: true`），确保进程关闭后再次冷启动时不再先闪出关闭前缓存页面再跳到开机动画；Always-On 腕落期间不遮罩。
 - 动画中途手腕放下（`isLuminanceReduced == true`）：立即结束启动动画，不继续高帧率绘制。
 - 动画不影响训练：训练开始、传感器启动不等动画结束，且全流程零主动触感。
 
@@ -45,7 +46,7 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
 2. 轻点屏幕任意位置可立即跳过。
 3. iPhone 远程唤起并开始训练：动画照常播放（不会被训练状态变化打断），训练同时在后台开始；动画结束后露出训练页。
 4. 开启减弱动态效果、Always-On 或中途退到后台：不播放或立即结束，不重播。
-5. 每个进程只播放一次，回到前台不重播，且 `apps/watchos` 中不再包含浅色模式启动动画或 `apps/ios` 改动。
+5. 每个进程只播放一次，回到前台不重播；关闭/划掉 App 后再次冷启动不闪现关闭前缓存页面（离开前台非 AOD 时切纯黑快照遮罩且处理 `WKSnapshotRefreshBackgroundTask`），且 `apps/watchos` 中不再包含浅色模式启动动画或 `apps/ios` 改动。
 6. 代码中除 `LymmaColor` 定义外不散落自定义 RGB 颜色；动画几何与时间线由纯确定性模型 `LymmaLaunchTimeline` 驱动并覆盖单元测试（静止与官方 SVG 顶点一致、L 底座稳固、`2.89 s` 完整展开与字标可见）。
 7. `lymma-watch`（`generic/platform=watchOS` 与 `watchOS Simulator` `build-for-testing`）与 `lymma`（`generic/platform=iOS`）均 `CODE_SIGNING_ALLOWED=NO` 编译成功且零错误。
 8. 在 watchOS 模拟器或真机上冷启动核对各阶段画面、跳过与过渡流畅度。
@@ -64,3 +65,8 @@ Apple Watch 无浅色模式，因此仅保留深色 OLED（`#000000`）版本，
   - 同时修改 `BrandLaunchSplash.swift`：任务改为随 `scenePhase` 重启。刚启动（尤其是 iPhone 远程唤起）时场景常常还是非活动状态，先等最多 1 秒让它变成活动再播放，等不到才跳过；原来是一启动发现非活动就立即跳过，并用掉“每进程一次”的机会。
   - 验证：模拟器（Series 10 46mm）用临时入口在启动 0.3 秒后把状态切到训练中来模拟远程唤起，连拍确认动画（小马、发带、字标）完整播放，没有被打断，训练页在动画下面淡入；`lymma-watch`（`generic/platform=watchOS`）与 `lymma`（`generic/platform=iOS`）均 `CODE_SIGNING_ALLOWED=NO` 编译成功；手表单元测试 10 项通过。临时入口已清除。
   - 未验证：真机上从 iPhone 唤起时的实际表现（场景是否在 1 秒内变为活动、屏幕是否亮着）；`startWatchApp` 的启动路径我只用状态切换模拟，没有真正走一遍。
+- 2026-12-20，Apple Watch Series 10 真机反馈二次打开先闪现关闭前缓存页面再跳开机动画，修复如下：
+  - [LymmaWatchApp.swift](../../apps/watchos/App/LymmaWatchApp.swift)：`RootView` 新增 `showsLaunchSnapshotBackdrop(scenePhase:lowPower:showSplash:)`，在离开前台且非 Always-On 腕落、非播启动动画时无动画覆盖纯黑 OLED 底（与 `LaunchSplash` 首帧一致），并在 `WatchAppDelegate` 实现 `handle(_ backgroundTasks:)` 完成 `WKSnapshotRefreshBackgroundTask`（`restoredDefaultState: true`）；
+  - [BrandLaunchSplash.swift](../../apps/watchos/Features/BrandLaunchSplash.swift)：`.onChange(of: scenePhase)` 仅在 `startedAt != nil` 后离开前台才提前终止，防止冷启动 `.background → .inactive → .active` 阶段误取消；
+  - [LymmaWatchTests.swift](../../apps/watchos/Tests/LymmaWatchTests.swift)：新增 `rootViewMasksSnapshotOnlyWhenLeavingForegroundOutsideAOD` 单元测试。
+  - 验证：`lymma-watch`（watchOS 个人签名 Debug 构建 + watchOS Simulator `build-for-testing`）、`lymma`（iOS）、`make check` 与 `git diff --check` 均通过；真机冷关重开实测效果待最终包亮屏安装后复核。

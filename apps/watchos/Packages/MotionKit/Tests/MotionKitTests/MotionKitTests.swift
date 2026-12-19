@@ -154,6 +154,24 @@ final class MotionKitTests: XCTestCase {
         let report = SessionAnalyzer.analyze(samples: samples, meta: SyntheticSession.makeMeta(samples: samples))
         XCTAssertEqual(report.totalReps, 0)
     }
+
+    /// 手动结束当前组后应立刻离开 `inSet` 并清空组内次数，且不改动累计 `repCount` / `setCount`。
+    func testEndCurrentSetClearsInSetWithoutMutatingCounts() {
+        var samples = SyntheticSession.make(sets: 1, repsPerSet: 4, rest: 0)
+        samples.removeLast(400)
+        let live = LiveMotionAnalyzer(sampleRate: 100)
+        for s in samples { live.process(s) }
+        XCTAssertTrue(live.snapshot.inSet)
+        let repsBefore = live.snapshot.repCount
+        let setsBefore = live.snapshot.setCount
+        XCTAssertGreaterThan(repsBefore, 0)
+
+        live.endCurrentSet()
+        XCTAssertFalse(live.snapshot.inSet)
+        XCTAssertEqual(live.snapshot.repsInSet, 0)
+        XCTAssertEqual(live.snapshot.repCount, repsBefore)
+        XCTAssertEqual(live.snapshot.setCount, setsBefore)
+    }
 }
 
 private func XCTAssertEqual(_ a: Int, _ b: Int, accuracy: Int, file: StaticString = #filePath, line: UInt = #line) {

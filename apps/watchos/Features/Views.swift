@@ -341,8 +341,23 @@ struct SessionView: View {
     @EnvironmentObject private var workout: WorkoutManager
     @State private var page = 1
 
+    /// 是否在导航栏右上角显示训练总用时：仅力量训练的休息页将心率与总用时移到屏幕中间，
+    /// 其余页面（含休息期间滑到控制页）保持右上角显示。
+    static func showsToolbarTotalElapsed(page: Int, kind: SessionKind, stage: TrainingStage) -> Bool {
+        !(page == 1 && kind == .motion && stage == .resting)
+    }
+
+    /// 力量训练休息页在导航栏左右放入透明非交互占位，使 watchOS 将系统时钟居中于顶部正中平直边下方，
+    /// 避免系统时钟回到默认右上角并与屏幕边缘倒计时线的右上圆角重叠。
+    static func centersSystemClockInToolbar(page: Int, kind: SessionKind, stage: TrainingStage) -> Bool {
+        !showsToolbarTotalElapsed(page: page, kind: kind, stage: stage)
+    }
+
     var body: some View {
-        // 放进导航栈，右上角才能放自己的内容：训练总用时（替代系统时间的位置）
+        let showToolbarTotal = Self.showsToolbarTotalElapsed(page: page, kind: workout.kind, stage: workout.trainingStage)
+        let centerClock = Self.centersSystemClockInToolbar(page: page, kind: workout.kind, stage: workout.trainingStage)
+        // 放进导航栈，非休息页右上角放训练总用时；休息页以对称透明非交互占位让系统时钟居中于顶部正中，
+        // 既不在右上角重复显示黄色总用时，也避免白色系统时钟压在倒计时线右上圆角上。
         NavigationStack {
             TabView(selection: $page) {
                 ControlsPage().tag(0)
@@ -354,44 +369,86 @@ struct SessionView: View {
             }
             .tabViewStyle(.page)
             .toolbar {
-                // 休息时心率放左上角（其余时候心率在页面里）
-                if workout.trainingStage == .resting, workout.kind == .motion {
-                    ToolbarItem(placement: .topBarLeading) { RestHeartBadge() }
+                if centerClock {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text(" ")
+                            .font(.footnote)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Text(" ")
+                            .font(.footnote)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
+                } else if showToolbarTotal {
+                    ToolbarItem(placement: .topBarTrailing) { TotalElapsedBadge(page: page) }
                 }
-                ToolbarItem(placement: .topBarTrailing) { TotalElapsedBadge() }
             }
         }
     }
 }
 
-/// 左上角的心率（休息时）：读数白色，缺测显示「—」，不显示 0。
+/// 休息页居中的心率：读数白色，缺测或 Always-On 腕落时显示「—」，不显示 0。
 struct RestHeartBadge: View {
     @EnvironmentObject private var workout: WorkoutManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var lowPower
 
     var body: some View {
+        let showRate = !lowPower && workout.heartRate > 0
         HStack(spacing: 3) {
-            HeartBeatIcon(bpm: workout.heartRate, animated: !reduceMotion)
+            HeartBeatIcon(bpm: lowPower ? 0 : workout.heartRate, animated: !reduceMotion && !lowPower)
                 .font(.footnote)
-            Text(workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "—")
+            Text(showRate ? "\(Int(workout.heartRate))" : "—")
                 .font(.footnote.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(workout.heartRate > 0 ? "心率 \(Int(workout.heartRate)) 次每分" : "心率暂无读数")
+        .accessibilityLabel(showRate ? "心率 \(Int(workout.heartRate)) 次每分" : "心率暂无读数")
     }
 }
 
-/// 右上角的训练总用时（不含暂停），每秒刷新。
-struct TotalElapsedBadge: View {
-    @EnvironmentObject private var workout: WorkoutManager
+/// 休息页居中的训练总用时（不含暂停），与心率并排在剩余时间上方，与倒计时共用同一每秒时钟。
+struct RestElapsedBadge: View {
+    let elapsed: TimeInterval
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            Text(MetricsPage.clock(workout.elapsed(at: ctx.date)))
+        let text = MetricsPage.clock(elapsed)
+        HStack(spacing: 3) {
+            Image(systemName: "clock")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(LymmaColor.sun)
+            Text(text)
                 .font(.footnote.monospacedDigit().weight(.semibold))
                 .foregroundStyle(LymmaColor.sun)
-                .accessibilityLabel("训练总用时")
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("训练总用时")
+        .accessibilityValue(text)
+    }
+}
+
+/// 非休息页右上角的训练总用时（不含暂停），每秒刷新。
+struct TotalElapsedBadge: View {
+    @EnvironmentObject private var workout: WorkoutManager
+    var page: Int = 1
+
+    var body: some View {
+        if SessionView.showsToolbarTotalElapsed(page: page, kind: workout.kind, stage: workout.trainingStage) {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                let text = MetricsPage.clock(workout.elapsed(at: ctx.date))
+                Text(text)
+                    .font(.footnote.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(LymmaColor.sun)
+                    .accessibilityLabel("训练总用时")
+                    .accessibilityValue(text)
+            }
         }
     }
 }
@@ -781,8 +838,8 @@ struct PerimeterPath: Shape {
     }
 }
 
-/// 沿屏幕边缘一圈的粗白色发光倒计时线：满圈从屏幕上方正中开始顺时针，倒数时从上方正中顺时针一点点“吃掉”，
-/// 剩余的那一段终点停在上方正中。走到 0 后整圈变绿。
+/// 沿屏幕边缘一圈的日光黄发光倒计时线：满圈从屏幕上方正中开始顺时针，倒数时从上方正中顺时针一点点“吃掉”，
+/// 剩余的那一段终点停在上方正中。倒数全程保持日光黄，走到 0 后整圈填满并变已保存绿。
 struct ScreenPerimeterLine: View {
     /// 剩余比例 1...0
     let progress: Double
@@ -794,6 +851,14 @@ struct ScreenPerimeterLine: View {
     static let edgeInset: CGFloat = 5
     /// 圆角半径占屏幕宽度的比例：取偏大值，四个角宁可圆一点也不能伸出屏幕
     static let cornerRatio: CGFloat = 0.30
+
+    /// 边缘线与双层柔光共用同一色板颜色：倒数用日光黄，到 0 及超时切为已保存绿。
+    static func color(for tone: RestCountdown.LineTone) -> Color {
+        switch tone {
+        case .active: LymmaColor.sun
+        case .reached: LymmaColor.saved
+        }
+    }
 
     /// 路径起点就在上方正中，所以剩余的一段永远是 `[1 - 剩余, 1]`，不需要绕回。
     static func segment(progress: Double) -> (from: Double, to: Double)? {
@@ -929,6 +994,7 @@ struct MetricsPage: View {
             if !lowPower { StageGlow(stage: stage) }
             if stage == .resting, !lowPower { restPerimeter.transition(.opacity) }
             content
+                .allowsHitTesting(badge == nil)
             if let badge, !lowPower {
                 SetCompleteBadge(set: badge, animated: !reduceMotion)
                     .id(badge.id)
@@ -951,7 +1017,8 @@ struct MetricsPage: View {
 
     @ViewBuilder private var content: some View {
         if stage == .resting {
-            // 休息：屏幕边缘一圈是倒计时线，中间是剩余时间和跳过按钮；心率在左上角、总用时在右上角（导航栏）
+            // 休息：屏幕边缘一圈是日光黄倒计时线，中间纵向排布「心率 + 总用时」、剩余时间和跳过按钮；
+            // 导航栏不放角标，系统时间回到默认右上角。
             FitCenter(top: 38, bottom: 26) { restCenter }
                 .transition(stageTransition)
         } else {
@@ -1043,30 +1110,65 @@ struct MetricsPage: View {
         }
     }
 
+    /// 休息页主数字颜色：倒数保持白色，到 0 及超时切为已保存绿。
+    static func restDigitColor(for tone: RestCountdown.DigitTone) -> Color {
+        switch tone {
+        case .active: .white
+        case .reached: LymmaColor.saved
+        }
+    }
+
+    /// 休息页中间内容的标准行高预算（点）：常规字号下 42mm / 46mm 表盘均无需缩放，
+    /// 且倒计时跨越 0 秒切为 `+分:秒` 时行高不变，杜绝界面跳动。
+    static let restMetaHeight: CGFloat = 20
+    static let restDigitHeight: CGFloat = 54
+    static let restVerticalSpacing: CGFloat = 6
+    static let restButtonHeight: CGFloat = 44
+    static let restEstimatedHeight: CGFloat =
+        restMetaHeight + restDigitHeight + restButtonHeight + restVerticalSpacing * 2
+
     /// 沿屏幕边缘的倒计时线：独立的全屏叠层，不参与内容布局。
     private var restPerimeter: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let countdown = RestCountdown(elapsed: workout.restElapsed(at: ctx.date), target: workout.restTargetSeconds)
             ScreenPerimeterLine(
                 progress: countdown.reached ? 1 : countdown.progress,
-                color: countdown.reached ? LymmaColor.saved : .white,
+                color: ScreenPerimeterLine.color(for: countdown.lineTone),
                 animated: animated && workout.phase != .paused)
         }
         .ignoresSafeArea()
     }
 
-    /// 休息页中间：剩余时间 + 跳过按钮。按真实时钟算并自动扣除暂停时长，每秒刷新。
+    /// 休息页中间：「心率 + 训练总用时」一行在上 → 剩余时间大字居中 →「跳过休息」按钮在下。
+    /// 按真实时钟算并自动扣除暂停时长，每秒同帧刷新；数字行锁定高度，跨越 0 秒不跳动。
     private var restCenter: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let countdown = RestCountdown(elapsed: workout.restElapsed(at: ctx.date), target: workout.restTargetSeconds)
-            VStack(spacing: 10) {
-                Text(countdown.isOvertime ? "+" + MetricsPage.clock(countdown.overtime) : MetricsPage.clock(countdown.remaining))
-                    .font(.system(size: countdown.isOvertime ? 40 : 48, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(countdown.reached ? LymmaColor.saved : .white)
-                    .minimumScaleFactor(0.5).lineLimit(1)
+            let totalElapsed = workout.elapsed(at: ctx.date)
+            let countdownText = countdown.isOvertime
+                ? "+" + MetricsPage.clock(countdown.overtime)
+                : MetricsPage.clock(countdown.remaining)
+            VStack(spacing: Self.restVerticalSpacing) {
+                HStack(spacing: 6) {
+                    RestHeartBadge()
+                    Text("·")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(LymmaColor.secondaryText)
+                        .accessibilityHidden(true)
+                    RestElapsedBadge(elapsed: totalElapsed)
+                }
+                .frame(maxWidth: .infinity, minHeight: Self.restMetaHeight)
+
+                Text(countdownText)
+                    .font(.system(size: countdown.isOvertime ? 38 : 44, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Self.restDigitColor(for: countdown.digitTone))
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: Self.restDigitHeight)
                     .contentTransition(animated ? .numericText(countsDown: !countdown.reached) : .identity)
                     .animation(animated ? .smooth : nil, value: Int(countdown.remaining + countdown.overtime))
-                    .accessibilityLabel(countdown.reached ? "休息结束，已超时" : "休息剩余")
+                    .accessibilityLabel(countdown.isOvertime ? "休息已超时" : countdown.reached ? "休息已结束" : "休息剩余")
+                    .accessibilityValue(countdownText)
+
                 if !lowPower, workout.phase != .finishing, workout.canEndRestManually {
                     Button {
                         workout.endRestManually()
@@ -1077,7 +1179,7 @@ struct MetricsPage: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 18)
             // 倒数到 0 时轻触一次（跟随“组结束轻触”开关）；只在从没到 0 变成到 0 的那一刻触发
             .onChange(of: countdown.reached) { _, reached in
                 if reached, workout.hapticOnSetEnd { WKInterfaceDevice.current().play(.notification) }

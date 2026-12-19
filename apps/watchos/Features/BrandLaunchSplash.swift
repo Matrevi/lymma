@@ -545,7 +545,8 @@ struct LaunchSplash: View {
             if reduced { finishOnce() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { finishOnce() }
+            // 仅在动画已启动后离开前台才提前结束；冷启动 .background → .inactive → .active 过渡期不误取消
+            if startedAt != nil, phase != .active { finishOnce() }
         }
         .accessibilityHidden(true)
     }
