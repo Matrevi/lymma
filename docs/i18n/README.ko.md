@@ -1,11 +1,17 @@
-[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md)
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/lymma-logo-horizontal-dark.svg">
     <img src="../../assets/lymma-logo-horizontal.svg" width="236" alt="Lymma">
   </picture>
 </h1>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <strong>한국어</strong> ·
+  <a href="README.es.md">Español</a>
+</p>
 
 <p align="center"><strong>iPhone에서 모치와 오늘의 운동을 계획하고 Apple&nbsp;Watch로 근력 운동과 달리기를 기록하세요.</strong></p>
 

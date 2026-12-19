@@ -1,11 +1,17 @@
-[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/lymma-logo-horizontal-dark.svg">
     <img src="../../assets/lymma-logo-horizontal.svg" width="236" alt="Lymma">
   </picture>
 </h1>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a>
+</p>
 
 <p align="center"><strong>在 iPhone 上和墨驰聊聊今天怎么练，用 Apple&nbsp;Watch 记录每一组和每一公里。</strong></p>
 

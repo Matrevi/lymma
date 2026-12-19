@@ -1,11 +1,17 @@
-[English](../../README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md)
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/lymma-logo-horizontal-dark.svg">
     <img src="../../assets/lymma-logo-horizontal.svg" width="236" alt="Lymma">
   </picture>
 </h1>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <strong>日本語</strong> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a>
+</p>
 
 <p align="center"><strong>iPhone でモチと今日のメニューを相談。Apple&nbsp;Watch で筋トレやランニングを記録。</strong></p>
 

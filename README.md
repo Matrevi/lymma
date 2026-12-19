@@ -1,11 +1,17 @@
-**English** · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md)
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/lymma-logo-horizontal-dark.svg">
     <img src="assets/lymma-logo-horizontal.svg" width="236" alt="Lymma">
   </picture>
 </h1>
+
+<p align="center">
+  <strong>English</strong> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.es.md">Español</a>
+</p>
 
 <p align="center"><strong>Plan your workout with Mochi on iPhone. Track sets and runs on Apple&nbsp;Watch.</strong></p>
 
