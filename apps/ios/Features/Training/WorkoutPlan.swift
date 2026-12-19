@@ -146,15 +146,20 @@ struct WorkoutCart {
     }
 }
 
-/// 只持久化用户确认的目标与分化顺序。计划车、读数与互动保留在本次会话。
+/// 只持久化用户确认的目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
     private let defaults: UserDefaults?
     private static let goalsKey = "lymma.trainingGoals.v1"
     private(set) var goals = TrainingGoals()
+    var preferences: PhonePreferences {
+        didSet { preferences.save(to: defaults) }
+    }
+    var excludeSoy = false
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        preferences = PhonePreferences.load(from: defaults)
         if let data = defaults?.data(forKey: Self.goalsKey),
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
             goals = saved
@@ -185,4 +190,5 @@ final class FrontendSession {
 
 enum PhoneRoute: Hashable {
     case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges
+    case preference(SettingsCategory)
 }

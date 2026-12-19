@@ -5,8 +5,7 @@ struct PhoneRoot: View {
     let journal: any PhoneJournal
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colors
-    private enum Page { case home, exercise, community, profile }
-    @State private var page = Page.home
+    @State private var page: PhonePage
     @State private var homePath: [PhoneRoute] = []
     @State private var exercisePath: [PhoneRoute] = []
     @State private var profilePath: [PhoneRoute] = []
@@ -22,14 +21,16 @@ struct PhoneRoot: View {
 
     init(journal: any PhoneJournal, preferences: UserDefaults? = nil) {
         self.journal = journal
-        _session = State(initialValue: FrontendSession(defaults: preferences))
+        let session = FrontendSession(defaults: preferences)
+        _session = State(initialValue: session)
+        _page = State(initialValue: session.preferences.startup)
     }
 
     private var progress: WeekProgress? {
         records.map { WeekProgress($0, on: today, goals: session.goals) }
     }
 
-    var body: some View {
+    private var tabs: some View {
         TabView(selection: $page) {
             Tab("首页", systemImage: "house", value: .home) {
                 stack($homePath) {
@@ -43,14 +44,22 @@ struct PhoneRoot: View {
                 stack($exercisePath) { ExerciseLibrary(start: start) }
             }
             Tab("社群", systemImage: "person.2", value: .community) {
-                NavigationStack { CommunityView() }
+                NavigationStack { CommunityView(scope: session.preferences.community) }
             }
             Tab("我的", systemImage: "person", value: .profile) {
                 stack($profilePath) { ProfileView(records: records, today: today) }
             }
         }
         .environment(session)
+        .preferredColorScheme(session.preferences.appearance.scheme)
+        .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
+            session.preferences.haptics && new > old
+        }
         .tint(colors == .dark ? Palette.sun : Palette.amber)
+    }
+
+    var body: some View {
+        tabs
         .sheet(item: $review) { current in
             ReviewSheet(request: current, journal: journal) { saved in
                 lastSave = saved
@@ -117,7 +126,9 @@ struct PhoneRoot: View {
             root()
                 .navigationDestination(for: PhoneRoute.self) { route in
                     destination(route).toolbar(.visible, for: .navigationBar)
-                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationBarTitleDisplayMode(route.isSettingsPage ? .large : .inline)
+                        .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings) || route == .badges
+                                 ? .hidden : .automatic, for: .tabBar)
                 }
         }
     }
@@ -134,11 +145,13 @@ struct PhoneRoot: View {
                 }
             }.navigationTitle("今日计划")
         case .cart: CartView()
-        case .preparation(let entry): PreparationView(entry: entry, start: start)
-        case .meals: MealPreview()
+        case .preparation(let entry):
+            PreparationView(entry: entry, start: start, front: session.preferences.frontCamera)
+        case .meals: MealPreview(servings: session.preferences.servings)
         case .wardrobe: OutfitPreview()
-        case .privacy: PrivacyView()
+        case .privacy: SettingsDetail(category: .privacy)
         case .settings: PreferencesView()
+        case .preference(let category): SettingsDetail(category: category)
         case .badges: BadgeLibrary()
         }
     }

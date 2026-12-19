@@ -6,7 +6,7 @@ struct PreparationView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State private var demo = false
-    @State private var front = false
+    @State var front = false
 
     var body: some View {
         ScrollView {
@@ -45,7 +45,9 @@ struct PreparationView: View {
             }.padding(20)
         }
         .navigationTitle("动作准备")
-        .fullScreenCover(isPresented: $demo) { CameraPreview(exercise: entry.exercise, front: front) }
+        .fullScreenCover(isPresented: $demo) {
+            CameraPreview(exercise: entry.exercise, front: front, muted: session.preferences.startMuted)
+        }
     }
 }
 
@@ -56,7 +58,7 @@ private struct CameraPreview: View {
     @Environment(\.dismiss) private var dismiss
     @State private var state = Phase.counting
     @Environment(\.dynamicTypeSize) private var size
-    @State private var muted = false
+    @State var muted = false
     @State private var review = false
     @State private var input = "7"
 

@@ -3,7 +3,7 @@ import SwiftUI
 struct CommunityView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
-    @State private var scope = CommunityScope.community
+    @State var scope: CommunityScope = .community
     @State private var composing = false
     @State private var bookmarksOnly = false
 
@@ -29,7 +29,7 @@ struct CommunityView: View {
                                                systemImage: bookmarksOnly ? "bookmark" : "text.bubble")
                             .padding(.top, 56)
                     } else {
-                        CommunityGrid(singleColumn: size >= .xxLarge) {
+                        CommunityGrid(singleColumn: session.preferences.singleColumn || size >= .xxLarge) {
                             ForEach(visible) { post in
                                 CommunityCard(post: post)
                             }
@@ -43,6 +43,9 @@ struct CommunityView: View {
             }
             // 详情收起底栏会改变可用高度，返回时让末行保持在原处。
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .onChange(of: session.preferences.community) {
+                scope = session.preferences.community
+            }
             .onChange(of: scope) { proxy.scrollTo("feedStart", anchor: .top) }
             .onChange(of: bookmarksOnly) { proxy.scrollTo("feedStart", anchor: .top) }
             .sheet(isPresented: $composing) {
@@ -123,12 +126,16 @@ private struct CommunityCard: View {
 }
 
 struct PostLike: View {
+    @Environment(FrontendSession.self) private var session
     let post: CommunityPost
     var showCount = true
 
     var body: some View {
         Button {
             post.liked.toggle()
+            if session.preferences.haptics && post.liked {
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: post.liked ? "heart.fill" : "heart")

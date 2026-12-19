@@ -10,6 +10,8 @@
 
 [饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。该稿从评审页顶部独立打开，下方的四入口实测截图仍对应当前应用。
 
+[设置概念稿](../../assets/previews/lymma-iphone/lymma-settings-design.png)展示三组七个入口与外观选择器。[第七至第十行](../../assets/previews/lymma-iphone/index.html#settings)按总览、外观、通用、训练、饮食、社群、隐私与关于排列，每个页面各含浅深色实测截图，详见[分级设置](pf-settings.md)。
+
 ## 行为与异常
 
 | 入口 | 复核重点 |
@@ -47,3 +49,7 @@ iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，�
 ### 我的与徽章库复核
 
 2026-12-19，以[四屏效果图](../../assets/previews/lymma-iphone/lymma-profile-design.png)为参照，更新 iPhone 17e（iOS 27.3）模拟器的[浅色个人页](../../assets/previews/lymma-iphone/lymma-profile.png)与[深色个人页](../../assets/previews/lymma-iphone/lymma-profile-dark.png)。补充徽章库和单枚大图的浅深色截图，来源为 `FrontendTests.testProfileShowcase` 的 XCTest 附件。WebKit 离线加载全部 24 张截图，逐张核对放大、前后切换和关闭均通过。详细范围见[我的形象与徽章库](pf-profile-showcase.md)。
+
+### 设置复核
+
+2026-12-19，使用 iPhone 17e（iOS 27.3）的 XCTest 截图，增加[设置总览](../../assets/previews/lymma-iphone/lymma-settings.png)、[外观选择](../../assets/previews/lymma-iphone/lymma-appearance.png)及另外六个分类的浅深色版本。WebKit 离线打开全部 40 张截图，核对放大、前后切换和关闭。与 ImageGen 对照稿分开呈现。布局与跨页操作见[设置验证](pf-settings.md#可复核检查)。

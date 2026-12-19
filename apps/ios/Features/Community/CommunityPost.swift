@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum CommunityScope: String, CaseIterable {
+enum CommunityScope: String, CaseIterable, Codable {
     case friends = "好友", community = "社区"
 
     var destination: String { self == .friends ? "好友动态" : "社区" }

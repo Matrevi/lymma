@@ -25,19 +25,22 @@ struct TodayView: View {
                     EnergyCard(progress: energy, column: column, stacked: stacked,
                                configure: { openPlan(.goals) }, edit: { showEnergy = true })
                     VStack(spacing: gap) {
-                        WeatherCard(weather: .today, roomy: roomy)
+                        if session.preferences.weather {
+                            WeatherCard(weather: .today, roomy: roomy)
+                        }
                         DailyPlanCard(entries: session.plan(for: today, focus: progress?.focus),
                                       focus: progress?.focus, roomy: roomy)
                     }
-                    .frame(width: half)
+                    .frame(width: session.preferences.character ? half : nil)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(alignment: .trailing) {
-                        // 右列由左列的实际高度决定，留给后续角色视图。
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(Palette.group)
-                            .frame(width: half)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                        if session.preferences.character {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(Palette.group)
+                                .frame(width: half)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
                     Button { openPlan(.week) } label: {
                         WeekCard(progress: progress, goals: session.goals, column: column, stacked: stacked)
