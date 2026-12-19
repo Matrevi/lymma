@@ -63,9 +63,11 @@ actor NativeTrainingClient {
     }
 
     enum Failure: Error {
-        case pairing, login, mismatchedReceipt, invalidRecord, offline
+        case pairing, login, mismatchedReceipt, invalidRecord, offline, rejected, busy
     }
 
+    static let paired = NativeTrainingClient()
+    private var busy = false
     private let storage = KeychainTokenStore(service: "app.lymma.native-qa.session")
     private var boundUser: String?
 
@@ -91,8 +93,12 @@ actor NativeTrainingClient {
         return result
     }
 
-    func submit(_ replay: PairedReplay) async throws -> TrainingBackupQueue.Result {
-        guard replay.valid else { throw Failure.invalidRecord }
+    private func connected<T: Sendable>(
+        _ work: (URL, URLSession, AuthSession) async throws -> T
+    ) async throws -> T {
+        guard !busy else { throw Failure.busy }
+        busy = true
+        defer { busy = false }
         let file = URL.cachesDirectory.appending(path: "lymma-native-qa.json")
         guard let raw = try? Data(contentsOf: file), raw.count < 8192,
               let setup = try? JSONDecoder().decode(Setup.self, from: raw), let url = setup.address,
@@ -102,6 +108,7 @@ actor NativeTrainingClient {
         config.urlCredentialStorage = nil
         config.httpCookieStorage = nil
         config.urlCache = nil
+        config.waitsForConnectivity = true
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 30
         let delegate = NativeGatewayTrust(host: setup.host, certificate: setup.certificate)
@@ -111,6 +118,40 @@ actor NativeTrainingClient {
         let user = try await authorize(url: url, file: file, setup: setup, client: client)
         guard boundUser == nil || boundUser == user.user.id else { throw Failure.login }
         boundUser = user.user.id
+        return try await work(url, client, user)
+    }
+
+    func showcase(_ operation: ShowcaseOperation?) async throws -> ShowcaseReply {
+        try await connected { url, client, user in
+            guard await storage.loadSession() == user else { throw Failure.login }
+            var request = URLRequest(url: url.appending(path: "v1/showcase"))
+            request.setValue("Bearer " + user.tokens.accessToken, forHTTPHeaderField: "Authorization")
+            if let operation {
+                request.httpMethod = "POST"
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try JSONEncoder().encode(operation)
+            }
+            let (data, response) = try await client.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw Failure.offline }
+            if http.statusCode == 401 || http.statusCode == 403 {
+                _ = try? await storage.replace(user, with: nil)
+                throw Failure.login
+            }
+            if http.statusCode == 409 || http.statusCode == 422 { throw Failure.rejected }
+            guard http.statusCode == 200, await storage.loadSession() == user else { throw Failure.offline }
+            return try ShowcaseReply.verified(data, expected: operation?.id ?? "")
+        }
+    }
+
+    func submit(_ replay: PairedReplay) async throws -> TrainingBackupQueue.Result {
+        guard replay.valid else { throw Failure.invalidRecord }
+        return try await connected { url, client, user in
+            try await transfer(replay, url: url, client: client, user: user)
+        }
+    }
+
+    private func transfer(_ replay: PairedReplay, url: URL, client: URLSession,
+                          user: AuthSession) async throws -> TrainingBackupQueue.Result {
         let record = Record(run: replay.run, counts: replay.counts, item: replay.item, consent: true)
         for method in ["PUT", "GET"] {
             try Task.checkCancellation()

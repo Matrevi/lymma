@@ -1,5 +1,7 @@
 # 可选云服务实现 · 账号隔离、社区与推理
 
+2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
+
 [路线图 G3](README.md) · [生产规格 R4–R5](../specs/production-readiness-v1.md) · [社区 v1](../../services/community/README.md) · [推理契约](../../services/inference/README.md) · [验证 PRD09–14](verification.md)
 
 **2026-12-19 现状**。[社区入口](../../services/community/app.py)初始化 SQLite 并检查数据库就绪，[推理入口](../../services/inference/app.py)明确为 `provider=disabled`。两者都只挂载运维路由，现有 HTTP 测试覆盖运行基础。V3 的社群交互和本地资料不证明服务端账号与受众隔离。私有备份仍暂缓。

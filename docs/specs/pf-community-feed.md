@@ -1,5 +1,7 @@
 # Lymma · 社群训练分享
 
+配对 Debug 安装另有[云端演示](atomhouse-app-audit.md)。该入口使用独立设备模拟身份和 AtomHouse，普通页面及下文的本地互动保持隔离。
+
 涉及范围 `apps`
 
 [V3 三栏](pf-v3-health-social.md)中，底栏「社交」右上角头像进入个人中心，「我的帖子」移到「我的空间」下方。其余交互见 [V3 合并验收](#v3-合并验收)及[社群操作区、发帖、聊天与我的帖子](#社群操作区发帖聊天与我的帖子)。旧版交互保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。

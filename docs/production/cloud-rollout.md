@@ -1,5 +1,7 @@
 # Lymma 全后端落地计划
 
+2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
+
 [执行规格](../specs/atomhouse-core.md) · [单平台方案](atomhouse.md) · [业务数据与接口](services.md) · [运维基线](operations.md) · [用例](verification.md)
 
 本轮在既有知识库和社区之外增加[合成训练同步与恢复](training-rollout.md)，历史版本和待放行项以下文及[执行规格](../specs/atomhouse-training.md)分期记录。

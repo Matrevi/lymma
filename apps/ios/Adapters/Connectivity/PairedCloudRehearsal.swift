@@ -60,7 +60,7 @@ final class PairedCloudRehearsal: NSObject, ASWebAuthenticationPresentationConte
     private var web: ASWebAuthenticationSession?
     private var anchor: UIWindow?
     private var queue: TrainingBackupQueue?
-    private let native = NativeTrainingClient()
+    private let native = NativeTrainingClient.paired
     private(set) var replay: PairedReplay?
 
     func receive(folder: URL, timeout: Duration = .seconds(45)) async throws -> PairedReplay {

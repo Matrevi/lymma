@@ -1,6 +1,7 @@
 """受控 Mac 上的私有合成测试网关。每个写操作需显式子命令。"""
 import argparse
 import base64
+import hashlib
 import ipaddress
 import json
 import os
@@ -125,10 +126,15 @@ def start():
                    check=True)
     # 仅交付网关必需源码。运行不依赖开发目录的当前分支。
     version = subprocess.check_output(['git','rev-parse','--short','HEAD'],text=True).strip()
-    bundle = HOME / ('runtime-' + version)
-    for file in ('services/community/native_gateway.py','services/community/service.py',
+    files = ('services/community/native_gateway.py','services/community/showcase.py',
+                 'services/community/service.py',
                  'services/community/store.py','services/community/seeds.py','tools/atomhouse/native_stage.py',
-                 'tools/atomhouse/deploy.py'):
+                 'tools/atomhouse/deploy.py')
+    fingerprint = hashlib.sha256()
+    for file in files:
+        fingerprint.update((ROOT / file).read_bytes())
+    bundle = HOME / ('runtime-' + version + '-' + fingerprint.hexdigest()[:12])
+    for file in files:
         (bundle / file).parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(ROOT / file, bundle / file)
     # 通过临时用户域任务运行，不安装开机自启文件。

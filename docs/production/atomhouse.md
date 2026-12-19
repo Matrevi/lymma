@@ -1,5 +1,7 @@
 # Lymma 在 AtomHouse 上的部署与上线规则
 
+2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
+
 [生产路线图](README.md) · [本次规格与验收](../specs/atomhouse-deployment.md) · [服务契约](services.md) · [预发布工具](../../tools/atomhouse/deploy.py)
 
 [全后端实施记录](cloud-rollout.md)包含新增的合成应用、两端发布入口和实际验收证据。下文单函数命令只针对知识库。

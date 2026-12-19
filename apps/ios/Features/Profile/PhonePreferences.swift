@@ -58,6 +58,9 @@ struct PhonePreferences: Codable, Equatable {
     var singleColumn = false
 
     static func load(from defaults: UserDefaults?) -> Self {
+        #if DEBUG
+        if defaults == nil, ShowcaseProbe.id != nil { return Self(startup: .community) }
+        #endif
         guard let data = defaults?.data(forKey: key),
               let value = try? JSONDecoder().decode(Self.self, from: data),
               portionRange.contains(value.servings) else { return Self() }

@@ -91,6 +91,8 @@ class NoRedirect(HTTPRedirectHandler):
 
 class AtomStore:
     """只接受专用应用在创建时签发的服务端凭据。"""
+    endpoint = BASE
+
     def __init__(self, path: Path):
         if path.is_symlink() or path.stat().st_mode & 0o077:
             raise ValueError('检查服务端配置权限')
@@ -99,10 +101,13 @@ class AtomStore:
             raise ValueError('需要限定应用的服务端凭据')
 
     def _request(self, suffix='', body=None):
-        req = Request(BASE + suffix, data=canonical(body).encode() if body is not None else None,
+        req = Request(self.endpoint + suffix, data=canonical(body).encode() if body is not None else None,
                       headers={'Authorization': 'Bearer ' + self._token, 'Content-Type': 'application/json'})
         with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=6) as result:
-            return json.loads(result.read(65536))
+            raw = result.read(262145)
+            if len(raw) > 262144:
+                raise ValueError("response too large")
+            return json.loads(raw)
 
     def get(self, owner, run):
         if not OWNER.fullmatch(owner) or not RUN.fullmatch(run):
@@ -213,4 +218,7 @@ def application(root: Path):
                 raise ServiceError(404, 'missing', '没有本人的记录')
         return JSONResponse({'environment': 'lymma-native-qa', 'verified': True, 'record': record},
                             status_code=status, headers={'Cache-Control': 'no-store'})
+    if (root / 'showcase.token').exists():
+        from .showcase import routes
+        routes(app, service, root / 'showcase.token', token, body)
     return app
