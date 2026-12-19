@@ -12,6 +12,7 @@ struct ProfilePhotoButton<Label: View>: View {
     let kind: ProfileImageKind
     @ViewBuilder let label: () -> Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var sourceScheme
     @Namespace private var transition
     @State private var showing = false
 
@@ -20,7 +21,7 @@ struct ProfilePhotoButton<Label: View>: View {
             Button { showing = true } label: { label() }
                 .matchedTransitionSource(id: kind, in: transition)
                 .fullScreenCover(isPresented: $showing) {
-                    let viewer = ProfilePhotoActions(kind: kind, label: label)
+                    let viewer = ProfilePhotoActions(kind: kind, label: label, sourceScheme: sourceScheme)
                         .presentationBackground(.black)
                         .preferredColorScheme(.dark)
                     if reduceMotion {
@@ -30,7 +31,7 @@ struct ProfilePhotoButton<Label: View>: View {
                     }
                 }
         } else {
-            ProfilePhotoActions(kind: kind, label: label)
+            ProfilePhotoActions(kind: kind, label: label, sourceScheme: sourceScheme)
         }
     }
 }
@@ -38,6 +39,7 @@ struct ProfilePhotoButton<Label: View>: View {
 private struct ProfilePhotoActions<Label: View>: View {
     let kind: ProfileImageKind
     let label: () -> Label
+    let sourceScheme: ColorScheme
     @Environment(PersonalSpace.self) private var space
     @State private var choosing = false
     @State private var showLibrary = false
@@ -51,7 +53,8 @@ private struct ProfilePhotoActions<Label: View>: View {
 
     @ViewBuilder private var controls: some View {
         if kind == .avatar {
-            AvatarViewer(camera: openCamera, library: { showLibrary = true }, reset: restore)
+            AvatarViewer(camera: openCamera, library: { showLibrary = true }, reset: restore,
+                         pickerScheme: sourceScheme)
         } else {
             Button { choosing = true } label: { label() }
                 .confirmationDialog("更改封面", isPresented: $choosing, titleVisibility: .visible) {

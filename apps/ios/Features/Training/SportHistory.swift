@@ -54,12 +54,16 @@ struct SportHistory {
         Set(repetitions(records, through: today, calendar: calendar).keys)
     }
 
-    private static func repetitions(_ records: [SavedSet]?, through today: Date, calendar: Calendar) -> [Date: Double] {
+    static func confirmedSets(_ records: [SavedSet]?, through today: Date) -> [SavedSet] {
         let latest = Dictionary((records ?? []).map { ($0.draft.setID, $0) }, uniquingKeysWith: {
             $0.revision >= $1.revision ? $0 : $1
         })
+        return latest.values.filter { $0.confirmedReps > 0 && $0.draft.finishedAt <= today }
+    }
+
+    private static func repetitions(_ records: [SavedSet]?, through today: Date, calendar: Calendar) -> [Date: Double] {
         var counts = [Date: Double]()
-        for record in latest.values where record.confirmedReps > 0 && record.draft.finishedAt <= today {
+        for record in confirmedSets(records, through: today) {
             counts[calendar.startOfDay(for: record.draft.finishedAt), default: 0] += Double(record.confirmedReps)
         }
         return counts

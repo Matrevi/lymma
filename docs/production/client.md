@@ -2,7 +2,9 @@
 
 [路线图 G1–G2](README.md) · [生产规格 R1–R3](../specs/production-readiness-v1.md) · [双端分工](../architecture.md) · [验证 PRD01–08](verification.md)
 
-下文是建议的存储布局和故障处理。首轮复用现有协议。任何需要增加的字段或改变的传输语义先在所属 Spec 定义，保留旧端读取测试。
+**2026-12-19 实现边界**。手机使用 [LocalJournal](../../apps/ios/Adapters/Journal/LocalJournal.swift) 和 [PhoneConnectivityAdapter](../../apps/ios/Adapters/Connectivity/PhoneConnectivityAdapter.swift)。已关联组的确认、修订、删除及其待发事件共享一次替换。投递队列丢失时按日记中原 eventID 补入，回执先核销日记再更新队列。未关联组只留在本机。
+
+手表当前运行 [WorkoutManager](../../apps/watchos/Adapters/WorkoutManager.swift) 与 [PhoneConnector](../../apps/watchos/Adapters/PhoneConnector.swift)。实时数据和最终文件采用 LiveLink，系统传输完成无法证明手机业务入库。下文关于持久化回执、崩溃后核对、用户授权、派生数据失效的要求仍有未实现项，见[逐项复审](verification.md)。
 
 ## 1. 哪一端回答什么问题
 
@@ -19,14 +21,17 @@
 
 ### 文件与版本
 
-在手机受保护的应用支持目录使用 `actor LocalStore`。以下为内部结构提案，首版跨端消息建议使用 `schema 1`，沿用[双端事件协议](../architecture.md)的字段和数据边界。不直接把存储对象编码为网络正文。
+[本地 V3 合并](../specs/v3-local-main-integration.md)后，手机在 `Application Support/Accounts/<accountID>/` 使用 `actor LocalJournal`。下表手机路径相对此目录，旧访客目录原样保留。正式登录后才激活手表通信，退出时关闭旧连接。已实现和拟建的分区如下，组消息使用 `schema 1`，沿用[双端事件协议](../architecture.md)的字段和数据边界。不直接把存储对象编码为网络正文。
 
 | 分区 | 一个原子版本内的内容 | 损坏时影响 |
 | --- | --- | --- |
-| `training/journal.json` | `storeSchema`、`generation`、组快照或删除标记、未确认草稿、按会话分配的下一序号、待发事件、派生数据失效版本 | 停止覆盖该日记。允许查看独立模块和结束手表训练 |
-| 表端 `training/receipt.json` | 当前或待核对会话标记、已知组修订与删除标记、已处理消息及补回执所需信息、待同步摘要 | 先核实系统训练状态。禁止以重建缓存为由重复写健康 |
-| 餐食、计划、角色和投影缓存 | 餐食与饮水各自有 ID 和修订。沿用 `plans/weekly_plan.json`、`plans/workout_cart.json`。聚合结果带来源版本向量 | 投影可重建，用户输入不能当缓存丢弃。跨文件操作显式记录来源操作 ID |
-| 社区账号分区 | 独立保存该账号已确认的公开操作及 `outbox.json`，与示例分离 | 该账号暂停发送，不影响训练。推理请求不入任何持久化队列 |
+| 手机 `Journal/journal.json` | `schema`、`minWriterSchema`、`generation`、组及删除标记、草稿、会话序号、待发事件、计时与里程、组详情 | 停止覆盖该日记。允许查看独立模块和结束手表训练 |
+| 手机 `training/watch-outbox.json` | 旧组协议的投递进度、待重试信封。此文件不持有最终组数 | 保留原件，查日记对账，不能重新分配投递身份 |
+| 手机 `WatchSessions/` | LiveLink 样本、元数据、报告和索引分别原子替换，无跨文件事务 | 失败保留暂存文件，不能据此宣称崩溃一致性 |
+| 表端 `Documents/Outbox/` | 原始采样、重传元数据与压缩文件或路线 | 排队失败不清理原始采样，缺元数据不发送 |
+| 旧表端 `training/receipt.json`（当前未接入） | 当前或待核对会话标记、已知组修订与删除标记、已处理消息及补回执所需信息、待同步摘要 | 先核实系统训练状态。禁止以重建缓存为由重复写健康 |
+| 餐食、计划、角色和投影缓存 | 餐食与饮水各自有 ID 和修订。沿用 `Plans/weekly_plan.json`、`Plans/workout_cart.json`。聚合结果带来源版本向量 | 投影可重建，用户输入不能当缓存丢弃。跨文件操作显式记录来源操作 ID |
+| 社区账号分区（拟建） | 独立保存该账号已确认的公开操作及 `outbox.json`，与示例分离 | 该账号暂停发送，不影响训练。推理请求不入任何持久化队列 |
 
 系统文件保护采用[仓库约定](../tech-stack.md)的 `NSFileProtectionCompleteUnlessOpen`，目录与文件显式设置 `isExcludedFromBackup = true`。同目录临时文件、迁移副本和隔离原件也要保护。验证首次创建、每次替换和升级后的实际属性。保护不可用或设备未解锁时保持待处理并提示解锁，禁止降为无保护明文。对照 Apple 的[备份排除属性](https://developer.apple.com/documentation/foundation/urlresourcevalues/isexcludedfrombackup)与[原子写入选项](https://developer.apple.com/documentation/foundation/nsdata/writingoptions/atomic)。
 

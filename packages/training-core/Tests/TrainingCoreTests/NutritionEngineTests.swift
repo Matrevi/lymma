@@ -25,7 +25,7 @@ import TrainingCore
     for slot in MealSlot.allCases {
         let veganCandidates = NutritionEngine.recommendRecipes(slot: slot, preferences: veganPrefs)
         #expect(!veganCandidates.isEmpty)
-        #expect(veganCandidates.allSatisfy(\.isVegan))
+        #expect(veganCandidates.allSatisfy { $0.isVegan })
     }
 
     // F11 大豆排除：精确拦截 bf_02、lu_02、lu_03、lu_04、dn_04、ls_02

@@ -63,17 +63,26 @@ struct CompletedSet: Identifiable, Equatable, Sendable {
     let reps: Int
 }
 
-/// 线程安全暂停门控：暂停期间立即阻断运动分析器计次与组切分，防止误计次或破坏冻结休息计时。
-private final class WorkoutPauseGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var paused = false
+/// 在首个挂起点之前认领收尾。只保留弱引用，避免跨训练持有系统会话。
+struct WorkoutFinishGate {
+    private weak var finishing: AnyObject?
 
-    var isPaused: Bool {
-        lock.withLock { paused }
+    mutating func begin(callback: AnyObject, current: AnyObject?) -> Bool {
+        guard callback === current, callback !== finishing else { return false }
+        finishing = callback
+        return true
     }
+}
 
-    func setPaused(_ value: Bool) {
-        lock.withLock { paused = value }
+struct WorkoutSaveResult {
+    let healthConfirmed: Bool
+    let historySaved: Bool
+    var transferStaged = true
+    var complete: Bool { healthConfirmed && historySaved && transferStaged }
+    var message: String {
+        let health = healthConfirmed ? "已存到 Apple 健康" : "Apple 健康保存未确认，请先核对记录"
+        let local = historySaved ? health : health + "。手表历史未保存"
+        return transferStaged ? local : local + "。同步文件未就绪"
     }
 }
 
@@ -151,7 +160,6 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var analyzer: LiveMotionAnalyzer?
     private var restTracker: WorkoutRestTracker
     private let historyStore = WorkoutHistoryStore()
-    private let pauseGate = WorkoutPauseGate()
     private var sessionID = UUID()
     private var rawURL: URL?
     private var heartRates: [Double] = []
@@ -160,7 +168,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var ticker: Timer?
     private var tick = 0
     private var goalNotified = false
-    private var aborting = false
+    private var finishGate = WorkoutFinishGate()
+    @Published private(set) var saveResult: WorkoutSaveResult?
     private var setRepsHistory: [Int] = []
     private var pausedAccum: TimeInterval = 0
     private var pausedAt: Date?
@@ -232,7 +241,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             recentHistory = []
             historyStoreDamaged = true
         } catch {
-            print("[LS-HISTORY] 读取本地历史失败：\(error)")
+            print("[LS-HISTORY] 读取本地历史失败")
         }
     }
 
@@ -244,7 +253,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             recentHistory = []
             historyStoreDamaged = true
         } catch {
-            print("[LS-HISTORY] 删除历史记录失败：\(error)")
+            print("[LS-HISTORY] 删除历史记录失败")
         }
     }
 
@@ -254,7 +263,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             recentHistory = []
             historyStoreDamaged = false
         } catch {
-            print("[LS-HISTORY] 清空损坏历史失败：\(error)")
+            print("[LS-HISTORY] 清空损坏历史失败")
         }
     }
 
@@ -331,6 +340,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     func start(configuration: HKWorkoutConfiguration) async {
         guard phase == .idle || phase == .summary else { return }
         phase = .starting
+        saveResult = nil
         errorMessage = nil
         await requestAuthorization()
 
@@ -372,7 +382,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// 开始失败的中文提示。系统错误多是英文原文，不直接给用户看；详情写到日志。
     private static func startErrorText(_ error: Error) -> String {
         let ns = error as NSError
-        print("[LS-WORKOUT] 开始失败：\(ns.domain) \(ns.code) \(ns.localizedDescription)")
+        print("[LS-WORKOUT] 开始失败：\(ns.domain) \(ns.code)")
         if ns.domain == "Lymma" { return "无法开始训练：\(ns.localizedDescription)" }   // 我们自己的中文提示
         if ns.domain == HKError.errorDomain, let code = HKError.Code(rawValue: ns.code) {
             switch code {
@@ -394,10 +404,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         pedometer.stopUpdates()
         PhoneConnector.shared.activeRaw = nil
         if let raw = rawURL { try? FileManager.default.removeItem(at: raw); rawURL = nil }
-        if let session {
-            aborting = true            // session.end() 会触发 .ended，不能当作一次正常的训练结束去总结
-            session.end()
-        }
+        session?.end()
         builder?.discardWorkout()
         session = nil; builder = nil; analyzer = nil
         startDate = nil
@@ -411,6 +418,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     func end() {
         guard phase == .running || phase == .paused else { return }
         phase = .finishing
+        recorder.setPaused(true)
+        tracker?.setPaused(true, at: Date())
         session?.end()
     }
 
@@ -489,7 +498,6 @@ final class WorkoutManager: NSObject, ObservableObject {
         goalNotified = false; goalReached = false; gpsAccuracy = nil
         setRepsHistory = []; recap = nil
         pausedAccum = 0; pausedAt = nil
-        pauseGate.setPaused(false)
         sessionID = UUID()
     }
 
@@ -522,8 +530,9 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     private func startRoute(from start: Date) {
         let t = LocationTracker()
+        let recordingID = sessionID
         t.onPoints = { [weak self] pts in
-            guard let self else { return }
+            guard let self, self.sessionID == recordingID, self.phase == .running else { return }
             self.routePoints += pts
             LiveLinkSender.shared.offer(route: pts)
             let sum = RouteAnalyzer.summarize(self.routePoints)
@@ -534,10 +543,12 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.gpsAccuracy = pts.last?.hAcc
             self.gpsStatus = String(format: "GPS 精度 %.0f m", pts.last?.hAcc ?? 0)
         }
-        t.onStatus = { [weak self] s in self?.gpsStatus = s }
+        t.onStatus = { [weak self] status in
+            guard let self, self.sessionID == recordingID else { return }
+            self.gpsStatus = status
+        }
         t.start(healthStore: healthStore, startDate: start)
         tracker = t
-        print("[LS-WORKOUT] 开始 \(modeTitle)（地图位移模式，不记录手部轨迹）")
     }
 
     private func startMotion() throws {
@@ -548,7 +559,6 @@ final class WorkoutManager: NSObject, ObservableObject {
         let crownTowardHand = lastCrownTowardHand
 
         try recorder.start(writingTo: url, preferHighRate: true)
-        print("[LS-WORKOUT] 开始 \(modeTitle) 采样 \(Int(recorder.sampleRate))Hz 高频:\(recorder.isHighRate) 文件:\(url.lastPathComponent)")
         let analyzer = LiveMotionAnalyzer(sampleRate: recorder.sampleRate, crownTowardHand: crownTowardHand)
         self.analyzer = analyzer
 
@@ -558,17 +568,12 @@ final class WorkoutManager: NSObject, ObservableObject {
         var counter = 0
         var pendingWave: [(Double, Double, Double)] = []
         var meter = RateMeter()
-        let pauseGate = self.pauseGate
+        let recordingID = sessionID
         recorder.onSample = { [weak self] s in
-            guard !pauseGate.isPaused else { return }
             LiveLinkSender.shared.offer(s)
             let counted = analyzer.process(s)
             meter.tick(s.t)
             LiveStreamer.shared.offer(mode: "workout", sample: s, rate: meter.rate, snapshot: analyzer.snapshot)
-            if counted {
-                print(String(format: "[LS-REP] 第%d次 t=%.2fs 峰值加速度 %.1f m/s² 峰值速度 %.2f m/s",
-                             analyzer.snapshot.repCount, s.t, analyzer.snapshot.lastRepPeakAccel, analyzer.snapshot.lastRepPeakVelocity))
-            }
             counter += 1
             if counter % waveEvery == 0 {
                 pendingWave.append((s.userAcceleration.length, s.rotationRate.length * 180 / .pi, analyzer.snapshot.currentVelocity))
@@ -578,7 +583,7 @@ final class WorkoutManager: NSObject, ObservableObject {
                 let wave = pendingWave
                 pendingWave.removeAll(keepingCapacity: true)
                 DispatchQueue.main.async {
-                    guard let self, self.phase == .running || self.phase == .paused else { return }
+                    guard let self, self.sessionID == recordingID, self.phase == .running || self.phase == .paused else { return }
                     self.live = snap
                     for w in wave { self.waveform.append(acc: w.0, gyro: w.1, vel: w.2) }
                     let update = self.restTracker.ingest(snapshot: snap, at: Date())
@@ -593,10 +598,11 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     private func startPedometer(from date: Date) {
         guard CMPedometer.isStepCountingAvailable() else { return }
+        let recordingID = sessionID
         pedometer.startUpdates(from: date) { [weak self] data, _ in
             guard let data else { return }
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.sessionID == recordingID, self.phase == .running else { return }
                 self.steps = data.numberOfSteps.intValue
                 if let d = data.distance?.doubleValue { self.pedometerDistance = d }
                 if let c = data.currentCadence?.doubleValue { self.cadence = c * 60 }
@@ -631,26 +637,27 @@ final class WorkoutManager: NSObject, ObservableObject {
 
         var workout: HKWorkout?
         if let builder {
-            try? await builder.endCollection(at: endDate)
-            workout = try? await builder.finishWorkout()
+            do {
+                try await builder.endCollection(at: endDate)
+                workout = try await builder.finishWorkout()
+            } catch {
+                // 结果未知时不重建训练，继续保留本地摘要。
+                workout = nil
+            }
         }
         await tracker?.attach(to: workout)
         let routeSummary = RouteAnalyzer.summarize(routePoints)
 
         // 健身：200 Hz 原始文件降到 15 Hz 再压缩传给 iPhone（流式处理，放到后台避免卡住界面）
-        var packed: (url: URL, count: Int)?
+        var packed: (data: Data, count: Int)?
         if kind == .motion, let raw = rawURL {
-            let id = sessionID
-            packed = await Task.detached(priority: .utility) { () -> (url: URL, count: Int)? in
-                let out = PhoneConnector.outbox.appendingPathComponent("\(id.uuidString).lsms")
-                guard let r = try? MotionDownsampler.downsampleFile(at: raw),
-                      let zipped = try? MotionSampleCodec.compress(r.data),
-                      (try? zipped.write(to: out)) != nil else { return nil }
-                print("[LS-WORKOUT] 完整文件降采样 \(r.sourceCount) 帧（\(Int(r.sourceRate)) Hz）→ \(r.count) 帧（\(Int(LiveLink.fileRate)) Hz），压缩后 \(zipped.count / 1024) KB")
-                try? FileManager.default.removeItem(at: raw)
-                return (out, r.count)
+            let expectedCount = recorder.sampleCount
+            packed = await Task.detached(priority: .utility) { () -> (Data, Int)? in
+                guard let result = try? MotionDownsampler.downsampleFile(at: raw),
+                      result.sourceCount == expectedCount, result.count > 0,
+                      let zipped = try? MotionSampleCodec.compress(result.data) else { return nil }
+                return (zipped, result.count)
             }.value
-            PhoneConnector.shared.activeRaw = nil
         }
 
         var meta = SessionMeta(
@@ -684,36 +691,36 @@ final class WorkoutManager: NSObject, ObservableObject {
         let historySaveResult: Result<[WatchWorkoutHistoryItem], Error> = await Task.detached(priority: .utility) {
             Result { try store.append(historyItem) }
         }.value
+        let historySaved: Bool
         switch historySaveResult {
         case .success(let items):
+            historySaved = true
             recentHistory = items
             historyStoreDamaged = false
         case .failure(let error):
+            historySaved = false
             if let storeError = error as? HistoryStoreError, storeError == .damagedStore {
                 historyStoreDamaged = true
             }
-            print("[LS-HISTORY] 保存本地历史失败：\(error)")
+            print("[LS-HISTORY] 保存本地历史失败")
         }
         LiveLinkSender.shared.end(meta: meta)
-        print("[LS-WORKOUT] 结束 时长 \(Int(meta.duration))s 帧数 \(meta.sampleCount) 实时计次 \(meta.liveRepCount) 步数 \(meta.steps) 距离 \(Int(meta.distanceMeters))m")
-
-        if kind == .route {
-            let out = PhoneConnector.outbox.appendingPathComponent("\(sessionID.uuidString).lsroute")
-            if (try? JSONEncoder().encode(routePoints).write(to: out)) != nil {
-                print("[LS-WORKOUT] 路线 \(routePoints.count) 点 \(Int(routeSummary.distance)) m，开始传给 iPhone")
-                PhoneConnector.shared.send(dataURL: out, meta: meta)
-            }
-        } else if let packed {
-            print("[LS-WORKOUT] 开始传给 iPhone：\(packed.url.lastPathComponent)")
-            PhoneConnector.shared.send(dataURL: packed.url, meta: meta)
-        } else if rawURL != nil {
-            // 降采样失败：保留 .raw，下次启动时由 PhoneConnector 修复后再同步
-            print("[LS-WORKOUT] 完整文件处理失败，已保留原始数据，下次启动重试")
-        }
+        let finalMeta = meta
+        let points = routePoints
+        let motion = packed?.data
+        let staged = await Task.detached(priority: .utility) { () -> URL? in
+            let data = finalMeta.resolvedKind == .motion ? motion : try? JSONEncoder().encode(points)
+            guard let data else { return nil }
+            return try? WatchTransferFiles.stage(data, meta: finalMeta, in: PhoneConnector.outbox)
+        }.value
+        PhoneConnector.shared.activeRaw = nil
+        if let staged { PhoneConnector.shared.transfer(dataURL: staged, meta: meta) }
         tracker = nil
         rawURL = nil
 
-        WKInterfaceDevice.current().play(.success)
+        let result = WorkoutSaveResult(healthConfirmed: workout != nil, historySaved: historySaved, transferStaged: staged != nil)
+        saveResult = result
+        if result.complete { WKInterfaceDevice.current().play(.success) }
         session = nil
         builder = nil
         analyzer = nil
@@ -726,28 +733,35 @@ final class WorkoutManager: NSObject, ObservableObject {
 extension WorkoutManager: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
-        switch toState {
-        case .paused:
-            pauseGate.setPaused(true)
-        case .running, .ended:
-            pauseGate.setPaused(false)
-        default:
-            break
-        }
         Task { @MainActor in
+            guard self.session === workoutSession else { return }
+            if self.phase == .starting, toState == .ended {
+                self.errorMessage = "训练在启动时中断，请重试。"
+                return
+            }
+            guard self.phase == .running || self.phase == .paused || self.phase == .finishing else { return }
+            if self.phase == .finishing && toState != .ended { return }
             switch toState {
             case .running:
+                self.recorder.setPaused(false)
+                self.tracker?.setPaused(false, at: date)
                 if self.phase == .paused {
                     self.phase = .running
                     if let at = self.pausedAt { self.pausedAccum += date.timeIntervalSince(at); self.pausedAt = nil }
                     self.restTracker.setPaused(false, at: date)
                 }
             case .paused:
+                self.recorder.setPaused(true)
+                self.tracker?.setPaused(true, at: date)
                 self.phase = .paused
                 if self.pausedAt == nil { self.pausedAt = date }
                 self.restTracker.setPaused(true, at: date)
             case .ended:
-                if self.aborting { self.aborting = false } else { await self.finish(at: date) }
+                guard self.finishGate.begin(callback: workoutSession, current: self.session) else { return }
+                self.phase = .finishing
+                self.recorder.setPaused(true)
+                self.tracker?.setPaused(true, at: date)
+                await self.finish(at: date)
             default: break
             }
         }
@@ -755,6 +769,7 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         Task { @MainActor in
+            guard self.session === workoutSession else { return }
             self.errorMessage = Self.startErrorText(error)
             // 训练进行中会话失败：结束并保存已有数据，不能让界面停在一个已失效的训练上
             if self.phase == .running || self.phase == .paused { self.end() }
@@ -782,6 +797,7 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
             }
         }
         Task { @MainActor in
+            guard self.builder === workoutBuilder else { return }
             if let hr { self.heartRate = hr; self.heartRates.append(hr) }
             if let energy { self.activeEnergy = energy }
             if let dist { self.healthDistance = dist }

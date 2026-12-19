@@ -63,6 +63,29 @@ class ScopeTests(Sandbox):
             with self.subTest(name=name):
                 self.assertEqual(changes.plan(docs | {'assets/' + name})[0], 'ABCEF')
 
+    def test_live_link_swift_package_uses_apple_node(self):
+        self.assertEqual(changes.plan({'tests/integration/live-link/Package.swift'}), ('ABCEF', {'apps'}))
+        self.assertEqual(changes.plan({'tests/integration/live-link/README.md'}), ('A', set()))
+        self.assertEqual(changes.plan({'tests/integration/test_events.py'}), ('AF', {'apps'}))
+
+    @patch('tools.jobs.configure_xcode')
+    @patch('tools.jobs.executable')
+    @patch('tools.jobs.run_tests')
+    def test_swift_checks_both_protocol_implementations(self, tests, _tool, _configure):
+        paths = ['packages/training-core', 'apps/watchos/Packages/MotionKit', 'tests/integration/live-link']
+        for path in paths:
+            put(Path(path) / 'Package.swift', '')
+        jobs.swift()
+        self.assertEqual([case.args[0] for case in tests.call_args_list],
+                         [['swift', 'test', '--package-path', path] for path in paths])
+
+    def test_removed_prototype_paths_follow_apps_without_masking_new_products(self):
+        old = {'Watch/Example.swift', 'Mobile/Config/Info.plist'}
+        self.assertEqual(changes.plan(old), ('ABCEF', {'apps'}))
+        self.assertEqual(changes.plan(old | {'services/sync/Makefile'}), ('ABCDEF', {'apps', 'services/sync'}))
+        put('Watch/Example.swift', '')
+        self.assertEqual(changes.plan(old)[0], 'ABCDEF')
+
     def test_move_document_assets(self):
         old = put('assets/badge-ios.svg', '<svg/>')
         preview = put('assets/training-preview.svg', '<svg/>')
@@ -164,10 +187,18 @@ class ScopeTests(Sandbox):
             with self.subTest(project=project), patch.dict(os.environ, {**devices, **env}, clear=True):
                 put(Path(project) / 'project.pbxproj', '')
                 tests.reset_mock()
+                build.reset_mock()
                 jobs.apple()
                 commands = [call.args[0] for call in tests.call_args_list]
                 self.assertEqual([cmd[cmd.index('-project') + 1] for cmd in commands], [project] * 2)
                 self.assertEqual([cmd[cmd.index('-scheme') + 1] for cmd in commands], schemes)
+                builds = [call.args[0] for call in build.call_args_list]
+                self.assertEqual(len(builds), 2)
+                for option in ('CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO'):
+                    for cmd in commands:
+                        self.assertNotIn(option, cmd)
+                    for cmd in builds:
+                        self.assertIn(option, cmd)
 
     @patch('builtins.print')
     def test_swift_zero_tests(self, _print):
@@ -291,8 +322,19 @@ class RuleTests(unittest.TestCase):
         home = 'docs/i18n/README.zh-CN.md'
         self.assertEqual(list(checks.markdown(home, link, names)), [])
         self.assertTrue(list(checks.markdown(home, '', names)))
-        repeated = link + '\n<img src="../../assets/badges/badge-ios.svg" alt="iOS">'
-        self.assertTrue(list(checks.markdown(home, repeated, names)))
+
+    def test_badges_on_homepages(self):
+        names = {'assets/badges/README.md', 'assets/badges/badge-ios.svg'}
+        for home in checks.HOMEPAGES:
+            prefix = '' if home == 'README.md' else '../../'
+            link = f'[徽章]({prefix}assets/badges/README.md)'
+            image = f'<img src="{prefix}assets/badges/badge-ios.svg" alt="iOS">'
+            with self.subTest(home=home):
+                self.assertEqual(list(checks.markdown(home, link + '\n' + image, names)), [])
+                self.assertTrue(list(checks.markdown(home, image, names)))
+        errors = list(checks.markdown('docs/guide.md', '![iOS](../assets/badges/badge-ios.svg)', names))
+        self.assertEqual(len(errors), 1)
+        self.assertIn('徽章', errors[0])
 
     def test_forbidden_files(self):
         for name in ['.env.local', 'secret.p12', 'private-data/data.md', 'a.xcresult/info.json',

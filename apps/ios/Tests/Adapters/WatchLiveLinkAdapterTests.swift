@@ -52,11 +52,10 @@ private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @uncheck
     }
 
     func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus? {
-        lock.lock()
-        _commands.append(command)
-        let reply = nextStatus
-        lock.unlock()
-        return reply
+        lock.withLock {
+            _commands.append(command)
+            return nextStatus
+        }
     }
 
     func updateRunTarget(meters: Double) throws(TrainingFailure) {
@@ -83,9 +82,7 @@ private final class FakeWatchWorkoutLauncher: WatchWorkoutLauncher, @unchecked S
     }
 
     func startWatchWorkout(_ kind: WatchWorkoutLaunchKind) async throws(TrainingFailure) {
-        lock.lock()
-        _launched.append(kind)
-        lock.unlock()
+        lock.withLock { _launched.append(kind) }
     }
 }
 
@@ -160,13 +157,16 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 2, firstIndex: 20, samples: makeSamples(startIndex: 20, count: 10))))
     await adapter.receive(.event(.stats(sessionID, WatchLiveLink.Stats(elapsed: 3.0, heartRate: 122, steps: 0, distance: 0, cadence: 0, energy: 4.5, reps: 3, sets: 1, inSet: true))))
 
+    // 乱序补到 seq 2 后只缺 seq 1，重复的 2 不得重复计数。
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 2, firstIndex: 20,
+                                                         samples: makeSamples(startIndex: 20, count: 10))))
     let liveStream = await adapter.liveSessionSnapshots()
     var liveIter = liveStream.makeAsyncIterator()
     let snapshot = try #require(await liveIter.next() ?? nil)
     #expect(snapshot.id == sessionID)
     #expect(snapshot.sampleCount == 30)
     #expect(snapshot.receivedChunks == 3)
-    #expect(snapshot.missingChunks == 2) // 跳过 seq 1 与 2 后仅补到 2，缺失计 2
+    #expect(snapshot.missingChunks == 1)
     #expect(snapshot.stats.heartRate == 122)
 
     // 收到 lsEnd -> 落盘临时版（isFinalFile == false）
@@ -203,6 +203,14 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     let finalSummary = try #require(try await store.summary(for: sessionID))
     #expect(finalSummary.isFinalFile == true)
     #expect(try await adapter.loadSamples(sessionID: sessionID).count == 90)
+
+    // 同一 ID 的截断文件不能破坏已保存的完整记录。
+    try Data([0, 1, 2]).write(to: stagedFile)
+    await #expect(throws: TrainingFailure.damagedStore) {
+        _ = try await store.ingestFinalFile(at: stagedFile, kind: .motion, meta: finalMeta)
+    }
+    #expect(try await store.loadSamples(sessionID: sessionID).count == 90)
+    #expect(FileManager.default.fileExists(atPath: stagedFile.path))
 
     // 重复收到临时落盘不得降级权威文件
     _ = try await store.saveProvisionalMotion(meta: endMeta, samples: makeSamples(startIndex: 0, count: 25))
@@ -277,13 +285,22 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
         kind: .route
     )
 
-    // 模拟重复送达完整路线文件：日记记录应只存在 1 条且无重复入账
+    // 上次登录的迟到文件没有本账号记录可补全，暂存原件必须保留。
+    let later = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: launcher,
+                                     store: watchStore, sessionIssued: end.addingTimeInterval(60))
+    await later.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged1))
+    #expect(try await watchStore.summary(for: runID) == nil)
+    #expect(FileManager.default.fileExists(atPath: staged1.path))
+
+    // 模拟同一账号已有记录时重新登录后的补发，日记仍只保留一条。
     await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged1))
-    await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged2))
+    await later.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged2))
+    #expect(!FileManager.default.fileExists(atPath: staged2.path))
 
     let records = try await journal.activityRecords(in: DateInterval(start: .distantPast, end: .distantFuture))
     #expect(records.count == 1)
     #expect(records[0].id == runID)
+    #expect(records[0].revision == 1)
     #expect(records[0].exerciseID == "outdoor_running")
     #expect((records[0].distanceMeters ?? 0) >= 1180)
     #expect(records[0].durationSeconds == 360)
@@ -407,4 +424,30 @@ private struct EmptyHealthSource: HealthWorkoutDataSource {
     func isAvailable() -> Bool { true }
     func requestReadAuthorization() async throws(TrainingFailure) {}
     func fetchWorkouts(in interval: DateInterval) async throws(TrainingFailure) -> [RawHealthWorkout] { [] }
+}
+
+@Test func watchDemoDoesNotCreateJournalEntriesOrAchievements() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let journal = LocalJournal(folder: root.appending(path: "Journal"))
+    let store = WatchSessionStore(folder: root.appending(path: "WatchSessions"))
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    let meta = WatchSessionMeta(id: UUID(), startDate: date, endDate: date.addingTimeInterval(600),
+                                sampleRate: 0, sampleCount: 1, activityName: "跑步",
+                                distanceMeters: 1_200, isDemo: true, kind: .route)
+    let points = [WatchRoutePoint(t: 0, lat: 0, lon: 0, alt: 0, hAcc: 2, speed: 0, course: 0)]
+    let staged = root.appending(path: "demo.lsroute")
+    try JSONEncoder().encode(points).write(to: staged)
+    let provisional = try await store.saveProvisionalRoute(meta: meta, points: points, journal: journal)
+    #expect(provisional == nil)
+    do {
+        _ = try await store.ingestFinalFile(at: staged, kind: .route, meta: meta, journal: journal)
+        Issue.record("演示记录进入正式存储")
+    } catch {
+        #expect(error == .invalidInput)
+    }
+    #expect(try await store.listSummaries().isEmpty)
+    #expect(try await store.achievementWorkoutSamples().isEmpty)
+    #expect(try await journal.activityRecords(in: DateInterval(start: .distantPast, end: .distantFuture)).isEmpty)
 }

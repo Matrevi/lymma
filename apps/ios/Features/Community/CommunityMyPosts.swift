@@ -10,7 +10,7 @@ struct MyPostsView: View {
         ScrollView {
             if mine.isEmpty {
                 ContentUnavailableView("还没有发布过帖子", systemImage: "square.and.pencil",
-                                       description: Text("点社群右下角的加号发布第一条。"))
+                                       description: Text("点社交页右下角的加号发布第一条。"))
                     .padding(.top, 56)
             } else {
                 CommunityGrid(singleColumn: session.preferences.singleColumn || size >= .xxLarge) {

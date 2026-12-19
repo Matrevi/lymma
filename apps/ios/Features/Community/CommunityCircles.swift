@@ -64,7 +64,7 @@ struct CircleDirectory: View {
     }
 
     private func link(_ circle: TrainingCircle, @ViewBuilder label: () -> some View) -> some View {
-        NavigationLink(value: circle) { label().contentShape(Rectangle()) }
+        NavigationLink(value: PhoneRoute.circle(circle)) { label().contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("circle." + circle.id)
             .accessibilityValue(session.joinedCircles.contains(circle) ? "已加入" : "")

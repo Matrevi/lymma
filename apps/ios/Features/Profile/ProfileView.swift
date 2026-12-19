@@ -4,7 +4,6 @@ struct ProfileView: View {
     let records: [SavedSet]?
     let today: Date
     @Environment(FrontendSession.self) private var session
-    @Environment(PhoneAccount.self) private var account
     @Environment(\.dynamicTypeSize) private var size
     @State private var editing = false
     @State private var name = ""
@@ -12,24 +11,7 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    if account.isGuest {
-                        ProfileAccountLink()
-                    } else {
-                        identity
-                    }
-                    Spacer(minLength: 0)
-                    NavigationLink(value: PhoneRoute.settings) {
-                        Label("设置", systemImage: "gearshape")
-                            .labelStyle(.iconOnly)
-                            .font(.title2)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .frame(width: 48, height: 48)
-                            .actionSurface(in: Circle(), interactive: true)
-                    }
-                    .accessibilityIdentifier("profileSettings")
-                }
-                .padding(.horizontal, 4).padding(.bottom, 4)
+                identity.padding(.horizontal, 4).padding(.bottom, 4)
                 ProfileShowcase()
                 TrainingYearView(records: records, today: today)
                 menu
@@ -37,7 +19,14 @@ struct ProfileView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: PhoneRoute.settings) {
+                    Label("设置", systemImage: "gearshape")
+                }
+                .accessibilityIdentifier("profileSettings")
+            }
+        }
         .alert("编辑昵称", isPresented: $editing) {
             TextField("昵称", text: $name)
             Button("取消", role: .cancel) {}
@@ -80,6 +69,7 @@ struct ProfileView: View {
     private var menu: some View {
         VStack(spacing: 0) {
             link("我的空间", "person.crop.rectangle", .space).accessibilityIdentifier("profileSpace")
+            link("我的帖子", "square.grid.2x2", .myPosts).accessibilityIdentifier("myPosts")
             link("训练记录", "calendar", .history).accessibilityIdentifier("profileHistory")
             link("我的计划", "square.stack.3d.up", .week)
             link("饮食记录", "fork.knife", .meals)

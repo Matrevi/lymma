@@ -65,6 +65,11 @@ def classify(path):
         if path.startswith('assets/badge-') or path == 'assets/training-preview.svg':
             return 'A', None
         return 'ABCEF', None
+    # 跨原型搬迁比较时，--no-renames 还会列出已移入 apps 的旧应用路径。
+    if path.startswith(('Mobile/', 'Watch/')) and not os.path.lexists(path):
+        return 'ABCEF', 'apps'
+    if path.startswith('tests/integration/live-link/'):
+        return 'ABCEF', 'apps'
     if path.startswith('tests/integration/'):
         return 'AF', 'apps'
     if path.startswith(('ci/', 'tools/', 'tests/')) or path in REPO_FILES:

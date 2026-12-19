@@ -18,6 +18,7 @@ final class PhoneWatchRuntime: Sendable {
     let planStore: LocalPlanStore
     let nutritionStore: LocalNutritionStore
     let achievementStore: LocalAchievementStore
+    let phoneLink: PhoneConnectivityAdapter?
     let legacyConnectivity: JournalSyncAdapter?
 
     init(
@@ -30,6 +31,7 @@ final class PhoneWatchRuntime: Sendable {
         planStore: LocalPlanStore,
         nutritionStore: LocalNutritionStore,
         achievementStore: LocalAchievementStore,
+        phoneLink: PhoneConnectivityAdapter? = nil,
         legacyConnectivity: JournalSyncAdapter? = nil
     ) {
         self.journal = journal
@@ -41,21 +43,33 @@ final class PhoneWatchRuntime: Sendable {
         self.planStore = planStore
         self.nutritionStore = nutritionStore
         self.achievementStore = achievementStore
+        self.phoneLink = phoneLink
         self.legacyConnectivity = legacyConnectivity
     }
 
     #if canImport(WatchConnectivity) && canImport(HealthKit) && canImport(AVFoundation) && canImport(Vision) && os(iOS)
     /// 生产环境默认装配入口：所有本地存储落盘于受保护的 `Application Support` 目录并自动排除 iCloud 备份。
-    static func live() -> PhoneWatchRuntime {
-        let journal = LocalJournal()
-        let watchStore = WatchSessionStore()
-        let watchBridge = WatchLiveLinkAdapter(store: watchStore)
+    static func live(folder: URL, issued: Date) -> PhoneWatchRuntime {
+        let journal = LocalJournal(folder: folder.appending(path: "Journal"))
+        let watchStore = WatchSessionStore(folder: folder.appending(path: "WatchSessions"))
+        let training = folder.appending(path: "training")
+        let receiver = SystemWatchLiveLinkTransport(
+            usesSharedDelegate: true,
+            stagingFolder: URL.temporaryDirectory.appending(path: "WatchLiveLinkStaging")
+                .appending(path: folder.lastPathComponent)
+        )
+        let watchBridge = WatchLiveLinkAdapter(transport: receiver, launcher: SystemWatchWorkoutLauncher(),
+                                               store: watchStore, sessionIssued: issued)
+        let transport = SystemPhoneWatchTransport(liveLink: receiver,
+                                                  receivedFilesFolder: training.appending(path: "received"))
+        let phoneLink = PhoneConnectivityAdapter(outboxStore: PhoneOutboxStore(folder: training),
+                                                 transport: transport, journal: journal, sessionIssued: issued)
         let counter = VisionPhoneCounter()
         let speaker = SpeechCueSpeaker()
         let healthHistory = HealthKitHistory()
-        let planStore = LocalPlanStore()
-        let nutritionStore = LocalNutritionStore()
-        let achievementStore = LocalAchievementStore()
+        let planStore = LocalPlanStore(folder: folder.appending(path: "Plans"))
+        let nutritionStore = LocalNutritionStore(folder: folder.appending(path: "Nutrition"))
+        let achievementStore = LocalAchievementStore(folder: folder.appending(path: "Achievements"))
         return PhoneWatchRuntime(
             journal: journal,
             watchStore: watchStore,
@@ -65,17 +79,24 @@ final class PhoneWatchRuntime: Sendable {
             healthHistory: healthHistory,
             planStore: planStore,
             nutritionStore: nutritionStore,
-            achievementStore: achievementStore
+            achievementStore: achievementStore,
+            phoneLink: phoneLink
         )
     }
     #endif
 
-    /// 在 `PhoneApp` 启动时调用一次：绑定各适配器并激活 `WCSession`。
+    /// 每次正式登录后调用一次：绑定各适配器并激活 `WCSession`。
     func start() async {
         await watchBridge.attachJournal(journal)
         await watchBridge.attachCounter(counter)
         await watchBridge.attachLegacyConnectivity(legacyConnectivity)
         await watchBridge.activate()
+        await phoneLink?.activate()
+    }
+
+    func stop() async {
+        await phoneLink?.shutdown()
+        await watchBridge.shutdown()
     }
 
     /// 将 Watch 训练会话时长与手机日记已确认动作样本合并，评估并原子更新 13 枚运动成就。

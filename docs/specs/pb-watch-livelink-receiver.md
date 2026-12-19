@@ -48,5 +48,11 @@ PB 主写，PF 复核端内契约与装配入口，WB 复核共享包 LiveLink v
 ## 执行记录
 
 - 2026-12-19（Windows 开发环境）：已完成 `TrainingCore` 中 `WatchLiveLinkProtocol.swift`、`WatchSessionAnalyzer.swift` 与 `WatchLiveLinkTests.swift`，以及 iPhone 端 `WatchLiveLink.swift`、`WatchSessionStore.swift`、`WatchLiveLinkAdapter.swift`、`PhoneWatchRuntime.swift`、`VisionPhoneCounter.swift` 腕表融合扩展与 `WatchLiveLinkAdapterTests.swift`。
-- 2026-12-19（Windows 开发环境）：`git diff --check` 通过；`python -m tools.repo overlap --base origin/main` 显示本方 57 文件、重叠 0，新增/修改的 9 个文件均严格归属 `PB → PF` / `PB → WB`；`python -m tools.repo plan --base origin/main` 为 `ABCEF`；`tools.checks.check(changed('origin/main'))` 对本方全部文件与规格均为 0 错误（仅余 `origin/main` 既有 6 条 `assets/` README 历史报错）；`JUNIT_FILE=build/events-junit.xml python tests/integration/test_events.py` 通过 2 项、失败 0 项；并已逐字段核对 `Watch/docs/watch-api/fixtures/live/chunk-0000.bin` 与 `messages.json` 的二进制头与全部键名完全一致。
+- 2026-12-19（Windows 开发环境）：`git diff --check` 通过；`python -m tools.repo overlap --base origin/main` 显示本方 57 文件、重叠 0，新增/修改的 9 个文件均严格归属 `PB → PF` / `PB → WB`；`python -m tools.repo plan --base origin/main` 为 `ABCEF`；`tools.checks.check(changed('origin/main'))` 对本方全部文件与规格均为 0 错误（仅余 `origin/main` 既有 6 条 `assets/` README 历史报错）；`JUNIT_FILE=build/events-junit.xml python tests/integration/test_events.py` 通过 2 项、失败 0 项；并已逐字段核对 `apps/watchos/docs/watch-api/fixtures/live/chunk-0000.bin` 与 `messages.json` 的二进制头与全部键名完全一致。
 - 未验证项（需切至 macOS + Xcode 环境及配对真机补跑）：`python3 -m tools.repo job --job B`（Swift Testing 覆盖 `WatchLiveLinkTests`）、`python3 -m tools.repo job --job C`（Xcode iOS 构建与 `WatchLiveLinkAdapterTests`）以及与 `Watch` 分支真机配对联调（实时块、完整文件回传、远程控制与跑步目标）。
+
+## 主干复审与新增验收（2026-12-19）
+
+- 实际入口由 PhoneWatchRuntime 和共享系统委托装配，新旧链路按消息种类分流。两端数据格式通过独立的 Swift 测试包复验，真机传输另验。
+- 正式存储拒收标记为 isDemo 的临时和最终记录，旧索引中的演示记录不得转入里程和成就。相同 ID 的损坏、种类不符或演示文件不能覆盖原始样本。完整文件先校验再分析，同一份样本只解压解码一次。分析期间删除或有新版本完成时，旧结果不得回写。接收失败保留原件，已删除后在途的分析不可重建索引。对历史记录保留原索引格式。
+- 主干复验结果为 TrainingCore 61 项、MotionKit 25 项、`swift test --package-path tests/integration/live-link` 3 项通过，iPhone 模拟器 PhoneTests 131 项通过，包括拒绝演示入账、损坏文件保留原件、补包与重复里程去重。真机后台传输、崩溃后多文件一致性及健康授权未验。

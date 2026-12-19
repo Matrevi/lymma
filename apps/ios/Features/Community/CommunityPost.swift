@@ -29,7 +29,7 @@ enum CommunityFeed: Hashable {
 
 extension PhoneAccount {
     func author(nickname: String) -> PostAuthor {
-        PostAuthor(!isGuest && !nickname.isEmpty ? nickname : "我")
+        PostAuthor(identity != nil && !nickname.isEmpty ? nickname : "我")
     }
 }
 

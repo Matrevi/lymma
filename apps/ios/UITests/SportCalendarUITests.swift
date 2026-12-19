@@ -3,11 +3,11 @@ import XCTest
 final class SportCalendarUITests: XCTestCase {
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in", "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
-        let tab = app.tabBars.buttons["运动"]
+        let tab = app.tabBars.buttons["健康"]
         XCTAssertTrue(tab.waitForExistence(timeout: 16))
-        tab.tap()
+        app.openHealthTools()
         XCTAssertTrue(app.buttons["sportMonth"].waitForExistence(timeout: 6))
         return app
     }
@@ -34,7 +34,7 @@ final class SportCalendarUITests: XCTestCase {
         app.buttons["sportMonth"].tap()
         let month = app.buttons["chooseMonth"]
         XCTAssertTrue(month.waitForExistence(timeout: 6))
-        XCTAssertFalse(app.tabBars.buttons["运动"].isHittable)
+        XCTAssertFalse(app.tabBars.buttons["健康"].isHittable)
         let original = month.label
         capture(app, "calendar")
         app.buttons["nextMonth"].tap()
@@ -79,7 +79,7 @@ final class SportCalendarUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["editSportToday"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["editSportToday"].label.contains("休息"))
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertEqual(app.staticTexts["planDirection"].label, "休息日")
     }
 

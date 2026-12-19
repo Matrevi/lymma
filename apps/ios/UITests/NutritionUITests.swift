@@ -3,12 +3,12 @@ import XCTest
 @MainActor final class NutritionUITests: XCTestCase {
     private func start() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in", "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
         let tabs = app.tabBars.firstMatch
-        XCTAssertTrue(tabs.buttons["饮食"].waitForExistence(timeout: 10))
-        XCTAssertEqual(tabs.buttons.allElementsBoundByIndex.map(\.label), ["首页", "运动", "饮食", "社群", "我的"])
-        tabs.buttons["饮食"].tap()
+        XCTAssertTrue(tabs.buttons["健康"].waitForExistence(timeout: 10))
+        XCTAssertEqual(tabs.buttons.allElementsBoundByIndex.map(\.label), ["运动", "健康", "社交"])
+        app.openHealthTools(food: true)
         XCTAssertTrue(app.buttons["intakeGoal"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["饮食"].exists)
         return app
@@ -114,15 +114,15 @@ import XCTest
         app.buttons["saveWaterPlan"].tap()
         XCTAssertTrue(water.waitForExistence(timeout: 5))
         app.buttons["water250"].tap()
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         let line = app.descendants(matching: .any)["homeWater"]
         XCTAssertTrue(line.waitForExistence(timeout: 5))
         XCTAssertTrue(line.label.contains("目标1500毫升"))
         XCTAssertTrue(line.label.contains("今日达标"))
-        app.tabBars.buttons["饮食"].tap()
+        app.tabBars.buttons["健康"].tap()
         app.buttons["waterMenu"].tap()
         app.buttons["撤销上次饮水"].tap()
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(line.label.contains("还剩250毫升"))
     }
 
@@ -208,7 +208,7 @@ import XCTest
         confirm.tap()
         XCTAssertTrue(app.buttons["intakeGoal"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.buttons["intakeGoal"].label.contains("1026"))
-        app.tabBars.buttons["我的"].tap()
+        app.openProfile()
         let link = app.buttons["饮食记录"]
         reveal(link, in: app)
         link.tap()
@@ -223,7 +223,8 @@ import XCTest
         confirm.tap()
         XCTAssertTrue(app.buttons["intakeGoal"].waitForExistence(timeout: 4))
         app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["饮食"].tap()
+        app.closeProfile()
+        app.tabBars.buttons["健康"].tap()
         let result = app.buttons["intakeGoal"].label
         XCTAssertTrue(result.contains("1076"), result)
     }

@@ -1454,8 +1454,8 @@ struct SummaryView: View {
                         .task { await play(r) }
                 } else {
                     VStack(spacing: 8) {
-                        CompletionMark(animated: animated)
-                        Text("训练完成").font(.headline).foregroundStyle(LymmaColor.sun)
+                        resultMark
+                        Text(workout.saveResult?.complete == true ? "训练完成" : "训练结束").font(.headline).foregroundStyle(LymmaColor.sun)
                         hint
                     }
                     .frame(maxWidth: .infinity)
@@ -1472,9 +1472,17 @@ struct SummaryView: View {
         // 整页是一个按钮：读屏朗读摘要，双击退出
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("训练总结，轻点退出")
-        .accessibilityValue(workout.recap.map(Self.spokenSummary) ?? "")
+        .accessibilityValue([workout.recap.map(Self.spokenSummary), workout.saveResult?.message].compactMap { $0 }.joined(separator: "，"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { workout.dismissSummary() }
+    }
+
+    @ViewBuilder private var resultMark: some View {
+        if workout.saveResult?.complete == true {
+            CompletionMark(animated: animated)
+        } else {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(LymmaColor.caution)
+        }
     }
 
     private var hint: some View {
@@ -1487,17 +1495,23 @@ struct SummaryView: View {
     private func content(_ r: WorkoutRecap) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                CompletionMark(animated: animated)
+                resultMark
                     .scaleEffect(0.62)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("训练完成").font(.footnote.weight(.semibold)).foregroundStyle(LymmaColor.sun)
+                    Text(workout.saveResult?.complete == true ? "训练完成" : "训练结束").font(.footnote.weight(.semibold)).foregroundStyle(LymmaColor.sun)
                     Text(MetricsPage.clock(animated ? shownDuration : r.duration))
                         .font(.system(.title3, design: .rounded).monospacedDigit().weight(.bold))
                         .foregroundStyle(.white)
                         .contentTransition(animated ? .numericText() : .identity)
                 }
                 Spacer(minLength: 0)
+            }
+            if let result = workout.saveResult {
+                Text(result.message)
+                    .font(.caption2)
+                    .foregroundStyle(result.complete ? LymmaColor.saved : LymmaColor.caution)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             LymmaCard(padding: 8) {
                 RecapChartView(recap: r, bars: bars, reveal: reveal, animated: animated)

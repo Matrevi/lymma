@@ -32,7 +32,7 @@
 
 - 功能实现必须同时更新 `docs/specs/` 下对应范围的规格与执行记录。`SCOPE` 可取 `repo`、`apps`、`packages/training-core` 或对应的 `services/<服务名>`，多个范围用空格分隔。文档和规格草稿可先独立提交。人工评审核对开发顺序与内容。
 - 仓库工具及配置使用 `repo`。业务代码按目录调度。[素材目录](../assets/README.md)中的 `badges/`、`previews/` 和 `media/` 只执行 A。Logo、角色图层和其他应用素材触发双端验证。无法分类的实现走全量检查。
-- B 执行共享包 `swift test`。C 使用 `XCODE_PROJECT`、`IOS_SCHEME`、`WATCH_SCHEME` 选择工程和共享方案，默认值依次为 `apps/lymma.xcodeproj`、`lymma` 和 `lymma-watch`。指定 `IOS_SIMULATOR_ID`、`WATCH_SIMULATOR_ID` 运行模拟器测试、未签名构建和手表嵌入检查。
+- B 在 macOS 依次执行 TrainingCore、MotionKit 和 [LiveLink 双向联测](../tests/integration/live-link/Package.swift) 的 `swift test`。每个包分别检查测试数量。此 Swift 联测包与应用同样调度 ABCEF，其余跨端 Python 夹具保持 AF。原型搬迁时已删除的 Watch/ 与 Mobile/ 源路径按 apps 调度，原名重新创建的产品仍走完整检查。C 使用 `XCODE_PROJECT`、`IOS_SCHEME`、`WATCH_SCHEME` 选择工程和共享方案，默认值依次为 `apps/lymma.xcodeproj`、`lymma` 和 `lymma-watch`。指定 `IOS_SIMULATOR_ID`、`WATCH_SIMULATOR_ID` 运行模拟器测试、通用设备未签名构建和手表嵌入检查。模拟器保留 Xcode 默认本地签名，以便登录和注册用例读写隔离的系统钥匙串，节点无需个人开发证书。
 - D 调用 `services/sync`，F 调用受影响的社区或识图目录及适用的 `tests/integration`。各目录需实现 `make test-ci` 并写出 `JUNIT_FILE` 指定的报告。零用例、全部跳过或失败均不通过。
 - 社区和推理的 F 使用 Python 3.13 或 3.14、venv 和带哈希的锁文件，各自执行回环 HTTP 测试。共享运行时和构建清单变更同时验证两服务。只有服务、容器和仓库工具变更时不调度跨端联测，应用、训练包、入包素材或联测代码同改时保留对应联测。现有服务测试只覆盖[容器规格](../docs/specs/docker-foundation-v1.md)，不计入 F01–F17 业务证据。
 - G 使用 `linux && docker-isolated` 一次性节点，安装 Docker、Compose、Buildx 和 Python 3.9+。工作区与 Docker 引擎须在同一隔离环境，允许下载公开依赖。不得把共享宿主机的 Docker 接口、真实数据或发布凭据交给 PR。节点销毁时回收临时磁盘。该检查不发布镜像或连接生产。

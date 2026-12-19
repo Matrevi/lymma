@@ -200,3 +200,24 @@ import SwiftUI
         if [4, 6, 10, 14, 18, 30].contains(i) { try snapshot("desk-\(i)") }
     }
 }
+
+@MainActor @Test func speechTimeoutCoversVoiceLookupAndDropsLateBuffers() async throws {
+    let (events, input) = AsyncStream<MochiSpeech.Receiver>.makeStream()
+    let voice = MochiSpeech(timeout: .milliseconds(20)) { receive in
+        input.yield(receive)
+        try? await Task.sleep(for: .seconds(2))
+        return true
+    }
+    voice.prepare()
+    try #require(voice.preparing)
+    var iterator = events.makeAsyncIterator()
+    let old = try #require(await iterator.next())
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(!voice.preparing)
+    voice.prepare()
+    old([], 22_050)
+    #expect(voice.preparing)
+    voice.cancelPreparation()
+    #expect(!voice.preparing && voice.opening() == 0)
+    input.finish()
+}

@@ -12,7 +12,7 @@ import Testing
     goals.calories = 675
     session.saveGoals(goals)
     session.excludeSoy = true
-    session.preferences = PhonePreferences(startup: .exercise, haptics: false, appearance: .dark,
+    session.preferences = PhonePreferences(startup: .health, haptics: false, appearance: .dark,
                                            weather: false, character: false, frontCamera: true,
                                            startMuted: true, servings: 4, community: .circles, singleColumn: true)
     let restored = FrontendSession(defaults: store)
@@ -56,6 +56,19 @@ import Testing
     store.set(Data("broken".utf8), forKey: PhonePreferences.key)
     #expect(FrontendSession(defaults: store).preferences == PhonePreferences())
     let isolated = FrontendSession()
-    isolated.preferences.startup = .profile
+    isolated.preferences.startup = .community
     #expect(FrontendSession().preferences.startup == .home)
+}
+
+@Test func legacyStartupKeepsUnrelatedPreferences() throws {
+    let original = PhonePreferences(haptics: false, appearance: .dark, servings: 3, community: .circles)
+    let json = String(decoding: try JSONEncoder().encode(original), as: UTF8.self)
+    let destinations: [String: PhonePage] = ["home": .home, "exercise": .health, "nutrition": .health,
+                                             "community": .community, "profile": .community]
+    for (old, page) in destinations {
+        var expected = original
+        expected.startup = page
+        let legacy = Data(json.replacingOccurrences(of: "\"home\"", with: "\"\(old)\"").utf8)
+        #expect(try JSONDecoder().decode(PhonePreferences.self, from: legacy) == expected)
+    }
 }

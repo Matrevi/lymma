@@ -9,6 +9,7 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var routeBuilder: HKWorkoutRouteBuilder?
     private var startDate = Date()
+    private var window = WorkoutCaptureWindow()
 
     private(set) var points: [RoutePoint] = []
     private(set) var lastAccuracy: Double = -1
@@ -18,6 +19,7 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
 
     func start(healthStore: HKHealthStore, startDate: Date) {
         self.startDate = startDate
+        window = WorkoutCaptureWindow()
         points = []
         routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
         manager.delegate = self
@@ -26,10 +28,15 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
         manager.distanceFilter = kCLDistanceFilterNone
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         manager.startUpdatingLocation()
-        print("[LS-GPS] 开始定位，权限：\(statusText(manager.authorizationStatus))")
+    }
+
+    func setPaused(_ paused: Bool, at date: Date) {
+        window.setPaused(paused, at: date.timeIntervalSinceReferenceDate)
+        if paused { manager.stopUpdatingLocation() } else { manager.startUpdatingLocation() }
     }
 
     func stop() {
+        window.setPaused(true, at: Date().timeIntervalSinceReferenceDate)
         manager.stopUpdatingLocation()
         manager.delegate = nil
     }
@@ -39,9 +46,8 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
         guard let workout, let routeBuilder, !points.isEmpty else { return }
         do {
             try await routeBuilder.finishRoute(with: workout, metadata: nil)
-            print("[LS-GPS] 路线已写入健康：\(points.count) 个点")
         } catch {
-            print("[LS-GPS] 路线写入健康失败：\(error.localizedDescription)")
+            print("[LS-GPS] 路线写入健康失败")
         }
         self.routeBuilder = nil
     }
@@ -49,7 +55,11 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
     // MARK: CLLocationManagerDelegate
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let good = locations.filter { $0.horizontalAccuracy > 0 && $0.horizontalAccuracy <= 50 && $0.timestamp >= startDate.addingTimeInterval(-5) }
+        let good = locations.filter {
+            $0.horizontalAccuracy > 0 && $0.horizontalAccuracy <= 50 &&
+            $0.timestamp >= startDate.addingTimeInterval(-5) &&
+            window.accept($0.timestamp.timeIntervalSinceReferenceDate)
+        }
         lastAccuracy = locations.last?.horizontalAccuracy ?? -1
         guard !good.isEmpty else { return }
         routeBuilder?.insertRouteData(good) { _, _ in }
@@ -63,12 +73,10 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let s = statusText(manager.authorizationStatus)
-        print("[LS-GPS] 定位权限：\(s)")
         onStatus?(s)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        print("[LS-GPS] 定位出错：\(error.localizedDescription)")
         onStatus?("定位出错")
     }
 

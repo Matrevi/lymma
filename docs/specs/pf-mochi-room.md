@@ -118,3 +118,11 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 - R06。执行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'generic/platform=iOS' build`、`codesign --verify --deep --strict` 和 `xcrun assetutil --info`。通过签名检查，28 项角色图像共 5,371,573 字节。三张 JPEG 与源文件一致。通过 ImageIO 对比模拟器和签名包，深度图的 1,048,576 个灰度值与原图一致。包内无单独电竞房底图、人物或小屋 USDZ。
 - `xcrun devicectl device install app` 覆盖现有 iPhone 15 Pro Max 开发版，`device process launch --terminate-existing` 启动，6 秒后 `device info processes` 确认进程存在。真机未逐项验证触控、VoiceOver、音频中断、帧率、功耗和持续运行温升。朝向、走路和坐卧是离散图片，坐下与躺下时仍有姿势切换。
 - `make check` 通过仓库检查和 39 项工具测试。`git diff --check` 通过，`make overlap BASE=origin/main` 与本地基线重叠路径为 0。`make plan BASE=origin/main` 为 ABCEF，本次只执行手机专项及仓库检查，未执行全量双端 CI。
+
+## 2026-12-19 主干稳定性补充
+
+- 新启动的 iPhone 18 Pro 模拟器在 mochiSelectsVisibleFrontAndCancelsOnActivityChange 中超过一分钟未返回，采样定位于主线程 MochiSpeech.prepare 对 AVSpeechSynthesisVoice 的同步查找。原 5 秒超时在查询后才创建，不能限制此等待。
+- 缺少正式录音时，普通话音色查找与合成准备移到专用串行队列。开始异步操作前即登记取消与 5 秒超时。查找迟到、失败、快速切页均不得阻塞首页、重启过期合成或补播。保持无录音、无网络、不使用个人声音、共享合成器跨页面存活的边界。
+- 用可控的延迟准备替身验证取消、超时及迟到结果，复跑原房间与角色测试。实际音色和硬件音频中断仍按 R05 真机验收。
+- iPhone 18 Pro 模拟器 PhoneTests 复验通过 131 项。mochiSelectsVisibleFrontAndCancelsOnActivityChange 从本次首次 62.411 秒到复验 0.001 秒，音色冷热状态和系统负载不同。新增的 speechTimeoutCoversVoiceLookupAndDropsLateBuffers 测试通过，超时后新请求不会被旧回调结束。此结果不代表真实语音播放质量。
+- a718b6e 的 iPhone 18 Pro 模拟器复验，131 项单测及 2 项问候界面用例通过。分别检查离开首页停止问候、问候结束和侧面返回。没有使用个人录音。

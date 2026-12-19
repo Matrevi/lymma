@@ -4,7 +4,9 @@
 
 ## 需求与边界
 
-**当前工程已接入端内协议和首种合成消息。** 见[手机声明](../../apps/ios/Contracts/PhoneTraining.swift)、[手表声明](../../apps/watchos/Legacy/Contracts/WatchTraining.swift)和[固定样例](../../packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json)。当前提供本机手记和腕上前台计时。后续真实采集、健康写入与消息投递仍须独立验证。以下声明列出最小契约，修改前先修订本规格。沿用[数据归属](../architecture.md)、[分组与休息](../../packages/training-core/README.md)与[设备验收矩阵](../verification.md)。
+**2026-12-19 主干接线**。当前 Watch 运行 [MotionKit LiveLink v1](../../apps/watchos/Packages/MotionKit/Sources/MotionKit/LiveLink.swift)。手机由 [PhoneWatchRuntime](../../apps/ios/Adapters/Connectivity/PhoneWatchRuntime.swift) 装配一个系统委托，分流实时帧、消息、完整文件与旧通道。用 `swift test --package-path tests/integration/live-link` 对接两份真实编解码实现，校验双向命令、目标、状态与训练内容，不能由此推断后台到达率。
+
+下文是[手机组契约](../../apps/ios/Contracts/PhoneTraining.swift)、[旧手表实现](../../apps/watchos/Legacy/Contracts/WatchTraining.swift)和[组消息样例](../../packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json)的兼容要求。当前 Watch 不编译 Legacy，LiveLink 的开始消息不能作为可靠组握手或落盘回执。配对实测按[设备验收矩阵](../verification.md)执行。
 
 第一步支持手机独立记组和手表独立保存系统训练。第二步接入相机、健康回看和已关联会话内的组状态同步。腕部原始流、跨端控制休息、独练候选回传及云端接口各自另开规格，不能偷偷塞进组消息。无表、断网或对方还没交付时，两端可各自开发和验收。
 
@@ -212,3 +214,7 @@ SWIFT
 - 2026-12-18，整理端内签名、跨端合成样例与验收输入。业务实现及配对设备结果按各任务 Spec 单独记录。
 - 2026-12-18，将示例按文件注释拆到临时目录，`xcrun swiftc -swift-version 6 -emit-module -module-name TrainingCore TrainingFailure.swift` 成功，导入该模块后分别用 `xcrun swiftc -swift-version 6 -warnings-as-errors -I . -typecheck` 检查手机和手表声明，均通过。运行上方「第一次交接演练」，JSON 解码与再编码字段一致，输出「8 次，剩余 51 秒」。仅验证声明和合成样例，未执行真实通信、存储或健康写入。
 - 2026-12-18，增量补充指向 [双端双平面通信与手表力量训练会话](wb-watch-connectivity-strength.md) 与 [Apple Watch 力量训练界面与双端联动交互](wf-watch-strength-ui.md) 的交叉引用，保持本文件既有 `swift` 与 `json` 代码块不变。复跑「第一次交接演练」仍输出「8 次，剩余 51 秒」；`CI_SCOPES=apps python3 -m tools.repo job --job F` 通过全部 4 项联测（新增 `set-deleted-v1.json` 与 `ack-v1.json`）。
+
+## 2026-12-19 主干互通复验
+
+`swift test --package-path tests/integration/live-link` 在 MotionKit 搬迁前后均通过 3 项。校验 UUID 字节序、非对称序号、时间与浮点帧、路线/元数据、跑步目标与四种命令。F 原合成组消息另通过 4 项。两端系统调度与配对真机待 E 验收。

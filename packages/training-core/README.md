@@ -2,6 +2,8 @@
 
 当前 Swift 6 包已实现 `TrainingFailure`、`GroupingWindow`、日记修订裁决、v1 可靠同步信封（`TrainingEvent`、`SyncEnvelope` 覆盖 `setConfirmed` / `setDeleted` / `ack`）、双端确定性状态机（`WatchSyncLedger`、`PhoneSyncOutbox`）、显式会话握手与上下文镜像模型（`SessionLinkControl`），以及 `50 Hz` `576 B` `LWM1` 腕部遥测编解码与有界环形缓冲（`WristTelemetryPacket`）。执行 `swift test --package-path packages/training-core` 验证。参考[手机手记](../../docs/specs/pb-journal-decision.md)、[事件范围](../../docs/specs/wb-training-foundation.md)和[双平面通信与力量会话](../../docs/specs/wb-watch-connectivity-strength.md)。
 
+当前编译的 Watch 使用独立的 MotionKit。手机通过 [WatchLiveLink](Sources/TrainingCore/Rules/WatchLiveLinkProtocol.swift) 接收其 LiveLink v1，旧 LWM1 原始遥测保留 `WristMotionSample`，姿态纠偏输入为 `WristPoseSample`。两套模型不可互换。执行 `swift test --package-path tests/integration/live-link` 用真实发送方和接收方互验字节与字段，无需向共享包引入新依赖。
+
 PB 维护公共类型与训练规则，WB 维护跨端消息及相应夹具。变更前核对[接口与重放样例](../../docs/specs/training-interfaces-v1.md)和[目录分工](../../docs/specs/team-collaboration.md)。
 
 一次训练可有多组，一组包含多次动作。手表拥有整场训练，手机拥有最终组记录。共享包接收时间、动作标识、侧别、候选事件和质量标记，计算动作阶段、组边界、统计和去重。相机、传感器、语音、持久化与网络由各端接入。

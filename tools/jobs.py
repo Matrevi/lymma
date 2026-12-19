@@ -41,10 +41,13 @@ def run_tests(cmd):
 
 
 def swift():
-    require('packages/training-core/Package.swift')
+    packages = ('packages/training-core', 'apps/watchos/Packages/MotionKit', 'tests/integration/live-link')
+    for package in packages:
+        require(Path(package) / 'Package.swift')
     configure_xcode()
     executable('swift')
-    run_tests(['swift', 'test', '--package-path', 'packages/training-core'])
+    for package in packages:
+        run_tests(['swift', 'test', '--package-path', package])
 
 
 def xcode_project():
@@ -65,10 +68,11 @@ def apple():
             if not device:
                 raise Blocked('未指定 ' + key + '_SIMULATOR_ID')
             args = ['xcodebuild', '-project', project, '-scheme', scheme,
-                    '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO',
-                    'CODE_SIGNING_REQUIRED=NO', '-destination']
+                    '-derivedDataPath', derived, '-destination']
+            # 模拟器沿用 Xcode 的本地签名，登录测试需要系统钥匙串。
             run_tests([*args, f'platform={platform} Simulator,id={device}', 'test'])
-            subprocess.run([*args, 'generic/platform=' + platform, 'build'], check=True)
+            subprocess.run([*args, 'generic/platform=' + platform, 'CODE_SIGNING_ALLOWED=NO',
+                            'CODE_SIGNING_REQUIRED=NO', 'build'], check=True)
         products = Path(derived) / 'Build/Products'
         if not any(products.glob('*-iphoneos/*.app/Watch/*.app/Info.plist')):
             raise ValueError('iPhone 构建产物未包含手表应用')

@@ -2,7 +2,9 @@
 
 [路线图 G3](README.md) · [生产规格 R4–R5](../specs/production-readiness-v1.md) · [社区 v1](../../services/community/README.md) · [推理契约](../../services/inference/README.md) · [验证 PRD09–14](verification.md)
 
-首期保留 FastAPI 和 HTTPS。社区拥有关系数据、发布授权和 WebSocket 通知。推理拥有独立的入口、凭据、配额与超时。两者不共享用户表，也不能回读手机日记。下文新增接口、数据结构和限额均为生产候选，实施前先更新对应服务 Spec、客户端适配和兼容用例。
+**2026-12-19 现状**。[社区入口](../../services/community/app.py)初始化 SQLite 并检查数据库就绪，[推理入口](../../services/inference/app.py)明确为 `provider=disabled`。两者都只挂载运维路由，现有 HTTP 测试覆盖运行基础。V3 的社群交互和本地资料不证明服务端账号与受众隔离。私有备份仍暂缓。
+
+以下为生产候选设计。首期保留 FastAPI 和 HTTPS。社区拥有关系数据、发布授权和 WebSocket 通知。推理拥有独立的入口、凭据、配额与超时。两者不共享用户表，也不能回读手机日记。下文新增接口、数据结构和限额均为生产候选，实施前先更新对应服务 Spec、客户端适配和兼容用例。
 
 ## 1. 生产入口与信任边界
 

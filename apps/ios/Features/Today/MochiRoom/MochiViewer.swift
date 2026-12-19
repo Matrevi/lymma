@@ -155,6 +155,7 @@ struct RoomCharacter: View {
                 if let skip, skip.inFront { SkippingRope(cycle: skip) }
             }
             .frame(width: frame.width, height: frame.height)
+            .reservesHorizontalDrag(when: room?.activity == .mat && room?.walking == false)
             .position(x: frame.midX, y: frame.midY - lift)
         }
         .frame(width: lens.size.width, height: lens.size.height)

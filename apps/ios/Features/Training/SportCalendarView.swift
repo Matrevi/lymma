@@ -12,6 +12,7 @@ struct SportCalendarView: View {
     @State private var year: Int
     @State private var editing = false
     @State private var proposing = false
+    @State private var planningMeals = false
 
     init(date: Date, today: Date, records: [SavedSet]?, focus: TrainingFocus?) {
         self.today = today
@@ -60,7 +61,7 @@ struct SportCalendarView: View {
                 .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 12)
             }
             .background(Palette.homeCanvas.ignoresSafeArea())
-            .navigationTitle("训练日历")
+            .navigationTitle("健康日历")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("今天") {
@@ -74,6 +75,17 @@ struct SportCalendarView: View {
             }
         }
         .sheet(isPresented: $editing) { DayPlanEditor(date: selection, original: plan) }
+        .sheet(isPresented: $planningMeals) {
+            NavigationStack {
+                MealPlanner(servings: session.preferences.servings)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭", systemImage: "xmark") { planningMeals = false }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $proposing) {
             WeekProposalView(date: selection, today: today, focus: focus, goals: session.goals)
         }
@@ -81,6 +93,7 @@ struct SportCalendarView: View {
     }
 
     private func select(_ day: Date) {
+        session.healthDate = calendar.isDate(day, inSameDayAs: today) ? nil : calendar.startOfDay(for: day)
         // 切换月份时直接换日期和热区，避免新旧网格交叠时点击到上个月的同名日格。
         let sameMonth = calendar.isDate(day, equalTo: selection, toGranularity: .month)
         withAnimation(sameMonth ? animation : nil) {
@@ -189,6 +202,8 @@ struct SportCalendarView: View {
 
     private func cell(_ day: Date, trained: Bool, large: Bool, proxy: ScrollViewProxy) -> some View {
         let dayPlan = session.dayPlan(day, today: today, focus: focus)
+        let meal = session.food.entries.contains { calendar.isDate($0.recordedAt, inSameDayAs: day) } ||
+            !session.food.scheduled(on: day, today: today).isEmpty
         let active = selection == day
         let current = calendar.isDate(day, inSameDayAs: today)
         let number = calendar.component(.day, from: day)
@@ -204,15 +219,17 @@ struct SportCalendarView: View {
                 Text(large ? dayPlan?.displayTitle ?? "未安排" : dayPlan?.shortTitle ?? " ")
                     .font(large ? .body : .caption.weight(.medium))
                     .foregroundStyle(active ? Palette.ink : dayPlan?.isRest == true ? Palette.muted : Color.primary)
-                if trained {
-                    Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy))
-                        .frame(height: 8)
-                        .foregroundStyle(active ? Palette.ink : Palette.success)
-                } else {
-                    Circle().fill(active ? Palette.ink : Palette.honey)
-                        .frame(width: 6, height: 6).frame(height: 8)
-                        .opacity(dayPlan?.isRest == false ? 1 : 0)
-                }
+                HStack(spacing: 4) {
+                    if trained {
+                        Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(active ? Palette.ink : Palette.success)
+                    } else if dayPlan?.isRest == false {
+                        Circle().fill(active ? Palette.ink : Palette.honey).frame(width: 6, height: 6)
+                    }
+                    if meal {
+                        Capsule().fill(active ? Palette.ink : HealthMetrics.berry).frame(width: 9, height: 5)
+                    }
+                }.frame(height: 8)
             }
             .foregroundStyle(active ? Palette.ink : Color.primary)
             .padding(large ? 12 : 0)
@@ -225,13 +242,17 @@ struct SportCalendarView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel((current ? "今天，" : "") + TrainingDates.homeLabel(day) + "，" +
-                            (dayPlan?.displayTitle ?? "未安排") + (trained ? "，有训练记录" : ""))
+                            (dayPlan?.displayTitle ?? "未安排") + (trained ? "，有训练记录" : "") +
+                            (meal ? "，有餐食" : ""))
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("calendarDay.\(number)")
     }
 
     private var detail: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let meals = session.food.entries.filter { calendar.isDate($0.recordedAt, inSameDayAs: selection) }
+        let plans = session.food.scheduled(on: selection, today: today)
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: selection).day ?? -1
+        return VStack(alignment: .leading, spacing: 0) {
             Button { editing = true } label: {
                 HStack(spacing: 8) {
                     Text(plan?.displayTitle ?? "未安排").font(.title2.bold()).multilineTextAlignment(.leading)
@@ -257,6 +278,25 @@ struct SportCalendarView: View {
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
                         }.frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
+                }
+            }
+            if !meals.isEmpty || !plans.isEmpty || (0..<7).contains(offset) {
+                Divider()
+                HStack {
+                    Label("饮食", systemImage: "fork.knife").font(.headline)
+                    Spacer()
+                    if (0..<7).contains(offset) {
+                        Button("一周排餐") { planningMeals = true }
+                            .frame(minHeight: 44).accessibilityIdentifier("healthMealPlan")
+                    }
+                }.frame(minHeight: 44)
+                ForEach(meals) { entry in
+                    LabeledContent(entry.title, value: entry.amount.energy + " 大卡")
+                        .padding(.vertical, 6)
+                }
+                ForEach(plans) { meal in
+                    LabeledContent("计划 · " + meal.slot.label, value: meal.dish.name)
+                        .padding(.vertical, 6)
                 }
             }
         }

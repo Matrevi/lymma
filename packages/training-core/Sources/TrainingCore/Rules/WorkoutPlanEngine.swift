@@ -479,7 +479,7 @@ public enum PlanAdvisorEngine {
         "dumbbell_bench_press", "dumbbell_shoulder_press", "dumbbell_lateral_raise", "dumbbell_overhead_tricep_extension"
     ]
     private static let pullExerciseIDs: Set<String> = [
-        "single_arm_dumbbell_row", "dumbbell_bicep_curl"
+        "single_arm_dumbbell_row"
     ]
     private static let compoundExerciseIDs: Set<String> = [
         "bodyweight-squat", "dumbbell_squat", "dumbbell_romanian_deadlift",
@@ -507,7 +507,7 @@ public enum PlanAdvisorEngine {
             suggestions.append(PlanAdjustmentSuggestion(
                 kind: .pushPullImbalance,
                 title: "推类动作偏多，建议平衡背部拉类",
-                rationale: "当前已选 \(pushCount) 个推类动作且缺少拉类，加入单臂哑铃划船可平衡前后肌群负荷。",
+                rationale: "当前已选 \(pushCount) 个推类动作且缺少背部拉类，加入单臂哑铃划船可平衡前后肌群负荷。",
                 actionLabel: "+ 一键加单臂划船",
                 operations: [.add(weekday: weekday, item: rowItem)]
             ))

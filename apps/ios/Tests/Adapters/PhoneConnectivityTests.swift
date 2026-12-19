@@ -74,6 +74,13 @@ private final class MockPhoneWatchTransport: PhoneWatchTransport, @unchecked Sen
         onActivate?(self)
     }
 
+    func deactivate() {
+        state.withLock {
+            $0.eventHandler = nil
+            $0.isActivated = false
+        }
+    }
+
     func outstandingEventIDs() -> Set<UUID> {
         state.withLock { $0.outstandingIDs }
     }
@@ -1229,6 +1236,32 @@ private func makeMotionSegmentSummary(
     )
 }
 
+@Test func signOutStopsWatchDeliveryAndNewSessionIgnoresStaleContextAndCandidates() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let issued = Date(timeIntervalSince1970: 1_797_580_800)
+    let old = issued.addingTimeInterval(-60)
+    let transport = MockPhoneWatchTransport()
+    let mirror = WatchContextSnapshot(sessionID: UUID(), phaseRaw: "running",
+                                      elapsedMs: 3000, isPaused: false, updatedAtUTC: old)
+    let cached = try mirror.encoded()
+    transport.configure { $0.latestContext = [ConnectivityKeys.contextMirrorKey: cached] }
+    let adapter = PhoneConnectivityAdapter(outboxStore: PhoneOutboxStore(folder: folder),
+                                            transport: transport, launcher: MockWatchAppLauncher(),
+                                            sessionIssued: issued)
+    await adapter.activate()
+    #expect(await adapter.currentLinkSnapshot().watchMirror == nil)
+    let fresh = makeMotionSegmentSummary(recordedAtUTC: issued.addingTimeInterval(40))
+    transport.emit(.receivedSegmentData(try makeMotionSegmentSummary(recordedAtUTC: old).encoded()))
+    transport.emit(.receivedSegmentData(try fresh.encoded()))
+    #expect(await waitUntil { await adapter.currentLinkSnapshot().candidateSegments == [fresh] })
+    await adapter.shutdown()
+    await adapter.activate()
+    #expect(!transport.isActivated)
+    #expect(transport.activateCallCount == 1)
+    #expect(await adapter.hasScheduledRetryTask() == false)
+}
+
 @Test func receivedMotionSegmentDeduplicatesByEventIDAndStaysIsolatedFromOutbox() async throws {
     let folder = makeTempFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -1445,4 +1478,32 @@ private func makeMotionSegmentSummary(
         into: receivedDir
     )
     #expect(rejected == nil)
+}
+
+@Test func coldLaunchRecoversJournalEventWithOriginalIdentityAndAckClearsBothStores() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = UUID()
+    let journal = LocalJournal(folder: folder)
+    let draft = try await journal.linkedDraft(exerciseID: "bodyweight-squat", sessionID: session, detectedReps: 7)
+    let saved = try await journal.confirm(draft, reps: 8, expectedRevision: 0)
+    let event = try #require(try await journal.pendingSyncEvents().first)
+    let store = PhoneOutboxStore(folder: folder)
+    try await store.save(PhoneSyncOutbox(linkedSessionID: session))
+    let transport = MockPhoneWatchTransport()
+    let adapter = PhoneConnectivityAdapter(outboxStore: store, transport: transport,
+                                           launcher: MockWatchAppLauncher(), journal: journal)
+    await adapter.activate()
+    try await adapter.enqueueSetConfirmed(saved, sessionID: session, elapsedMs: 0)
+    let data = try #require(transport.transferredUserInfos.first?[ConnectivityKeys.eventUserInfoKey])
+    #expect(try SyncEnvelope.decode(data).eventID == event.eventID)
+    #expect(transport.transferredUserInfos.count == 1)
+    let ack = try makeAckData(for: event.eventID, sessionID: session)
+    transport.emit(.receivedUserInfo([ConnectivityKeys.eventUserInfoKey: ack]))
+    let acknowledged = await waitUntil { await adapter.currentLinkSnapshot().pendingEventCount == 0 }
+    #expect(acknowledged)
+    #expect(try await journal.pendingSyncEvents().isEmpty)
+    #expect(try await store.load().pending.isEmpty)
+    try await adapter.enqueueSetConfirmed(saved, sessionID: session, elapsedMs: 0)
+    #expect(transport.transferredUserInfos.count == 1)
 }

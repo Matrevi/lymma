@@ -30,6 +30,7 @@ protocol PhoneWatchTransport: Sendable {
 
     func setEventHandler(_ handler: (@Sendable (PhoneWatchTransportEvent) -> Void)?)
     func activate()
+    func deactivate()
     func outstandingEventIDs() -> Set<UUID>
     func transferUserInfo(_ userInfo: [String: Data])
     func sendMessage(
@@ -102,16 +103,15 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
 
     private let eventHandler = OSAllocatedUnfairLock<(@Sendable (PhoneWatchTransportEvent) -> Void)?>(initialState: nil)
     private let receivedFilesFolder: URL
+    private let liveLink: SystemWatchLiveLinkTransport?
 
-    override convenience init() {
-        self.init(
-            receivedFilesFolder: URL.applicationSupportDirectory
+    init(
+        liveLink: SystemWatchLiveLinkTransport? = nil,
+        receivedFilesFolder: URL = URL.applicationSupportDirectory
                 .appending(path: "training", directoryHint: .isDirectory)
                 .appending(path: "received", directoryHint: .isDirectory)
-        )
-    }
-
-    init(receivedFilesFolder: URL) {
+    ) {
+        self.liveLink = liveLink
         self.receivedFilesFolder = receivedFilesFolder
         super.init()
     }
@@ -152,6 +152,13 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         let session = WCSession.default
         session.delegate = self
         session.activate()
+    }
+
+    func deactivate() {
+        setEventHandler(nil)
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        if session.delegate === self { session.delegate = nil }
     }
 
     func outstandingEventIDs() -> Set<UUID> {
@@ -224,6 +231,7 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: (any Error)?
     ) {
+        liveLink?.notifyStateChange()
         emit(.activationCompleted(
             activated: activationState == .activated,
             errorDescription: error?.localizedDescription
@@ -231,30 +239,43 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {
+        liveLink?.notifyStateChange()
         emit(.watchStateChanged)
     }
 
     func sessionDidDeactivate(_ session: WCSession) {
         // 切换配对 Apple Watch 后按 Apple 规范重新激活默认会话。
-        WCSession.default.activate()
+        guard session.delegate === self else { return }
+        session.activate()
+        liveLink?.notifyStateChange()
         emit(.watchStateChanged)
     }
 
     func sessionWatchStateDidChange(_ session: WCSession) {
+        liveLink?.notifyStateChange()
         emit(.watchStateChanged)
     }
 
     func sessionReachabilityDidChange(_ session: WCSession) {
+        liveLink?.notifyStateChange()
         emit(.reachabilityChanged(session.isReachable))
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let liveLink, Self.isLiveLink(userInfo) {
+            liveLink.session(session, didReceiveUserInfo: userInfo)
+            return
+        }
         for event in Self.routeReceivedUserInfo(userInfo) {
             emit(event)
         }
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        if let liveLink, file.metadata?["meta"] is String {
+            liveLink.session(session, didReceive: file)
+            return
+        }
         // 必须在 delegate 返回前同步移出临时目录，系统在回调结束后会立即删除 file.fileURL。
         guard let persisted = Self.persistReceivedAuxiliaryFile(
             from: file.fileURL,
@@ -274,7 +295,16 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         emit(.receivedApplicationContext(Self.extractDataDictionary(applicationContext)))
     }
 
+    static func isLiveLink(_ message: [String: Any]) -> Bool {
+        guard let kind = message["kind"] as? String else { return false }
+        return ["lsStart", "lsStat", "lsRoute", "lsEnd", "live"].contains(kind)
+    }
+
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if let liveLink, Self.isLiveLink(message) {
+            liveLink.session(session, didReceiveMessage: message)
+            return
+        }
         emit(.receivedMessage(Self.extractDataDictionary(message), reply: nil))
     }
 
@@ -283,6 +313,10 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        if let liveLink, Self.isLiveLink(message) {
+            liveLink.session(session, didReceiveMessage: message, replyHandler: replyHandler)
+            return
+        }
         let onceReply = OnceRawReplyHandler(replyHandler)
         emit(.receivedMessage(Self.extractDataDictionary(message), reply: { response in
             onceReply.send(response)
@@ -290,6 +324,10 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
     }
 
     func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        if let liveLink, messageData.starts(with: "LSC1".utf8) {
+            liveLink.session(session, didReceiveMessageData: messageData)
+            return
+        }
         emit(.receivedMessageData(messageData))
     }
 
@@ -300,7 +338,7 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
     ) {
         // 立即回空 Data，避免阻塞表端实时遥测在途背压计数。
         replyHandler(Data())
-        emit(.receivedMessageData(messageData))
+        self.session(session, didReceiveMessageData: messageData)
     }
 
     func session(
@@ -571,7 +609,9 @@ private final class OneShotMessageReplyGate: @unchecked Sendable {
 /// - Plane 1 (`transferUserInfo["lymmaEvent"]`)：持久化出站队列、在途合并、退避重试、显式会话校验与回执确认。
 /// - Plane 2 (`startWatchApp` / `updateApplicationContext` / `sendMessage` 5 s 超时 / 前台门控 50 Hz `LWM1` 遥测)。
 actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
-    static let shared = PhoneConnectivityAdapter()
+    private let journal: LocalJournal?
+    private let sessionIssued: Date
+    private var closed = false
 
     private let outboxStore: PhoneOutboxStore
     private let transport: any PhoneWatchTransport
@@ -623,8 +663,12 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         outboxStore: PhoneOutboxStore = PhoneOutboxStore(),
         transport: any PhoneWatchTransport = SystemPhoneWatchTransport(),
         launcher: any WatchAppLaunching = HealthKitWatchAppLauncher(),
-        clock: @escaping @Sendable () -> Date = Date.init
+        clock: @escaping @Sendable () -> Date = Date.init,
+        journal: LocalJournal? = nil,
+        sessionIssued: Date = .distantPast
     ) {
+        self.sessionIssued = sessionIssued
+        self.journal = journal
         self.outboxStore = outboxStore
         self.transport = transport
         self.launcher = launcher
@@ -641,7 +685,24 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
 
     // MARK: - Lifecycle & Streams
 
+    /// 退出后此实例不可复用。加载日记期间退出也不能重新抢占新会话的委托。
+    func shutdown() {
+        guard !closed else { return }
+        closed = true
+        updateForegroundGateImmediately(false)
+        activationTask?.cancel()
+        transport.deactivate()
+        cancelRetryTask()
+        controlEventContinuation?.finish()
+        telemetryEventContinuation?.finish()
+        controlLoopTask?.cancel()
+        telemetryLoopTask?.cancel()
+        for observer in stateObservers.values { observer.finish() }
+        for observer in telemetryObservers.values { observer.finish() }
+    }
+
     func activate() async {
+        guard !closed else { return }
         if let existing = activationTask {
             await existing.value
             return
@@ -930,6 +991,13 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             throw .invalidInput
         }
 
+        if journal != nil {
+            guard outbox.linkedSessionID == sessionID else { throw .invalidInput }
+            try await recoverJournalEvents()
+            await pumpOutbox()
+            return
+        }
+
         try await withOutboxLock {
             guard !self.storeDamaged else {
                 throw TrainingFailure.damagedStore
@@ -967,6 +1035,13 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         sessionID: UUID,
         elapsedMs: Int64
     ) async throws(TrainingFailure) {
+        if journal != nil {
+            guard outbox.linkedSessionID == sessionID else { throw .invalidInput }
+            try await recoverJournalEvents()
+            await pumpOutbox()
+            return
+        }
+
         try await withOutboxLock {
             guard !self.storeDamaged else {
                 throw TrainingFailure.damagedStore
@@ -994,9 +1069,40 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         await pumpOutbox()
     }
 
+    /// 日记原子写入是唯一来源。队列只补记同一 ID 的传输状态，重开与 UI 重试共用此路径。
+    private func recoverJournalEvents() async throws(TrainingFailure) {
+        guard let journal else { return }
+        try await withOutboxLock {
+            guard !self.storeDamaged else { throw TrainingFailure.damagedStore }
+            guard let sessionID = self.outbox.linkedSessionID else { return }
+            let events = try await journal.pendingSyncEvents(for: sessionID)
+            var candidate = self.outbox
+            for event in events where candidate.pending[event.eventID] == nil {
+                switch event.kind {
+                case .setConfirmed:
+                    guard let exerciseID = event.exerciseID, let version = event.exerciseVersion,
+                          let reps = event.confirmedReps else { throw TrainingFailure.damagedStore }
+                    try candidate.enqueueSetConfirmed(
+                        eventID: event.eventID, setID: event.setID, revision: event.revision,
+                        exerciseID: exerciseID, exerciseVersion: version, confirmedReps: reps,
+                        restUntilUTC: event.restUntilUTC, sessionID: sessionID,
+                        elapsedMs: event.elapsedMs, recordedAtUTC: event.recordedAtUTC)
+                case .setDeleted:
+                    try candidate.enqueueSetDeleted(
+                        eventID: event.eventID, setID: event.setID, revision: event.revision,
+                        sessionID: sessionID, elapsedMs: event.elapsedMs, recordedAtUTC: event.recordedAtUTC)
+                }
+            }
+            guard candidate.pending.count != self.outbox.pending.count else { return }
+            try await self.persistOutbox(candidate)
+            self.outbox = candidate
+            self.publishSnapshot()
+        }
+    }
+
     /// 按 `maxInFlight` 与系统 `outstandingEventIDs` 合并派发到期出站事件。
     func pumpOutbox() async {
-        guard transport.isSupported,
+        guard !closed, transport.isSupported,
               transport.isActivated,
               transport.isPaired,
               transport.isWatchAppInstalled,
@@ -1021,6 +1127,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             self.scheduleNextRetryIfNeeded(now: now)
         }
 
+        guard !closed else { return }
         for item in dispatched {
             transport.transferUserInfo([ConnectivityKeys.eventUserInfoKey: item.rawData])
         }
@@ -1052,6 +1159,10 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             telemetryRingBuffer.reset(expectedSessionID: linked)
         }
 
+        do { try await recoverJournalEvents() }
+        catch { lastErrorMessage = "本机记录已保留，手表同步待重试。" }
+
+        guard !closed else { return }
         // 2. 启动独立的控制面（FIFO 无损）与遥测面（前台门控有界）事件消费循环。
         startEventLoopsIfNeeded()
 
@@ -1087,7 +1198,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             controlEventContinuation = continuation
             controlLoopTask = Task { [weak self] in
                 for await event in stream {
-                    guard let self else { break }
+                    guard let self, !Task.isCancelled else { break }
                     await self.handleControlEvent(event)
                 }
             }
@@ -1100,7 +1211,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             telemetryEventContinuation = continuation
             telemetryLoopTask = Task { [weak self] in
                 for await data in stream {
-                    guard let self else { break }
+                    guard let self, !Task.isCancelled else { break }
                     await self.handleReceivedMessageData(data)
                 }
             }
@@ -1108,6 +1219,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     }
 
     private func handleControlEvent(_ event: PhoneWatchTransportEvent) async {
+        guard !closed else { return }
         switch event {
         case .activationCompleted(let activated, let errorDescription):
             if activated {
@@ -1168,8 +1280,11 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         await withNonThrowingOutboxLock {
             guard !self.storeDamaged else { return }
             var candidate = self.outbox
-            guard candidate.applyAck(rawData) else { return }
+            guard let envelope = try? SyncEnvelope.decode(rawData),
+                  case .ack(let ack) = envelope.payload, candidate.applyAck(rawData) else { return }
             do {
+                // 若第二次写盘失败，旧队列仍以相同 ID 重试，接收端只补回执。
+                try await self.journal?.acknowledgeSyncEvent(eventID: ack.ackedEventID, sessionID: envelope.sessionID)
                 try await self.persistOutbox(candidate)
                 self.outbox = candidate
                 if self.outbox.pending.isEmpty {
@@ -1361,6 +1476,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     private func applyContextMirror(_ context: [String: Data]) {
         guard let raw = context[ConnectivityKeys.contextMirrorKey] else { return }
         guard let snapshot = try? WatchContextSnapshot.decode(raw) else { return }
+        guard snapshot.updatedAtUTC >= sessionIssued else { return }
         guard snapshot.schema == 1 else {
             requiresUpgrade = true
             lastErrorMessage = "手表端状态镜像版本较新，请升级 iPhone 端应用。"
@@ -1377,6 +1493,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         guard let summary = try? MotionSegmentSummary.decode(data) else {
             return
         }
+        guard summary.recordedAtUTC >= sessionIssued else { return }
         guard seenCandidateSegmentEventIDs.insert(summary.eventID).inserted else {
             return
         }
@@ -1448,6 +1565,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         }
         pendingOutgoingProposalSessionID = nil
         telemetryRingBuffer.reset(expectedSessionID: sessionID)
+        try await recoverJournalEvents()
         lastErrorMessage = nil
         publishSnapshot()
     }
@@ -1544,6 +1662,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     }
 
     private func scheduleNextRetryIfNeeded(now: Date) {
+        guard !closed else { return }
         guard let linkedSessionID = outbox.linkedSessionID else {
             cancelRetryTask()
             return
