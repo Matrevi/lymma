@@ -1,5 +1,7 @@
 # 私有训练摘要备份协议 v1
 
+[原生合成回放](../../docs/production/native-training-gateway.md)使用 Lymma 独立测试身份和 AtomHouse 专用存储。仅合成样本，普通训练不会自动上传。下文既有接口与网页路径按各版本保留。
+
 > 真实个人记录仍关闭。已增加[合成训练演练](../../docs/production/training-rollout.md)，在 AtomHouse 预发布使用独立 POST 函数验证条件写入、删除世代与恢复。以下章节定义正式接口目标。
 
 换机后，用户可以按自己的选择取回已确认的训练组。记录先保存在手机，手表不直接访问备份服务。托管成本与 Apple 开发者账号分开评估。

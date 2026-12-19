@@ -60,6 +60,7 @@ final class PairedCloudRehearsal: NSObject, ASWebAuthenticationPresentationConte
     private var web: ASWebAuthenticationSession?
     private var anchor: UIWindow?
     private var queue: TrainingBackupQueue?
+    private let native = NativeTrainingClient()
     private(set) var replay: PairedReplay?
 
     func receive(folder: URL, timeout: Duration = .seconds(45)) async throws -> PairedReplay {
@@ -88,6 +89,15 @@ final class PairedCloudRehearsal: NSObject, ASWebAuthenticationPresentationConte
         return incoming
     }
 
+    func confirmNative() async throws -> TrainingBackupQueue.State {
+        guard let replay, let queue else { throw NativeTrainingClient.Failure.invalidRecord }
+        return try await queue.flush { [native] command in
+            guard replay.command == command else { return .init(code: 409) }
+            return try await native.submit(replay)
+        }
+    }
+
+    // 独立的旧版网页回归测试，不能用作原生请求的自动降级。
     func send() async throws -> TrainingBackupQueue.State {
         guard let replay, let queue else { throw URLError(.badURL) }
         return try await queue.flush { [self] command in

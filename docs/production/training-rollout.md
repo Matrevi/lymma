@@ -1,5 +1,7 @@
 # 训练同步工业化实施计划
 
+[原生客户端验收更新](native-training-gateway.md)使用 Lymma 独立测试身份和 AtomHouse 专用存储。仅合成样本，普通训练不会自动上传。下文既有接口与网页路径按各版本保留。
+
 [执行规格](../specs/atomhouse-training.md) · [发布工具](atomhouse.md) · [完整云端路线](cloud-rollout.md) · [生产验收矩阵](verification.md)
 
 ## 决策和服务边界

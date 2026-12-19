@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>连接同一局域网的 Lymma 测试服务，核对你确认的模拟训练样本。</string>
     <key>NSCameraUsageDescription</key>
     <string>点“开始训练”后，前置相机会在本机识别动作并计次，训练画面不会上传。相机也可用于拍摄头像、餐食、帖子和聊天照片。</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

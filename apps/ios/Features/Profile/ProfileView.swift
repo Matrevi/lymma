@@ -197,28 +197,40 @@ private struct CloudRehearsalView: View {
                 Text(status).foregroundStyle(.secondary).accessibilityIdentifier("rehearsalStatus")
             } header: { Text("预发布环境") }
             Section {
-                Button(ready ? "前往 AtomHouse 确认" : "接收手表样本") {
+                Button(sent ? "已核对云端记录" : ready ? "确认上传模拟样本" : "接收手表样本") {
                     task = Task {
                         defer { task = nil }
                         do {
                             if ready {
-                                let result = try await controller.send()
-                                sent = result == .sent
-                                status = sent ? "网页已确认云端回读。请核对服务器验收结果。" : "尚未收到有效回执，请稍后重试。"
+                                status = "正在向 Lymma 测试服务提交并从云端读回…"
+                                let result = try await controller.confirmNative()
+                                switch result {
+                                case .sent:
+                                    sent = true
+                                    status = "已从云端读回 1 组、8 次。演练编号 " + (controller.replay?.run ?? "")
+                                case .waiting:
+                                    status = "请确认 Mac 在线且在同一局域网，稍后重试同一样本。"
+                                case .exhausted:
+                                    status = "多次尝试未能核对。请检查测试服务，未确认保存成功。"
+                                default:
+                                    status = "未收到匹配记录，已停止上传。请保留演练编号。"
+                                }
                             } else {
                                 status = "等待手表回复…"
                                 let data = try await controller.receive(folder: FileManager.default.temporaryDirectory)
                                 ready = true
                                 status = "收到 0、4、8 次三个阶段。演练编号 " + data.run
                             }
+                        } catch NativeTrainingClient.Failure.pairing, NativeTrainingClient.Failure.login {
+                            status = "本机测试配对缺失或已过期，请通过 Mac 更新联测配置。"
                         } catch {
-                            status = ready ? "尚未确认。可重新登录并重试同一份样本。" : "未收到演练样本。请确认手表在前台，并使用最新测试版。"
+                            status = ready ? "尚未核对成功。请检查局域网权限和 Mac 服务，再重试同一样本。" : "未收到演练样本。请确认手表在前台，并使用最新测试版。"
                         }
                     }
                 }
                 .disabled(task != nil || sent)
             } footer: {
-                Text("确认后，通过系统浏览器登录 AtomHouse。只有在网页上点击写入才会保存样本。退出此页面会关闭本次本地演练。")
+                Text("手机和 Mac 需在同一局域网。确认后，Lymma 使用独立测试账号将模拟样本写入 AtomHouse。退出页面会结束本次联测。")
             }
         }
         .navigationTitle("云端联测")
