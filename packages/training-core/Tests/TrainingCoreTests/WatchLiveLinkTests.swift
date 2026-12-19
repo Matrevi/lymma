@@ -242,3 +242,29 @@ import Testing
     #expect(abs((wristSample.twistDegrees ?? 0) - 25.0) < 1e-6)
     #expect(wristSample.concentricVelocityMPS == 0.58)
 }
+
+@Test func sessionMetaDecodesOptionalActiveDurationAndSetCount() throws {
+    let legacy = Data(#"""
+    {"id":"11111111-2222-4333-8444-555555555555","startDate":"2026-12-19T08:00:00Z",
+     "endDate":"2026-12-19T08:30:00Z","sampleRate":15,"sampleCount":10,"activityName":"力量训练",
+     "steps":0,"distanceMeters":0,"activeEnergyKcal":0,"liveRepCount":24,"crownTowardHand":true,
+     "isHighRate":false,"isDemo":false,"kind":"motion"}
+    """#.utf8)
+    let old = try JSONDecoder.watchLiveLink.decode(WatchSessionMeta.self, from: legacy)
+    #expect(old.activeDuration == nil && old.setCount == nil)
+    #expect(old.trainingDuration == 1800)
+
+    var current = old
+    current.activeDuration = 1500
+    current.setCount = 3
+    let roundTrip = try JSONDecoder.watchLiveLink.decode(
+        WatchSessionMeta.self, from: JSONEncoder.watchLiveLink.encode(current))
+    #expect(roundTrip.activeDuration == 1500 && roundTrip.setCount == 3)
+    #expect(roundTrip.trainingDuration == 1500)
+
+    // 有效时长异常时不超过开始到结束的跨度，非法值回退到跨度。
+    current.activeDuration = 4000
+    #expect(current.trainingDuration == 1800)
+    current.activeDuration = -1
+    #expect(current.trainingDuration == 1800)
+}

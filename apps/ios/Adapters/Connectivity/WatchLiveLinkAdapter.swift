@@ -652,10 +652,12 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         let fs = state.samples.count > 10
             ? WatchSessionAnalyzer.estimateSampleRate(state.samples, fallback: state.sampleRate)
             : state.sampleRate
+        // 没收到结束消息时，等下一场开始才收尾；结束时间取最后一次收到数据，不用收尾时刻。
+        let lastData = max(state.startDate, state.lastDataAt ?? now())
         return WatchSessionMeta(
             id: state.id,
             startDate: state.startDate,
-            endDate: now(),
+            endDate: lastData,
             sampleRate: state.kind == .motion ? fs : 0,
             sampleCount: state.kind == .motion ? state.samples.count : state.routePoints.count,
             activityName: state.title,
@@ -668,7 +670,9 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             crownTowardHand: state.crownTowardHand,
             isHighRate: fs > 150,
             isDemo: false,
-            kind: state.kind
+            kind: state.kind,
+            activeDuration: state.stats.elapsed > 0 ? state.stats.elapsed : nil,
+            setCount: state.kind == .motion && state.stats.sets > 0 ? state.stats.sets : nil
         )
     }
 

@@ -74,9 +74,21 @@ struct FitnessReport {
     }
 
     var watchEnergy: Int? { sum { $0.meta.activeEnergyKcal }.flatMap { Int(exactly: $0.rounded()) } }
-    var duration: TimeInterval? { sum { $0.meta.duration } }
-    var steps: Int? { sum { Double($0.meta.steps) }.flatMap { Int(exactly: $0) } }
-    var meters: Double? { sum { max($0.meta.distanceMeters, $0.routeSummary?.distance ?? 0) } }
+    /// 有效时长优先（扣除暂停），旧记录用开始到结束的跨度。
+    var duration: TimeInterval? { sum { $0.meta.trainingDuration } }
+    /// 健身时手腕动作会被计步器误判，只统计跑步 / 步行场次。
+    var steps: Int? { sum { $0.meta.resolvedKind == .route ? Double($0.meta.steps) : 0 }.flatMap { Int(exactly: $0) } }
+    var meters: Double? { sum { $0.meta.resolvedKind == .route ? $0.preferredDistance : 0 } }
+
+    /// 手表健身场次的自动计数，未经本人确认，只在没有确认组时展示，不进入汇总、奖励或训练部位。
+    var watchCount: (sets: Int?, reps: Int)? {
+        let motions = watches.filter { $0.meta.resolvedKind == .motion }
+        let reps = motions.reduce(0) { $0 + max(0, $1.meta.liveRepCount > 0 ? $1.meta.liveRepCount : $1.totalReps) }
+        guard reps > 0 else { return nil }
+        let setCounts = motions.map { $0.meta.setCount ?? ($0.totalSets > 0 ? $0.totalSets : nil) }
+        let sets = setCounts.allSatisfy { $0 != nil } ? setCounts.reduce(0) { $0 + max(0, $1 ?? 0) } : nil
+        return (sets.flatMap { $0 > 0 ? $0 : nil }, reps)
+    }
 
     var heartRate: Int? {
         var beats = 0.0

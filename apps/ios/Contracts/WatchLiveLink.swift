@@ -70,6 +70,15 @@ struct WatchStoredSessionSummary: Codable, Sendable, Equatable, Identifiable {
     let storedAt: Date
 }
 
+extension WatchStoredSessionSummary {
+    /// 跑步 / 步行距离：元数据距离优先（新版手表已按来源优先级取值），缺失时用轨迹距离。
+    var preferredDistance: Double {
+        if meta.distanceMeters.isFinite, meta.distanceMeters > 0 { return meta.distanceMeters }
+        let route = routeSummary?.distance ?? 0
+        return route.isFinite && route > 0 ? route : 0
+    }
+}
+
 /// iPhone 端消费 Watch LiveLink v1 的统一后端契约（PB → PF，零破坏独立于 `PhoneTraining.swift`）。
 protocol PhoneWatchBridge: Sendable {
     func activate() async

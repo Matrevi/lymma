@@ -130,7 +130,7 @@ actor WatchSessionStore {
     func achievementWorkoutSamples() throws(TrainingFailure) -> [AchievementWorkoutSample] {
         try listSummaries().compactMap { summary in
             guard !summary.meta.isDemo else { return nil }
-            let duration = Int(summary.meta.duration.rounded())
+            let duration = Int(summary.meta.trainingDuration.rounded())
             guard duration > 0 else { return nil }
             return AchievementWorkoutSample(
                 sourceID: summary.id,
@@ -250,11 +250,11 @@ actor WatchSessionStore {
         journal: LocalJournal
     ) async {
         guard !summary.meta.isDemo, summary.meta.resolvedKind == .route else { return }
-        let distanceMeters = max(summary.meta.distanceMeters, summary.routeSummary?.distance ?? 0)
+        let distanceMeters = summary.preferredDistance
         guard distanceMeters.isFinite, distanceMeters > 0 else { return }
 
         let durationSeconds: Int? = {
-            let raw = Int(summary.meta.duration.rounded())
+            let raw = Int(summary.meta.trainingDuration.rounded())
             return raw > 0 ? raw : nil
         }()
 

@@ -199,20 +199,33 @@ private struct FitnessMetrics: View {
         return Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
+    private var footnote: String {
+        if report.runningOnly { return "指标来自手表。横线表示暂无读数。" }
+        let counts = report.sets.isEmpty && report.watchCount != nil
+            ? "组次为手表自动计数，未经确认，不计入汇总。"
+            : "组次取自已确认的日记。"
+        return counts + "时长不含暂停，步数和距离只统计跑步与步行。横线表示暂无读数。"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 190 : cell), spacing: 8)], spacing: 8) {
                 metric("总时长", duration)
                 if !report.runningOnly {
-                    metric("组 / 次", report.sets.isEmpty ? nil : "\(report.sets.count) / \(report.reps)",
-                           tint: scheme == .dark ? Palette.sun : Palette.amber)
+                    if report.sets.isEmpty, let watch = report.watchCount {
+                        metric("组 / 次（手表）", "\(watch.sets.map(String.init) ?? "—") / \(watch.reps)",
+                               tint: scheme == .dark ? Palette.sun : Palette.amber)
+                    } else {
+                        metric("组 / 次", report.sets.isEmpty ? nil : "\(report.sets.count) / \(report.reps)",
+                               tint: scheme == .dark ? Palette.sun : Palette.amber)
+                    }
                 }
                 metric("平均心率", report.heartRate.map(String.init), unit: "次/分", tint: Color(uiColor: .systemRed))
                 metric("步数", report.steps.map(String.init), tint: Color(uiColor: .systemBlue))
                 metric("距离", report.meters.map { ($0 / 1000).formatted(.number.precision(.fractionLength(2))) },
                        unit: "公里", tint: Palette.success)
             }
-            Text(report.runningOnly ? "指标来自手表。横线表示暂无读数。" : "组次取自已确认的日记，其余指标来自手表。横线表示暂无读数。")
+            Text(footnote)
                 .font(.footnote).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             if !report.watches.isEmpty {
                 ForEach(report.watches) { workout in

@@ -263,7 +263,7 @@ WCSession.default.sendMessage(LiveLink.message(.pause), replyHandler: { reply in
 | `id` | String? | 当前（或刚结束的）训练 ID；`idle` 时没有 |
 | `type` | String? | `motion` / `route` |
 | `title` | String? | 运动名称 |
-| `elapsed` | Double | 从开始到现在的秒数 |
+| `elapsed` | Double | 从开始到现在的有效秒数，不含暂停 |
 | `error` | String? | 失败原因（中文，可直接显示） |
 
 `pause` / `resume` 由 HealthKit 异步生效，手表最多等 1.5 秒再回复，所以回复里的 `state` 通常已是新状态。
@@ -364,10 +364,12 @@ LZFSE，使用 Apple 的 `NSData.compressed(using: .lzfse)` / `decompressed(usin
 | `captureRate` | Double? | 手表实际采集的采样率（约 200 或 100）；旧数据没有 |
 | `sampleCount` | Int | 健身：文件中的帧数；跑步：GPS 点数 |
 | `steps` | Int | 步数 |
-| `distanceMeters` | Double | 距离（米），跑步取 GPS 与计步器的较大值 |
+| `distanceMeters` | Double | 距离（米）。跑步依次取 HealthKit、GPS 轨迹、计步器中第一个大于零的值；健身为 0 |
 | `activeEnergyKcal` | Double | 活动能量 |
 | `averageHeartRate` / `maxHeartRate` | Double? | 心率 |
 | `liveRepCount` | Int | 手表实时计次 |
+| `activeDuration` | Double? | 扣除暂停后的有效时长（秒），旧数据缺失时用 `endDate - startDate` |
+| `setCount` | Int? | 手表自动识别的完成组数，未经确认；旧数据缺失 |
 | `crownTowardHand` | Bool | 表冠是否朝手掌一侧 |
 | `isHighRate` | Bool | 采集时是否用了 200 Hz 高频通道 |
 | `isDemo` | Bool | 是否为合成演示数据 |

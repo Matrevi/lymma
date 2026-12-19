@@ -463,3 +463,48 @@ private struct EmptyHealthSource: HealthWorkoutDataSource {
     #expect(try await store.achievementWorkoutSamples().isEmpty)
     #expect(try await journal.activityRecords(in: DateInterval(start: .distantPast, end: .distantFuture)).isEmpty)
 }
+
+private final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+    init(_ start: Date) { current = start }
+    var now: Date {
+        get { lock.lock(); defer { lock.unlock() }; return current }
+        set { lock.lock(); current = newValue; lock.unlock() }
+    }
+}
+
+@Test func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts() async throws {
+    let tempRoot = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    let store = WatchSessionStore(folder: tempRoot.appending(path: "WatchSessions"))
+    let begin = Date(timeIntervalSince1970: 1_797_588_000)
+    let clock = TestClock(begin)
+    let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                       store: store, now: { clock.now }, minimumLiveAnalysisInterval: 600)
+    await adapter.activate()
+
+    let first = UUID()
+    await adapter.receive(.event(.start(WatchLiveLink.Start(id: first, kind: .motion, title: "力量训练", startDate: begin,
+                                                            sampleRate: 15, crownTowardHand: true))))
+    // 最后一次收到数据在开始后 90 秒，手表上报的有效时长为 80 秒（含 10 秒暂停）。
+    clock.now = begin.addingTimeInterval(90)
+    let samples = (0..<20).map { index in
+        WatchMotionSample(t: Double(index) / 15, attitude: .identity, rotationRate: WatchVec3(0.4, 0, 0),
+                          userAcceleration: WatchVec3(0, 0, 0.2), gravity: WatchVec3(0, 0, -1))
+    }
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: first, seq: 0, firstIndex: 0, samples: samples)))
+    await adapter.receive(.event(.stats(first, WatchLiveLink.Stats(elapsed: 80, heartRate: 118, steps: 40, distance: 0,
+                                                                   cadence: 0, energy: 6, reps: 16, sets: 2, inSet: false))))
+
+    // 没收到结束消息，一小时后下一场开始才收尾。
+    clock.now = begin.addingTimeInterval(3_600)
+    await adapter.receive(.event(.start(WatchLiveLink.Start(id: UUID(), kind: .motion, title: "力量训练",
+                                                            startDate: clock.now, sampleRate: 15,
+                                                            crownTowardHand: true))))
+    let saved = try #require(try await store.listSummaries().first { $0.id == first })
+    #expect(!saved.isFinalFile)
+    #expect(saved.meta.endDate == begin.addingTimeInterval(90))
+    #expect(saved.meta.activeDuration == 80 && saved.meta.setCount == 2)
+    #expect(saved.meta.trainingDuration == 80)
+}

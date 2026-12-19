@@ -712,3 +712,11 @@ import Testing
     #expect((first["item"] as? [String: Any])?["reps"] as? Int == 8)
 }
 #endif
+
+@Test func workoutDistanceUsesFirstAvailableSourceInsteadOfMaximum() {
+    // HealthKit 优先，其次 GPS 轨迹，最后计步估算。
+    #expect(WorkoutManager.preferredDistance(health: 1_000, route: 1_250, pedometer: 1_400) == 1_000)
+    #expect(WorkoutManager.preferredDistance(health: 0, route: 1_250, pedometer: 1_400) == 1_250)
+    #expect(WorkoutManager.preferredDistance(health: 0, route: 0, pedometer: 1_400) == 1_400)
+    #expect(WorkoutManager.preferredDistance(health: .nan, route: -5, pedometer: 0) == 0)
+}

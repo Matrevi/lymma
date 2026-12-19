@@ -100,6 +100,10 @@ public struct SessionMeta: Codable, Hashable, Sendable, Identifiable {
     public var resolvedKind: SessionKind { kind ?? .motion }
     /// 手表实际采集的采样率（文件里的数据可能已降采样到 `sampleRate`）。旧数据没有该字段。
     public var captureRate: Double?
+    /// 扣除暂停后的有效时长（秒）。旧数据没有该字段。
+    public var activeDuration: TimeInterval?
+    /// 自动识别的完成组数，未经本人确认。旧数据没有该字段。
+    public var setCount: Int?
 
     public init(
         id: UUID = UUID(), startDate: Date, endDate: Date, sampleRate: Double, sampleCount: Int,

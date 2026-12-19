@@ -261,9 +261,18 @@ public struct WatchSessionMeta: Codable, Hashable, Sendable, Identifiable {
     public var kind: WatchSessionKind?
     /// 手表原始采集采样率（如 200 Hz），旧数据可能缺失。
     public var captureRate: Double?
+    /// 扣除暂停后的有效时长（秒）。旧数据缺失时用 `duration`。
+    public var activeDuration: TimeInterval?
+    /// 手表自动识别的完成组数，未经本人确认。旧数据缺失。
+    public var setCount: Int?
 
     public var resolvedKind: WatchSessionKind { kind ?? .motion }
     public var duration: TimeInterval { max(0, endDate.timeIntervalSince(startDate)) }
+    /// 汇总用时长：优先有效时长，且不超过开始到结束的跨度。
+    public var trainingDuration: TimeInterval {
+        guard let activeDuration, activeDuration.isFinite, activeDuration >= 0 else { return duration }
+        return min(activeDuration, duration)
+    }
 
     public init(
         id: UUID = UUID(),
@@ -282,7 +291,9 @@ public struct WatchSessionMeta: Codable, Hashable, Sendable, Identifiable {
         isHighRate: Bool = false,
         isDemo: Bool = false,
         kind: WatchSessionKind? = .motion,
-        captureRate: Double? = nil
+        captureRate: Double? = nil,
+        activeDuration: TimeInterval? = nil,
+        setCount: Int? = nil
     ) {
         self.id = id
         self.startDate = startDate
@@ -300,6 +311,8 @@ public struct WatchSessionMeta: Codable, Hashable, Sendable, Identifiable {
         self.isHighRate = isHighRate
         self.isDemo = isDemo
         self.kind = kind
+        self.activeDuration = activeDuration
+        self.setCount = setCount
         self.captureRate = captureRate
     }
 }

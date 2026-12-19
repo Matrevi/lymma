@@ -52,6 +52,41 @@ import TrainingCore
         #expect(running.runningOnly && running.heartRate == nil && running.watchEnergy == nil)
     }
 
+    @Test func watchMetricsUseActiveTimeRouteDistanceAndLabelledWatchCounts() {
+        func summary(_ kind: WatchSessionKind, seconds: Double, active: Double? = nil, steps: Int = 0,
+                     meters: Double = 0, route: Double? = nil, reps: Int = 0, sets: Int? = nil,
+                     analysedSets: Int = 0) -> WatchStoredSessionSummary {
+            let id = UUID()
+            let meta = WatchSessionMeta(id: id, startDate: now.addingTimeInterval(-seconds), endDate: now,
+                                        sampleRate: 15, sampleCount: 10, activityName: "合成训练", steps: steps,
+                                        distanceMeters: meters, liveRepCount: reps, kind: kind,
+                                        activeDuration: active, setCount: sets)
+            return .init(id: id, meta: meta, totalSets: analysedSets, totalReps: 0, totalHandTravelMeters: 0,
+                         peakExplosiveness: 0,
+                         routeSummary: route.map { WatchRouteSummary(distance: $0, totalTime: seconds) },
+                         isFinalFile: true, storedAt: now)
+        }
+        // 健身 30 分钟中暂停 5 分钟；跑步 20 分钟。健身的步数和距离不计入。
+        let strength = summary(.motion, seconds: 1_800, active: 1_500, steps: 900, meters: 600, reps: 24, sets: 3)
+        let run = summary(.route, seconds: 1_200, steps: 3_000, meters: 0, route: 3_100)
+        let report = FitnessReport(date: now, sets: [], watches: [strength, run])
+        #expect(report.duration == 2_700)
+        #expect(report.steps == 3_000)
+        #expect(report.meters == 3_100)
+        #expect(report.watchCount?.sets == 3 && report.watchCount?.reps == 24)
+
+        // 旧记录没有组数时用手机分析的组数；都没有时组数为空，次数为 0 时不显示。
+        let legacy = summary(.motion, seconds: 600, reps: 10, analysedSets: 2)
+        #expect(FitnessReport(date: now, sets: [], watches: [legacy]).watchCount?.sets == 2)
+        let unknown = summary(.motion, seconds: 600, reps: 10)
+        #expect(FitnessReport(date: now, sets: [], watches: [unknown]).watchCount?.sets == nil)
+        #expect(FitnessReport(date: now, sets: [], watches: [summary(.motion, seconds: 600)]).watchCount == nil)
+        let onlyStrength = FitnessReport(date: now, sets: [], watches: [strength])
+        #expect(onlyStrength.steps == nil && onlyStrength.meters == nil && onlyStrength.duration == 1_500)
+        #expect(run.preferredDistance == 3_100)
+        #expect(summary(.route, seconds: 60, meters: 500, route: 900).preferredDistance == 500)
+    }
+
     @Test func confirmedSetsAndOldDiaryAreCompatible() throws {
         let old = group("bodyweight-squat", secondsAgo: 70, review: false)
         let encoded = try JSONEncoder().encode(old)
