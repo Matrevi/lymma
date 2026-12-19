@@ -82,7 +82,7 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
 /// 类型化决策卡类别（借鉴 Linger `TypedCard`，云端零直写权，所有变更经端侧确认生效）。
 enum DecisionCardKind: String, Codable, Sendable, Equatable {
     case planDiff = "plan_diff"
-    case cartEdit = "cart_edit"
+    case retiredCartEdit = "cart_edit" // 仅读取旧版卡片，不能执行。
     case mealSwap = "meal_swap"
     case deloadSuggestion = "deload_suggestion"
     case proactiveCheck = "proactive_check"
@@ -125,7 +125,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
     let actionLabel: String
     let idempotencyKey: String
     let expectedPlanRevision: Int?
-    let expectedCartRevision: Int?
     let operations: [PlanOperation]
     let mealSwap: AgentMealSwapDraft?
     let createdAt: Date
@@ -143,7 +142,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         actionLabel: String = "查看并确认",
         idempotencyKey: String = UUID().uuidString,
         expectedPlanRevision: Int? = nil,
-        expectedCartRevision: Int? = nil,
         operations: [PlanOperation] = [],
         mealSwap: AgentMealSwapDraft? = nil,
         createdAt: Date = .now,
@@ -160,7 +158,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         self.actionLabel = actionLabel
         self.idempotencyKey = idempotencyKey
         self.expectedPlanRevision = expectedPlanRevision
-        self.expectedCartRevision = expectedCartRevision
         self.operations = operations
         self.mealSwap = mealSwap
         self.createdAt = createdAt
@@ -350,8 +347,6 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
     let highLoadZones48h: [String]
     let activeTrainingDaysLast7: Int
     let weeklyPlanRevision: Int
-    let cartRevision: Int
-    let cartExerciseIDs: [String]
     let allowedExerciseIDs: [String]
     let safeCandidateRecipeIDs: [String]
     let excludedAllergens: [String]
@@ -362,7 +357,6 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
 /// 决策卡在端侧执行后的提交结果。
 enum DecisionCardApplyOutcome: Sendable, Equatable {
     case appliedWeeklyPlan(WeeklyPlan)
-    case appliedWorkoutCart(TrainingCore.WorkoutCart)
     case appliedMealSwap(PlannedMealSlot)
     case acknowledgedOnly
 }

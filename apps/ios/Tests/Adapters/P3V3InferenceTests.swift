@@ -90,7 +90,6 @@ private actor StubInferenceTransport: InferenceRemoteTransport {
         goal: String,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String,
         allowedExerciseIDs: [String]
     ) async throws -> PlanCoachDraftResult {
@@ -196,7 +195,6 @@ struct P3V3InferenceTests {
             goal: .muscleGain,
             weeklyFrequency: 4,
             equipmentProfile: "dumbbell",
-            cartExerciseIDs: ["dumbbell_bench_press"],
             userPrompt: "补强背部与休息日"
         )
         #expect(plan.requiresUserConfirmation == true)
@@ -239,11 +237,10 @@ struct P3V3InferenceTests {
             goal: .muscleGain,
             weeklyFrequency: 3,
             equipmentProfile: "dumbbell",
-            cartExerciseIDs: [],
             userPrompt: "给一套基础计划"
         )
         #expect(fallbackPlan.source == .deterministicFallback)
         #expect(fallbackPlan.requiresUserConfirmation == true)
-        #expect(!fallbackPlan.mutations.isEmpty)
+        #expect(Set(fallbackPlan.mutations.compactMap(\.weekday)).count == 3)
     }
 }

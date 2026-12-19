@@ -6,7 +6,7 @@ import TrainingCore
 /// 隐私不变量（可由单元测试强断言验证）：
 /// - 绝不序列化心率、精确体重、体脂率、身高年龄、HealthKit UUID、照片原图、原始腕部波形或私人日记正文；
 /// - 仅输出脱敏目标、周频次、器械环境、避开部位枚举、近 7 天各肌群已确认组数、近 48h 高负荷肌群、
-///   计划/购物车版本与动作 ID，以及经本机 `DietaryPreferences` 预筛后的安全菜谱 ID。
+///   周计划版本与动作 ID，以及经本机 `DietaryPreferences` 预筛后的安全菜谱 ID。
 struct AgentContextProjector: Sendable {
     private let journal: any PhoneJournal
     private let planStore: any PhonePlanStore
@@ -38,7 +38,6 @@ struct AgentContextProjector: Sendable {
 
         let profile = try await planStore.profile()
         let weeklyPlan = try await planStore.weeklyPlan()
-        let cart = try await planStore.cart()
         let dietPrefs = try await nutritionStore.preferences()
         let safeRecipes = try await nutritionStore.recommendRecipes(for: mealSlot, goal: profile.goal)
 
@@ -75,9 +74,6 @@ struct AgentContextProjector: Sendable {
         )
 
         var allowedIDs = Set(ExerciseCatalog.all.map(\.id))
-        for item in cart.items {
-            allowedIDs.insert(item.exerciseID)
-        }
         for day in weeklyPlan.days {
             for item in day.items {
                 allowedIDs.insert(item.exerciseID)
@@ -94,8 +90,6 @@ struct AgentContextProjector: Sendable {
             highLoadZones48h: bodySnap.highLoadZones48h.map(\.rawValue).sorted(),
             activeTrainingDaysLast7: activeDays.count,
             weeklyPlanRevision: weeklyPlan.revision,
-            cartRevision: cart.revision,
-            cartExerciseIDs: cart.items.map(\.exerciseID),
             allowedExerciseIDs: allowedIDs.sorted(),
             safeCandidateRecipeIDs: safeRecipes.map(\.id),
             excludedAllergens: dietPrefs.excludedAllergens.map(\.rawValue).sorted(),

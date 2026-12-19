@@ -38,7 +38,7 @@ private func testCalendar() -> Calendar {
     #expect(session.saveSchedule([date: plan, other: .rest]))
     let restored = FrontendSession(defaults: defaults)
     #expect(restored.dayPlan(date, focus: .legs) == plan)
-    #expect(restored.plan(for: date, focus: .legs) == [row])
+    #expect(restored.dayPlan(date, focus: .legs)?.entries == [row])
     #expect(restored.dayPlan(other, focus: .legs)?.isRest == true)
     let suggestions = SportDates.proposals(for: date, goals: TrainingGoals(), starting: .back)
     #expect(suggestions.count == 7)

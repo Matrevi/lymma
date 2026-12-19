@@ -673,10 +673,8 @@ class PersonalAgentService:
                     if violated:
                         run_status = 'degraded'
                     clean_ops, _ = validate_card_operations(parsed.get('operations'), allowed_ids)
-                    if clean_ops:
-                        card_kind = str(parsed.get('cardKind', 'plan_diff')).strip()
-                        if card_kind not in ('plan_diff', 'cart_edit', 'deload_suggestion'):
-                            card_kind = 'plan_diff'
+                    card_kind = str(parsed.get('cardKind', 'plan_diff')).strip()
+                    if clean_ops and card_kind in ('plan_diff', 'deload_suggestion'):
                         card_title, _ = sanitize_assistant_text(str(parsed.get('cardTitle', '待确认计划建议')))
                         card_rationale, _ = sanitize_assistant_text(str(parsed.get('cardRationale', reply_text)))
                         proposed_cards.append(
@@ -803,7 +801,6 @@ class PersonalAgentService:
                 'sourceMode': source_mode,
                 'operations': operations,
                 'expectedPlanRevision': client_context.get('weeklyPlanRevision'),
-                'expectedCartRevision': client_context.get('cartRevision'),
                 'idempotencyKey': idem,
                 'status': 'pending',
                 'expiresAt': expires_at,
@@ -836,7 +833,7 @@ def _agent_turn_json_schema() -> dict[str, Any]:
         'type': 'object',
         'properties': {
             'reply': {'type': 'string'},
-            'cardKind': {'type': 'string'},
+            'cardKind': {'type': 'string', 'enum': ['plan_diff', 'deload_suggestion']},
             'cardTitle': {'type': 'string'},
             'cardRationale': {'type': 'string'},
             'operations': {
@@ -871,12 +868,11 @@ def _deterministic_agent_reply(
     allowed_ids: frozenset[str],
 ) -> tuple[str, list[dict[str, Any]]]:
     lowered = user_message.lower()
-    cart_ids = set(str(x) for x in (client_context.get('cartExerciseIDs') or []))
     high_load = client_context.get('highLoadZones48h') or []
     ops: list[dict[str, Any]] = []
 
     if any(k in lowered for k in ('哑铃', '计划', '安排', '练什么', 'plan', '加练', '20分钟', '二十分钟')):
-        if 'single_arm_dumbbell_row' not in cart_ids and 'single_arm_dumbbell_row' in allowed_ids:
+        if client_context.get('equipmentEnvironment') != 'bodyweight' and 'single_arm_dumbbell_row' in allowed_ids:
             ops.append(
                 {
                     'op': 'add',
@@ -887,7 +883,7 @@ def _deterministic_agent_reply(
                     'reason': '加入单臂哑铃划船，平衡推拉肌群刺激',
                 }
             )
-        if 'bodyweight-squat' not in cart_ids and 'bodyweight-squat' in allowed_ids:
+        if 'bodyweight-squat' in allowed_ids:
             ops.append(
                 {
                     'op': 'add',

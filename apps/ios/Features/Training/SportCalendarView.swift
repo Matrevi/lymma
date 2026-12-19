@@ -269,15 +269,8 @@ struct SportCalendarView: View {
                 }
                 ForEach(plan.entries) { entry in
                     Divider()
-                    NavigationLink(value: PhoneRoute.preparation(entry)) {
-                        HStack {
-                            Text(entry.exercise.title)
-                            Spacer()
-                            Text("\(entry.sets) × \(entry.reps)").monospacedDigit()
-                                .accessibilityLabel("\(entry.sets) 组，每组 \(entry.reps) 次")
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
-                        }.frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    LabeledContent(entry.exercise.title, value: "\(entry.sets) 组 × \(entry.reps) 次")
+                        .monospacedDigit().frame(minHeight: 44)
                 }
             }
             if !meals.isEmpty || !plans.isEmpty || (0..<7).contains(offset) {

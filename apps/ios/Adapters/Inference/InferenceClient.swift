@@ -18,7 +18,6 @@ protocol InferenceRemoteTransport: Sendable {
         goal: String,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String,
         allowedExerciseIDs: [String]
     ) async throws -> PlanCoachDraftResult
@@ -52,7 +51,6 @@ struct OfflineInferenceTransport: InferenceRemoteTransport {
         goal: String,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String,
         allowedExerciseIDs: [String]
     ) async throws -> PlanCoachDraftResult {
@@ -223,7 +221,6 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
         goal: String,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String,
         allowedExerciseIDs: [String]
     ) async throws -> PlanCoachDraftResult {
@@ -248,7 +245,6 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
                 "goal": goal,
                 "weeklyFrequency": weeklyFrequency,
                 "equipmentProfile": equipmentProfile,
-                "cartExerciseIds": cartExerciseIDs,
                 "userPrompt": userPrompt,
                 "allowedExerciseIds": allowedExerciseIDs,
             ],
@@ -578,7 +574,6 @@ actor InferenceClient: PhoneInferenceClient {
         goal: FitnessGoal,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String
     ) async throws(InferenceFailure) -> PlanCoachDraftResult {
         try requireConsent()
@@ -592,28 +587,25 @@ actor InferenceClient: PhoneInferenceClient {
                 goal: goal.rawValue,
                 weeklyFrequency: weeklyFrequency,
                 equipmentProfile: equipmentProfile,
-                cartExerciseIDs: cartExerciseIDs,
                 userPrompt: userPrompt,
                 allowedExerciseIDs: allowed
             )
         } catch URLSessionInferenceTransport.TransportError.quotaExceeded {
             throw .quotaExceeded
         } catch {
-            var fallbackMutations: [PlanCoachMutation] = []
-            if !cartExerciseIDs.contains("single_arm_dumbbell_row") {
-                fallbackMutations.append(
-                    PlanCoachMutation(
-                        op: .add,
-                        exerciseID: "single_arm_dumbbell_row",
-                        targetSets: 4,
-                        targetReps: 10,
-                        reason: "离线建议：补充背部拉类动作平衡肌群容量"
-                    )
-                )
+            guard token == textGeneration else { throw .staleResponse }
+            let profile = TrainingProfile(goal: goal, daysPerWeek: weeklyFrequency,
+                                          equipmentEnvironment: EquipmentEnvironment(rawValue: equipmentProfile) ?? .dumbbellHome)
+            let plan = WorkoutPlanEngine.generateWeeklyPlan(profile: profile)
+            let proposals = plan.days.flatMap { day in
+                day.items.map { item in
+                    PlanCoachMutation(op: .add, exerciseID: item.exerciseID, targetSets: item.targetSets,
+                                      targetReps: item.targetRepsMin, weekday: day.weekday.rawValue, reason: day.title)
+                }
             }
             return PlanCoachDraftResult(
-                explanation: "当前处于离线/兜底模式，已基于本机规则生成待确认计划草案。",
-                mutations: fallbackMutations,
+                explanation: "当前离线，已根据目标和每周频率生成待确认的周计划。",
+                mutations: proposals,
                 rejectedHallucinations: [],
                 requiresUserConfirmation: true,
                 source: .deterministicFallback

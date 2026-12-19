@@ -332,7 +332,6 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     )
     await adapter.attachCounter(counter)
     await adapter.setWatchWristSide(.right)
-    await counter.setWorkingSide(.right)
 
     let sessionID = UUID()
     await adapter.receive(.event(.start(WatchLiveLink.Start(
@@ -363,7 +362,7 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 1, firstIndex: 1, samples: [flexed])))
 
     let cueStream = await counter.coachingCues()
-    let stateStream = await counter.start(exerciseID: "single_arm_dumbbell_row", frontCamera: false)
+    let stateStream = await counter.startAutomatic()
     var cueIter = cueStream.makeAsyncIterator()
     var stateIter = stateStream.makeAsyncIterator()
     _ = await stateIter.next() // calibrating
@@ -379,9 +378,22 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
         elbow: PosePoint2D(x: 0.5, y: 0.68, confidence: 0.95),
         wrist: PosePoint2D(x: 0.5, y: 0.48, confidence: 0.95)
     )
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 0, personCount: 1, rightArm: rowArmLow)))
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 400, personCount: 1, rightArm: rowArmHigh)))
-
+    let torso = TorsoLandmarks2D(rightShoulder: rowArmLow.shoulder,
+                                 rightHip: PosePoint2D(x: 0.8, y: 0.65, confidence: 0.95))
+    // 首次完整回程后才可播报对应动作的提示。
+    for (index, y) in [0.42, 0.6, 0.68, 0.60, 0.42].enumerated() {
+        let arm = ArmLandmarks2D(shoulder: rowArmLow.shoulder,
+                                 elbow: PosePoint2D(x: 0.57, y: y, confidence: 0.95),
+                                 wrist: PosePoint2D(x: 0.57, y: y - 0.2, confidence: 0.95))
+        await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: Int64(index * 400), personCount: 1,
+                                                               rightArm: arm, torso: torso)))
+        _ = await stateIter.next()
+    }
+    #expect(await counter.recognizedExerciseID == "single_arm_dumbbell_row")
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 2_100, personCount: 1,
+                                                           rightArm: rowArmHigh, torso: torso)))
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 2_600, personCount: 1,
+                                                           rightArm: rowArmLow, torso: torso)))
     let cue = try #require(await cueIter.next())
     #expect(cue.cueID == .rowWristCurl)
 

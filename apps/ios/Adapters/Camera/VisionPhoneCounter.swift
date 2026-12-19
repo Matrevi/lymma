@@ -9,8 +9,8 @@ import Vision
 
 /// 姿态帧输入流事件（支持测试替身与真实 AVFoundation + Vision 注入，兼容下肢深蹲与上肢哑铃）。
 enum PoseStreamEvent: Sendable, Equatable {
-    case frame(PoseFrame2D)
-    case upperBodyFrame(UpperBodyPoseFrame2D)
+    // 同一画面的上下肢一次投递，最新帧缓冲不会丢掉其中一半。
+    case pose(PoseFrame2D, UpperBodyPoseFrame2D)
     case interrupted(String)
     case failed(TrainingFailure)
 }
@@ -23,37 +23,17 @@ protocol PoseFrameSource: Sendable {
 /// 手机端相机与姿态计次适配器（C1 + P1 4 大哑铃动作统一调度）。
 /// 负责权限边界、代号隔离（丢弃停止后的迟到帧）、状态机驱动、纠偏提示流及草稿冻结。
 actor VisionPhoneCounter: PhoneEnhancedCounter {
-    private enum ActiveEngine: Sendable {
-        case squat(SquatRepEngine)
-        case dumbbell(DumbbellRepEngine)
-
-        var completedReps: Int {
-            switch self {
-            case .squat(let engine): return engine.completedReps
-            case .dumbbell(let engine): return engine.completedReps
-            }
-        }
-
-        var repSummaries: [RepEvaluationSummary] {
-            switch self {
-            case .squat(let engine): return engine.repSummaries
-            case .dumbbell(let engine): return engine.repSummaries
-            }
-        }
-    }
-
     private let source: any PoseFrameSource
     private let now: @Sendable () -> Date
 
     private var generation: UInt64 = 0
-    private var activeEngine: ActiveEngine = .squat(SquatRepEngine())
-    private var preferredWorkingSide: WorkingSide?
+    private var backgrounded = false
+    private var engine = AutomaticRepEngine()
+    var recognizedExerciseID: String? { engine.exerciseID }
     private var userReportedDiscomfort = false
     private var linkedSessionID: UUID?
     private var latestWatchWristSample: (sample: WristPoseSample, receivedAt: Date)?
     private let maxWristSampleAgeSeconds: TimeInterval = 1.5
-    private var activeExerciseID: String?
-    private var activeExerciseVersion: Int = 1
     private var activeSetID: UUID?
     private var frozenDraft: SetDraft?
     private var continuation: AsyncStream<CounterState>.Continuation?
@@ -91,27 +71,9 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         latestWatchWristSample = nil
     }
 
-    /// 设置工作侧（前后摄切换不改变此设置；切换工作侧时清除当前半次与旧校准）。
-    func setWorkingSide(_ side: WorkingSide?) {
-        preferredWorkingSide = side
-        if case .dumbbell(let current) = activeEngine {
-            var rebuilt = DumbbellRepEngine(kind: current.kind, workingSide: side ?? current.kind.defaultSide, config: current.config)
-            rebuilt.setUserReportedDiscomfort(userReportedDiscomfort)
-            activeEngine = .dumbbell(rebuilt)
-        }
-    }
-
-    /// 标记或解除用户不适自评：不适时立即停止激励与纠偏提示（深蹲与哑铃统一生效）。
     func setUserReportedDiscomfort(_ discomfort: Bool) {
         userReportedDiscomfort = discomfort
-        switch activeEngine {
-        case .squat(var current):
-            current.setUserReportedDiscomfort(discomfort)
-            activeEngine = .squat(current)
-        case .dumbbell(var current):
-            current.setUserReportedDiscomfort(discomfort)
-            activeEngine = .dumbbell(current)
-        }
+        engine.setUserReportedDiscomfort(discomfort)
     }
 
     /// 订阅当前训练组的实时纠偏短提示流（可接 `SpeechCueSpeaker` 端侧离线播报）。
@@ -127,53 +89,29 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
     /// 获取本组已完成且可评价的逐次复盘摘要（用于复盘展示与落盘）。
     func latestRepSummaries() -> [RepEvaluationSummary] {
-        activeEngine.repSummaries
+        engine.repSummaries
     }
 
-    func start(exerciseID: String, frontCamera: Bool) async -> AsyncStream<CounterState> {
+    func startAutomatic() async -> AsyncStream<CounterState> {
         await stopCurrentSession()
-
+        let (stream, newContinuation) = AsyncStream<CounterState>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        guard !Task.isCancelled else {
+            newContinuation.finish()
+            return stream
+        }
         generation &+= 1
         let currentGeneration = generation
-
-        let (stream, newContinuation) = AsyncStream<CounterState>.makeStream(
-            bufferingPolicy: .bufferingNewest(1)
-        )
-
-        guard let definition = ExerciseCatalog.definition(for: exerciseID),
-              definition.supportsCameraCounter else {
-            newContinuation.yield(.failed(.invalidInput))
-            newContinuation.finish()
-            return stream
-        }
-
-        if definition.id == ExerciseCatalog.bodyweightSquatID {
-            var squatEngine = SquatRepEngine()
-            squatEngine.setUserReportedDiscomfort(userReportedDiscomfort)
-            activeEngine = .squat(squatEngine)
-        } else if let dumbbellKind = DumbbellRepEngine.Kind(rawValue: definition.id) {
-            var dumbbellEngine = DumbbellRepEngine(
-                kind: dumbbellKind,
-                workingSide: preferredWorkingSide ?? dumbbellKind.defaultSide
-            )
-            dumbbellEngine.setUserReportedDiscomfort(userReportedDiscomfort)
-            activeEngine = .dumbbell(dumbbellEngine)
-        } else {
-            newContinuation.yield(.failed(.invalidInput))
-            newContinuation.finish()
-            return stream
-        }
-
-        activeExerciseID = definition.id
-        activeExerciseVersion = definition.version
-        activeSetID = UUID()
-        frozenDraft = nil
+        resetSet()
         continuation = newContinuation
 
         // 订阅即先发送当前快照
         newContinuation.yield(.calibrating)
 
-        let rawStream = await source.start(frontCamera: frontCamera)
+        let rawStream = await source.start(frontCamera: true)
+        guard generation == currentGeneration, !Task.isCancelled else {
+            if generation == currentGeneration { await stopCurrentSession() }
+            return stream
+        }
         newContinuation.onTermination = { [weak self] _ in
             Task { await self?.handleStreamTerminated(generation: currentGeneration) }
         }
@@ -190,25 +128,40 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         return stream
     }
 
-    func finishSet() async {
-        guard continuation != nil, let exerciseID = activeExerciseID else { return }
-        let draft = makeOrReuseDraft(exerciseID: exerciseID)
-        frozenDraft = draft
-        continuation?.yield(.review(draft))
+    private func resetSet() {
+        engine = AutomaticRepEngine()
+        engine.setUserReportedDiscomfort(userReportedDiscomfort)
+        activeSetID = UUID()
+        frozenDraft = nil
     }
 
-    func resume(setID: UUID) async {
-        guard let frozen = frozenDraft, frozen.setID == setID else { return }
-        activeSetID = setID
+    func nextSet() {
+        guard frozenDraft != nil, let continuation else { return }
+        resetSet()
+        continuation.yield(.calibrating)
+    }
+
+    func setBackgrounded(_ value: Bool) {
+        backgrounded = value
+        guard value, frozenDraft == nil else { return }
+        engine.interrupt()
+        continuation?.yield(.paused(completed: engine.completedReps, reason: "trackingLost"))
+    }
+
+    func finishSet() {
+        guard let continuation, frozenDraft == nil, let exerciseID = engine.exerciseID,
+              let definition = ExerciseCatalog.definition(for: exerciseID),
+              let setID = activeSetID, engine.completedReps > 0 else { return }
+        let draft = SetDraft(setID: setID, sessionID: linkedSessionID, exerciseID: exerciseID,
+                             exerciseVersion: definition.version, finishedAt: now(), detectedReps: engine.completedReps)
+        frozenDraft = draft
+        continuation.yield(.review(draft))
+    }
+
+    func resume(setID: UUID) {
+        guard frozenDraft?.setID == setID else { return }
         frozenDraft = nil
-        switch activeEngine {
-        case .squat(var engine):
-            engine.resumeAfterReview()
-            activeEngine = .squat(engine)
-        case .dumbbell(var engine):
-            engine.resumeAfterReview()
-            activeEngine = .dumbbell(engine)
-        }
+        engine.resumeAfterReview()
         continuation?.yield(.calibrating)
     }
 
@@ -233,31 +186,13 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
             return false
 
         case .interrupted(let reason):
-            switch activeEngine {
-            case .squat(var engine):
-                engine.interrupt()
-                activeEngine = .squat(engine)
-            case .dumbbell(var engine):
-                engine.interrupt()
-                activeEngine = .dumbbell(engine)
-            }
-            continuation.yield(.paused(completed: activeEngine.completedReps, reason: reason))
+            guard frozenDraft == nil else { return true }
+            engine.interrupt()
+            continuation.yield(.paused(completed: engine.completedReps, reason: reason))
             return true
 
-        case .frame(let frame):
-            guard frozenDraft == nil, case .squat(var engine) = activeEngine else { return true }
-            let update = engine.process(frame)
-            activeEngine = .squat(engine)
-            if let cue = engine.latestCue {
-                for subscriber in cueContinuations.values {
-                    subscriber.yield(cue)
-                }
-            }
-            emitStateUpdate(update, to: continuation)
-            return true
-
-        case .upperBodyFrame(let frame):
-            guard frozenDraft == nil, case .dumbbell(var engine) = activeEngine else { return true }
+        case .pose(let legs, let frame):
+            guard !backgrounded, frozenDraft == nil else { return true }
             let enrichedFrame: UpperBodyPoseFrame2D
             if frame.wrist == nil, let liveWrist = freshWatchWristSample() {
                 enrichedFrame = UpperBodyPoseFrame2D(
@@ -272,8 +207,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
             } else {
                 enrichedFrame = frame
             }
-            let update = engine.process(enrichedFrame)
-            activeEngine = .dumbbell(engine)
+            let update = engine.process(legs: legs, upper: enrichedFrame)
             if let cue = update.cue {
                 for subscriber in cueContinuations.values {
                     subscriber.yield(cue)
@@ -293,25 +227,8 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         case .paused(let completed, let reason):
             continuation.yield(.paused(completed: completed, reason: reason))
         case .suggestReview:
-            if let exerciseID = activeExerciseID {
-                let draft = makeOrReuseDraft(exerciseID: exerciseID)
-                frozenDraft = draft
-                continuation.yield(.review(draft))
-            }
+            finishSet()
         }
-    }
-
-    private func makeOrReuseDraft(exerciseID: String) -> SetDraft {
-        let id = activeSetID ?? UUID()
-        activeSetID = id
-        return SetDraft(
-            setID: id,
-            sessionID: linkedSessionID,
-            exerciseID: exerciseID,
-            exerciseVersion: activeExerciseVersion,
-            finishedAt: now(),
-            detectedReps: activeEngine.completedReps
-        )
     }
 
     private func removeCueSubscriber(_ token: UUID) {
@@ -346,7 +263,8 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         continuation = nil
         frozenDraft = nil
         activeSetID = nil
-        activeExerciseID = nil
+        backgrounded = false
+        engine = AutomaticRepEngine()
         await source.stop()
     }
 }
@@ -358,6 +276,7 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
     private let minimumIntervalNs: UInt64 = 80_000_000 // 80 ms
 
     private let sessionLock = NSLock()
+    private var requestID = UUID()
     private var session: AVCaptureSession?
     private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
 
@@ -382,6 +301,8 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
             bufferingPolicy: .bufferingNewest(1)
         )
 
+        let id = UUID()
+        sessionLock.withLock { requestID = id }
         let authorized = await ensureCameraAuthorization()
         guard authorized else {
             cont.yield(.failed(.denied))
@@ -390,12 +311,18 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
         }
 
         queue.async { [weak self] in
-            self?.configureAndStart(frontCamera: frontCamera, continuation: cont)
+            // 等待系统授权时可能已退出面板或已切换账号。
+            guard let self, self.sessionLock.withLock({ self.requestID == id }) else {
+                cont.finish()
+                return
+            }
+            self.configureAndStart(frontCamera: frontCamera, continuation: cont)
         }
         return stream
     }
 
     func stop() async {
+        sessionLock.withLock { requestID = UUID() }
         await withCheckedContinuation { done in
             queue.async { [weak self] in
                 self?.teardown()
@@ -616,8 +543,7 @@ extension AVFoundationVisionPoseSource: AVCaptureVideoDataOutputSampleBufferDele
             rightArm: rightArm,
             torso: torso
         )
-        continuation.yield(.frame(squatFrame))
-        continuation.yield(.upperBodyFrame(upperFrame))
+        continuation.yield(.pose(squatFrame, upperFrame))
     }
 
     private static func makePoint(_ point: VNRecognizedPoint?) -> PosePoint2D? {

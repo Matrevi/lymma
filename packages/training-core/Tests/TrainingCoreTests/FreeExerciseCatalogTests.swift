@@ -1,7 +1,7 @@
 import Testing
 @testable import TrainingCore
 
-@Suite("离线 887 全量动作库导入与筛选验证（F01）")
+@Suite("离线 887 全量动作库导入与标识验证（F01）")
 struct FreeExerciseCatalogTests {
     @Test("清单与条目数严格匹配 1970b4a8 固定提交的 887 条纯 JSON")
     func manifestAndTotalCount() {
@@ -30,7 +30,7 @@ struct FreeExerciseCatalogTests {
             .ezCurlBar: 9
         ]
         for (kind, count) in expected {
-            #expect(FreeExerciseCatalog.filter(equipment: kind).count == count)
+            #expect(FreeExerciseCatalog.all.filter { $0.equipment == kind }.count == count)
         }
     }
 
@@ -53,18 +53,17 @@ struct FreeExerciseCatalogTests {
 
         let ordinary = FreeExerciseCatalog.record(forUpstreamID: "3_4_Sit-Up")
         #expect(ordinary != nil)
-        #expect(ordinary?.canManualLog == true)
+        #expect(FreeExerciseCatalog.supportsForJournal("3_4_Sit-Up"))
         #expect(ordinary?.supportsCameraCounter == false)
         #expect(ordinary?.supportsCoachingCues == false)
         #expect(ordinary?.hasGuidance == true)
     }
 
-    @Test("离线支持按中文名、英文名、器械与肌群区组合过滤")
-    func offlineSearchAndFiltering() {
-        let byChinese = FreeExerciseCatalog.filter(equipment: .dumbbell, query: "哑铃弯举")
-        #expect(byChinese.contains { $0.id == "Dumbbell_Bicep_Curl" })
-
-        let byZone = FreeExerciseCatalog.filter(equipment: .dumbbell, zone: .shoulders, query: "lateral")
-        #expect(byZone.contains { $0.id == "Side_Lateral_Raise" })
+    @Test("历史上游编号仍能映射到自动识别与本机日记")
+    func historicIDsAreResolvable() {
+        let curl = FreeExerciseCatalog.record(forUpstreamID: "Dumbbell_Bicep_Curl")
+        #expect(curl?.effectiveID == DumbbellRepEngine.Kind.bicepCurl.rawValue)
+        #expect(curl?.supportsCameraCounter == true)
+        #expect(FreeExerciseCatalog.supportsForJournal("Dumbbell_Bicep_Curl"))
     }
 }

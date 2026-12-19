@@ -18,7 +18,6 @@ struct SavedSet: Sendable, Codable, Equatable {
 }
 
 protocol PhoneJournal: Sendable {
-    func manualDraft(exerciseID: String) async throws(TrainingFailure) -> SetDraft
     func confirm(_ draft: SetDraft, reps: Int, expectedRevision: Int)
         async throws(TrainingFailure) -> SavedSet
     func delete(setID: UUID, expectedRevision: Int) async throws(TrainingFailure)
@@ -31,7 +30,8 @@ enum CounterState: Sendable {
 }
 
 protocol PhoneCounter: Sendable {
-    func start(exerciseID: String, frontCamera: Bool) async -> AsyncStream<CounterState>
+    func startAutomatic() async -> AsyncStream<CounterState>
+    func nextSet() async
     func finishSet() async
     func resume(setID: UUID) async
     func stop() async

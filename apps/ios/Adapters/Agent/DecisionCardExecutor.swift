@@ -5,9 +5,9 @@ import TrainingCore
 ///
 /// 执行顺序（任一步失败则原子中止，绝不触碰 `LocalJournal` 已完成组）：
 /// 1. 校验卡片归属当前账号、处于 `.pending` 且未过期；
-/// 2. 对计划/购物车卡片执行 `WorkoutPlanEngine.validate`（887 动作库防幻觉 + 安全组次参数门禁）；
+/// 2. 对周计划卡片执行 `WorkoutPlanEngine.validate`（887 动作库防幻觉 + 安全组次参数门禁）；
 /// 3. 对餐食替换卡片执行本机 `DietaryPreferences` 过敏原与素食二次硬过滤；
-/// 4. 校验 `expectedPlanRevision` / `expectedCartRevision` 乐观锁后原子写入 `LocalPlanStore` 或 `LocalNutritionStore`；
+/// 4. 校验 `expectedPlanRevision` 乐观锁后原子写入 `LocalPlanStore` 或 `LocalNutritionStore`；
 /// 5. 更新本地卡片终态并将反馈入队 `feedback_outbox.json` 待回报云端 Dreaming。
 actor DecisionCardExecutor {
     private let accountKey: String
@@ -77,35 +77,8 @@ actor DecisionCardExecutor {
                 throw failure
             }
 
-        case .cartEdit:
-            guard !card.operations.isEmpty else {
-                throw .invalidInput
-            }
-            try WorkoutPlanEngine.validate(card.operations)
-            let expectedRevision: Int
-            if let supplied = card.expectedCartRevision {
-                expectedRevision = supplied
-            } else {
-                expectedRevision = try await planStore.cart().revision
-            }
-            do {
-                let updated = try await planStore.applyCartOperations(card.operations, expectedRevision: expectedRevision)
-                outcome = .appliedWorkoutCart(updated)
-            } catch let failure {
-                if failure == .staleRevision {
-                    try await agentStore.updateCardStatus(id: card.id, status: .conflictDropped)
-                    try await agentStore.enqueueFeedback(
-                        PendingCardFeedback(
-                            cardID: card.id,
-                            decision: .conflictDropped,
-                            feedback: feedback,
-                            idempotencyKey: "decide:\(card.id.uuidString):conflict",
-                            recordedAt: now()
-                        )
-                    )
-                }
-                throw failure
-            }
+        case .retiredCartEdit:
+            throw .invalidInput
 
         case .mealSwap:
             guard let draft = card.mealSwap,
@@ -142,7 +115,6 @@ actor DecisionCardExecutor {
                 actionLabel: card.actionLabel,
                 idempotencyKey: card.idempotencyKey,
                 expectedPlanRevision: card.expectedPlanRevision,
-                expectedCartRevision: card.expectedCartRevision,
                 operations: card.operations,
                 mealSwap: card.mealSwap,
                 createdAt: card.createdAt,

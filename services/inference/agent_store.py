@@ -203,7 +203,6 @@ class AgentStore:
                     action_label TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
                     expected_plan_revision INTEGER,
-                    expected_cart_revision INTEGER,
                     idempotency_key TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'pending',
                     feedback_signal TEXT NOT NULL DEFAULT 'none',
@@ -479,9 +478,9 @@ class AgentStore:
                 """
                 INSERT INTO decision_cards(
                     card_id, subject_id, run_id, kind, title, rationale, action_label,
-                    payload_json, expected_plan_revision, expected_cart_revision,
+                    payload_json, expected_plan_revision,
                     idempotency_key, status, feedback_signal, expires_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     card_id,
@@ -493,7 +492,6 @@ class AgentStore:
                     str(card.get('actionLabel', '查看并确认')),
                     payload_json,
                     card.get('expectedPlanRevision'),
-                    card.get('expectedCartRevision'),
                     idempotency_key,
                     str(card.get('status', 'pending')),
                     'none',
@@ -509,7 +507,7 @@ class AgentStore:
     def get_card(self, subject_id: str, card_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(
-                'SELECT * FROM decision_cards WHERE subject_id = ? AND card_id = ?',
+                "SELECT * FROM decision_cards WHERE subject_id = ? AND card_id = ? AND kind != 'cart_edit'",
                 (subject_id, card_id),
             ).fetchone()
             return _row_to_card(row) if row else None
@@ -1108,7 +1106,6 @@ def _row_to_card(row: sqlite3.Row) -> dict[str, Any]:
         'operations': payload.get('operations', []),
         'mealSwap': payload.get('mealSwap'),
         'expectedPlanRevision': row['expected_plan_revision'],
-        'expectedCartRevision': row['expected_cart_revision'],
         'idempotencyKey': str(row['idempotency_key']),
         'status': str(row['status']),
         'feedbackSignal': str(row['feedback_signal']),

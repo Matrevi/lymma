@@ -1168,10 +1168,14 @@ private func sendIncomingControlCommand(
     )
     await adapter.activate()
 
+    // 未在前台的手表也能通过 HealthKit 唤起。
+    transport.configure { $0.isReachable = false }
     // 依次冷启动力量、步行与跑步会话，精确透传活动类型。
-    try await adapter.launchWatchWorkout(kind: .strength)
+    let strength = await PhoneWorkoutMode.training.send(to: adapter)
+    #expect(strength.contains("力量训练"))
     try await adapter.launchWatchWorkout(kind: .walking)
-    try await adapter.launchWatchWorkout(kind: .running)
+    let run = await PhoneWorkoutMode.running.send(to: adapter)
+    #expect(run.contains("跑步"))
     try await adapter.launchWatchStrengthWorkout()
 
     #expect(launcher.launchedKinds == [.strength, .walking, .running, .strength])
@@ -1194,6 +1198,13 @@ private func sendIncomingControlCommand(
     transport.configure { $0.isWatchAppInstalled = false }
     await #expect(throws: TrainingFailure.unavailable) {
         try await adapter.launchWatchWorkout(kind: .running)
+    }
+    #expect(launcher.launchCount == 4)
+
+    transport.configure { $0.isWatchAppInstalled = true }
+    await adapter.shutdown()
+    await #expect(throws: TrainingFailure.interrupted) {
+        try await adapter.launchWatchWorkout(kind: .strength)
     }
     #expect(launcher.launchCount == 4)
 

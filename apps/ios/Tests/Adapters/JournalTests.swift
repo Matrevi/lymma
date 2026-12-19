@@ -3,11 +3,17 @@ import Testing
 import TrainingCore
 @testable import LymmaPhone
 
+/// 模拟旧版日记中没有自动计次读数的组，仍需通过生产确认与版本校验。
+func historicalSetDraft(_ exerciseID: String, at time: Date = .now) -> SetDraft {
+    SetDraft(setID: UUID(), sessionID: nil, exerciseID: exerciseID, exerciseVersion: 1,
+             finishedAt: time, detectedReps: nil)
+}
+
 @Test func persistsOnlyConfirmedSetsAndProtectsRevisions() async throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let store = LocalJournal(folder: folder)
-    let draft = try await store.manualDraft(exerciseID: "bodyweight-squat")
+    let draft = historicalSetDraft("bodyweight-squat")
     let interval = DateInterval(start: draft.finishedAt, duration: 10)
     let before = DateInterval(start: draft.finishedAt.addingTimeInterval(-10), duration: 10)
     #expect(try await store.sets(in: interval).isEmpty)
@@ -38,7 +44,7 @@ import TrainingCore
     let broken = Data("{".utf8)
     try broken.write(to: file)
     let store = LocalJournal(folder: folder)
-    let draft = try await store.manualDraft(exerciseID: "bodyweight-squat")
+    let draft = historicalSetDraft("bodyweight-squat")
     await #expect(throws: (any Error).self) {
         try await store.confirm(draft, reps: 8, expectedRevision: 0)
     }
@@ -219,7 +225,7 @@ import TrainingCore
     try future.write(to: file)
 
     let store = LocalJournal(folder: folder)
-    let draft = try await store.manualDraft(exerciseID: "bodyweight-squat")
+    let draft = historicalSetDraft("bodyweight-squat")
     await #expect(throws: TrainingFailure.damagedStore) {
         try await store.confirm(draft, reps: 8, expectedRevision: 0)
     }
@@ -279,7 +285,7 @@ import TrainingCore
     defer { try? FileManager.default.removeItem(at: folder) }
 
     let store = LocalJournal(folder: folder)
-    let draft = try await store.manualDraft(exerciseID: "dumbbell_bicep_curl")
+    let draft = historicalSetDraft("dumbbell_bicep_curl")
     let saved = try await store.confirm(draft, reps: 8, expectedRevision: 0)
 
     let detail = SetDetailRecord(
@@ -421,7 +427,7 @@ import TrainingCore
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appending(path: "journal.json")
     let journal = LocalJournal(folder: folder)
-    let draft = try await journal.manualDraft(exerciseID: "bodyweight-squat")
+    let draft = historicalSetDraft("bodyweight-squat")
     _ = try await journal.confirm(draft, reps: 7, expectedRevision: 0)
     let interval = DateInterval(start: .distantPast, end: .distantFuture)
     #expect(try await journal.sets(in: interval).first?.confirmedReps == 7)

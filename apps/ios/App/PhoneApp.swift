@@ -146,9 +146,10 @@ enum PhoneData {
             let folder = URL.temporaryDirectory.appending(path: suite.uuidString).appending(path: id)
             return PhoneContent(journal: LocalJournal(folder: folder),
                                 session: FrontendSession(previewContent: preview, conversationFolder: preview ? nil : folder),
-                                space: PersonalSpace())
+                                space: PersonalSpace(), syntheticCounter: SyntheticPoseSource.testCounter)
         case .review:
-            return PhoneContent(journal: JournalStub(), session: FrontendSession(), space: PersonalSpace())
+            return PhoneContent(journal: JournalStub(), session: FrontendSession(), space: PersonalSpace(),
+                                syntheticCounter: SyntheticPoseSource.testCounter)
         #endif
         }
     }

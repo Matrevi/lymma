@@ -9,41 +9,60 @@ final class LaunchTests: XCTestCase {
         history.tap()
     }
 
-    @MainActor private func openManual(_ app: XCUIApplication, item: String = "manual.curl") {
-        XCTAssertTrue(app.tabBars.buttons["健康"].waitForExistence(timeout: 12))
-        app.openHealthTools()
-        app.buttons["startManual"].tap()
-        app.buttons[item].tap()
+    @MainActor private func openCameraReview(_ app: XCUIApplication) {
+        continueAfterFailure = false
+        app.launchArguments += ["-test-synthetic-pose", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        let start = app.buttons["startWorkout"]
+        XCTAssertTrue(start.waitForExistence(timeout: 12))
+        start.tap()
+        let training = app.buttons["开始训练"]
+        XCTAssertTrue(training.waitForExistence(timeout: 5))
+        training.tap()
+        XCTAssertTrue(app.staticTexts["徒手深蹲"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["1 次"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Lymma-AutomaticCamera"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["reviewCameraSet"].tap()
         XCTAssertTrue(app.textFields["reps"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["reps"].value as? String, "1")
     }
 
-    @MainActor func testPreviewDoesNotWriteAfterRelaunch() {
+    @MainActor private func closeCamera(_ app: XCUIApplication) {
+        let exit = app.buttons["退出计次"]
+        XCTAssertTrue(exit.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        exit.tap()
+        XCTAssertTrue(app.buttons["startWorkout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    @MainActor func testResumeAndDiscardDoNotWriteAfterRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
-        app.launch()
-        openManual(app)
-        XCTAssertTrue(app.staticTexts["哑铃弯举"].exists)
-        XCTAssertFalse(app.buttons["saveSet"].exists)
-        app.buttons["finishPreview"].tap()
-        XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["运动"].tap()
-        XCTAssertFalse(app.staticTexts["savedSet"].exists)
-        XCTAssertTrue(app.buttons["mochi.write"].isHittable)
+        openCameraReview(app)
+        app.buttons["继续本组"].tap()
+        let review = app.buttons["reviewCameraSet"]
+        XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        review.tap()
+        XCTAssertTrue(app.textFields["reps"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["reps"].value as? String, "1")
+        app.buttons["取消"].tap()
+        app.buttons["放弃记录"].tap()
+        closeCamera(app)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["mochi.microphone"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["mochi.write"].isHittable)
         openHistory(app)
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
     }
 
-    @MainActor func testManualSetSurvivesRelaunch() {
+    @MainActor func testRecognizedSetSurvivesRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
-        app.launch()
-        openManual(app, item: "manual.journal")
+        openCameraReview(app)
         app.buttons["saveSet"].tap()
-        XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["cameraSaved"].waitForExistence(timeout: 5))
+        closeCamera(app)
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["mochi.write"].waitForExistence(timeout: 10))
@@ -79,34 +98,32 @@ final class LaunchTests: XCTestCase {
     @MainActor func testZeroAndDiscardDoNotSave() {
         let app = XCUIApplication()
         app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
-        app.launch()
-        openManual(app, item: "manual.jack")
+        openCameraReview(app)
         let field = app.textFields["reps"]
-        for _ in 0..<8 { app.buttons["decrement"].tap() }
+        app.buttons["decrement"].tap()
         XCTAssertEqual(field.value as? String, "0")
-        XCTAssertFalse(app.buttons["finishPreview"].isEnabled)
+        XCTAssertFalse(app.buttons["saveSet"].isEnabled)
         app.buttons["取消"].tap()
         app.buttons["放弃记录"].tap()
-        XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
+        closeCamera(app)
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
     }
 
     @MainActor func testFailedSaveRetainsCorrection() {
         let app = XCUIApplication()
         app.launchArguments = ["-test-review", "-test-signed-in"]
-        app.launch()
-        openManual(app, item: "manual.journal")
+        openCameraReview(app)
         app.buttons["increment"].tap()
         app.buttons["saveSet"].tap()
         XCTAssertTrue(app.staticTexts["saveError"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.textFields["reps"].value as? String, "8")
+        XCTAssertEqual(app.textFields["reps"].value as? String, "2")
         app.buttons["saveSet"].tap()
-        XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts.matching(identifier: "savedSet").count, 1)
+        XCTAssertTrue(app.staticTexts["cameraSaved"].waitForExistence(timeout: 5))
+        closeCamera(app)
         openHistory(app)
         let record = app.staticTexts["historySet"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: "historySet").count, 1)
-        XCTAssertTrue(record.label.contains("8"))
+        XCTAssertTrue(record.label.contains("2"))
     }
 }

@@ -160,20 +160,6 @@ actor LocalJournal: PhoneJournal {
         self.sessionElapsedMs = sessionElapsedMs
     }
 
-    func manualDraft(exerciseID: String) throws(TrainingFailure) -> SetDraft {
-        guard let resolved = FreeExerciseCatalog.canonicalJournalID(for: exerciseID) else {
-            throw .invalidInput
-        }
-        return SetDraft(
-            setID: UUID(),
-            sessionID: nil,
-            exerciseID: resolved.id,
-            exerciseVersion: resolved.version,
-            finishedAt: now(),
-            detectedReps: nil
-        )
-    }
-
     func linkedDraft(
         setID: UUID = UUID(),
         exerciseID: String,

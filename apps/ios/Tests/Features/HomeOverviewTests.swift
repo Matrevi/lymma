@@ -72,13 +72,7 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
         #expect(split.stages.allSatisfy { !$0.exercises.isEmpty })
         let activities = Set(split.stages.flatMap(\.exercises))
         #expect(activities.isSuperset(of: [.row, .raise, .calf, .curl, .press, .pushUp]))
-        #expect(activities.allSatisfy { $0.journalID == nil })
     }
-    #expect(Exercise.filtered("", category: .bodyweight).contains(.crunch))
-    #expect(Exercise.filtered("跳", category: .cardio) == [.rope, .jack])
-    #expect(Exercise.filtered("核心", category: .frequent) == [.crunch])
-    #expect(Exercise.allCases.filter { $0.journalID != nil }.count == 1)
-    #expect(Exercise.allCases.allSatisfy { !$0.cues.isEmpty })
     #expect(TrainingFocus.backAndArms.exercises == [.row, .curl])
 }
 
@@ -125,8 +119,8 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     #expect(next.energy == .unavailable)
     #expect(next.hasGoals)
     #expect(next.goals.split == .five)
-    #expect(next.plan(for: .now, focus: .shoulders).first?.exercise == .raise)
-    #expect(next.plan(for: .now, focus: .back).first?.exercise == .row)
+    #expect(next.dayPlan(.now, focus: .shoulders)?.entries.first?.exercise == .raise)
+    #expect(next.dayPlan(.now, focus: .back)?.entries.first?.exercise == .row)
     #expect(next.saveSchedule([.now: DayPlan(entries: [PlanEntry(exercise: .curl), PlanEntry(exercise: .press)])]))
-    #expect(next.plan(for: .now, focus: .legs).count == 2)
+    #expect(next.dayPlan(.now, focus: .legs)?.entries.count == 2)
 }

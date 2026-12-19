@@ -75,7 +75,7 @@ public enum PlanWeekday: Int, CaseIterable, Codable, Sendable, Equatable, Hashab
     }
 }
 
-/// 周计划或购物车内的单条动作目标（修改计划目标绝不回写已完成的历史组）。
+/// 周计划内的单条动作目标（修改计划目标绝不回写已完成的历史组）。
 public struct PlanExerciseItem: Identifiable, Sendable, Codable, Equatable {
     public let id: UUID
     public let exerciseID: String
@@ -149,19 +149,7 @@ public struct WeeklyPlan: Sendable, Codable, Equatable {
     }
 }
 
-public struct WorkoutCart: Sendable, Codable, Equatable {
-    public var revision: Int
-    public var targetWeekday: PlanWeekday?
-    public var items: [PlanExerciseItem]
-
-    public init(revision: Int = 1, targetWeekday: PlanWeekday? = nil, items: [PlanExerciseItem] = []) {
-        self.revision = revision
-        self.targetWeekday = targetWeekday
-        self.items = items
-    }
-}
-
-public struct WorkoutCartSummary: Sendable, Equatable {
+public struct DayPlanSummary: Sendable, Equatable {
     public let exerciseCount: Int
     public let totalSets: Int
     public let estimatedMinutes: Int
@@ -202,7 +190,7 @@ public enum PlanAdvisorIssueKind: String, Codable, Sendable, Equatable {
     case deloadProtection = "deload_protection"
 }
 
-/// 草案预览建议卡（必须经用户确认后才应用至 `WorkoutCart` 或 `WeeklyPlan`）。
+/// 草案预览建议卡（必须经用户确认后才应用至 `WeeklyPlan`）。
 public struct PlanAdjustmentSuggestion: Identifiable, Sendable, Codable, Equatable {
     public let id: UUID
     public let kind: PlanAdvisorIssueKind
@@ -228,7 +216,7 @@ public struct PlanAdjustmentSuggestion: Identifiable, Sendable, Codable, Equatab
     }
 }
 
-/// 周计划生成、计划车汇总、强校验门禁与结构化操作应用。
+/// 周计划生成、单日汇总、强校验门禁与结构化操作应用。
 public enum WorkoutPlanEngine {
     public static let maxSafeSetsPerExercise = 10
     public static let maxSafeReps = 100
@@ -342,8 +330,8 @@ public enum WorkoutPlanEngine {
         return WeeklyPlan(days: days)
     }
 
-    /// 汇总购物车/单日清单的动作数、总组数、覆盖肌群与预估耗时（分钟）。
-    public static func summarize(_ items: [PlanExerciseItem]) -> WorkoutCartSummary {
+    /// 汇总单日清单的动作数、总组数、覆盖肌群与预估耗时（分钟）。
+    public static func summarize(_ items: [PlanExerciseItem]) -> DayPlanSummary {
         var totalSets = 0
         var totalSeconds = 0
         var zones: [AvatarMuscleZone] = []
@@ -360,7 +348,7 @@ public enum WorkoutPlanEngine {
             }
         }
         let minutes = items.isEmpty ? 0 : max(5, Int(ceil(Double(totalSeconds) / 60.0)))
-        return WorkoutCartSummary(
+        return DayPlanSummary(
             exerciseCount: items.count,
             totalSets: totalSets,
             estimatedMinutes: minutes,
@@ -402,15 +390,6 @@ public enum WorkoutPlanEngine {
                 break
             }
         }
-    }
-
-    /// 将经用户确认的结构化操作应用到购物车副本（先跑强校验门禁）。
-    public static func apply(_ operations: [PlanOperation], to cart: WorkoutCart) throws(TrainingFailure) -> WorkoutCart {
-        try validate(operations)
-        var updated = cart
-        updated.items = applyToItems(operations, items: updated.items)
-        updated.revision += 1
-        return updated
     }
 
     /// 将经用户确认的结构化操作应用到周计划副本（先跑强校验门禁，不触碰历史完成组）。

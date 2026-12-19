@@ -33,16 +33,9 @@ struct TrainingSummary {
     }
 }
 
-enum ExerciseCategory: String, CaseIterable {
-    case frequent = "常用", bodyweight = "徒手", dumbbells = "哑铃", cardio = "有氧"
-}
-
 enum Exercise: String, CaseIterable, Identifiable, Codable {
     case rope, curl, press, crunch, row, jack, squat, raise, pushUp, calf, highKnees
     var id: String { rawValue }
-
-    /// 只有已接入的项目允许向日记申请草稿，UI 标识不能代替存储标识。
-    var journalID: String? { self == .squat ? "bodyweight-squat" : nil }
 
     /// 支持真机视觉姿态计次与纠偏的动作标识（深蹲 + 4 大哑铃动作）。
     var cameraExerciseID: String? {
@@ -94,44 +87,7 @@ enum Exercise: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var equipment: String {
-        switch self {
-        case .row, .curl, .raise, .press: "哑铃"
-        case .rope: "跳绳"
-        default: "徒手"
-        }
-    }
-
     var cardio: Bool { self == .rope || self == .jack || self == .highKnees }
-    var detail: String { region + " · " + (cardio ? "有氧" : equipment) }
-
-    var cues: [String] {
-        switch self {
-        case .rope: ["手肘靠近身体", "用手腕带动跳绳", "双脚轻轻落地"]
-        case .jack: ["双脚并拢站立", "分腿跳起，同时举起双手", "落回起始位置"]
-        case .crunch: ["仰卧屈膝，双脚着地", "肩胛轻轻离地", "缓慢回落"]
-        case .highKnees: ["上身保持直立", "双腿交替抬膝", "手臂自然摆动"]
-        case .squat: ["双脚站稳，屈髋屈膝", "回到站立位"]
-        case .calf: ["双脚平行站立", "抬起脚跟，稍作停留", "缓慢落下脚跟"]
-        case .row: ["单手扶凳，背部保持平直", "把哑铃拉向腰侧", "缓慢放下，换侧练习"]
-        case .pushUp: ["双手撑地，身体保持一条直线", "屈肘下放", "推起身体回到起始位置"]
-        case .curl: ["大臂夹紧贴体侧", "掌心上翻弯举满", "核心收紧腰不晃", "顶峰微停慢放直"]
-        case .press: ["沉肩收胛五点稳", "大臂约四十五度", "小臂垂直腕不折", "双臂同步推至顶"]
-        case .raise: ["微屈手肘肩前倾", "双肩下沉莫耸肩", "抬至肩平手腕正", "慢下控制保张力"]
-        }
-    }
-
-    static func filtered(_ query: String, category: ExerciseCategory) -> [Exercise] {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return allCases.filter { item in
-            let matches = switch category {
-            case .frequent: true
-            case .cardio: item.cardio
-            case .bodyweight, .dumbbells: item.equipment == category.rawValue
-            }
-            return matches && (key.isEmpty || (item.title + item.detail + item.equipment).contains(key))
-        }
-    }
 }
 
 struct PlanEntry: Identifiable, Hashable, Codable {
@@ -141,30 +97,7 @@ struct PlanEntry: Identifiable, Hashable, Codable {
     var id: Exercise { exercise }
 }
 
-struct WorkoutCart {
-    var entries: [PlanEntry] = []
-
-    mutating func add(_ exercise: Exercise) {
-        guard !entries.contains(where: { $0.exercise == exercise }) else { return }
-        entries.append(PlanEntry(exercise: exercise))
-    }
-
-    var suggestsPressFirst: Bool {
-        guard let press = entries.firstIndex(where: { $0.exercise == .press }),
-              let curl = entries.firstIndex(where: { $0.exercise == .curl }) else { return false }
-        return press > curl
-    }
-
-    mutating func prioritizePress() {
-        guard suggestsPressFirst,
-              let press = entries.firstIndex(where: { $0.exercise == .press }),
-              let curl = entries.firstIndex(where: { $0.exercise == .curl }) else { return }
-        let entry = entries.remove(at: press)
-        entries.insert(entry, at: curl)
-    }
-}
-
-/// 本机保留确认的日程、目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
+/// 本机保留确认的日程、目标、分化顺序和应用偏好。读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
     let conversation: MochiConversation
@@ -181,6 +114,7 @@ final class FrontendSession {
     var food: MealDiary
     /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
     var healthDate: Date?
+    var pendingWorkout: PhoneWorkoutMode?
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
         set {
@@ -233,7 +167,6 @@ final class FrontendSession {
         hasGoals = true
     }
 
-    var cart = WorkoutCart()
     private(set) var schedule: WorkoutSchedule
     private(set) var energyHistory: [Date: Int] = [:]
     var energy: EnergyReading {
@@ -258,18 +191,14 @@ final class FrontendSession {
         schedule.day(date, today: today, focus: hasGoals ? focus : nil, previewContent: previewContent)
     }
 
-    func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
-        dayPlan(date, focus: focus)?.entries ?? []
-    }
-
     func saveSchedule(_ changes: [Date: DayPlan]) -> Bool { schedule.save(changes) }
     func clearDay(_ date: Date) -> Bool { schedule.clear(date) }
 }
 
 enum PhoneRoute: Hashable {
-    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges, space
+    case history, week, goals, meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
-    case library, sportCalendar(Date)
+    case sportCalendar(Date)
     case training, healthTrends(Date)
     case profile, myPosts, circle(TrainingCircle), post(String)
 

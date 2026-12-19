@@ -229,7 +229,7 @@ import Testing
         #expect(PhoneData.review.content(for: first).runtime == nil)
         try content.space.setSignature("第一位跑者")
         content.session.preferences.startup = .health
-        let draft = try await content.journal.manualDraft(exerciseID: "bodyweight-squat")
+        let draft = historicalSetDraft("bodyweight-squat")
         _ = try await content.journal.confirm(draft, reps: 8, expectedRevision: 0)
         await account.signOut()
         form.email = "second@example.org"

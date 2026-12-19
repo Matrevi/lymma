@@ -60,7 +60,7 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(app.navigationBars["我的"].exists)
     }
 
-    @MainActor func testTabScreensAndCameraPreview() {
+    @MainActor func testTabScreensAndWorkoutMenu() {
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
         for (index, tab) in ["运动", "健康", "社交"].enumerated() {
@@ -69,84 +69,30 @@ final class FrontendTests: XCTestCase {
             XCTAssertTrue(button.isSelected)
             capture(app, String(index))
         }
-        app.tabBars.buttons["运动"].tap()
-        app.buttons["startWorkout"].tap()
-        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "高抬腿")).firstMatch.tap()
-        let preview = app.buttons["previewCamera"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 4))
-        if !preview.isHittable { app.swipeUp() }
-        preview.tap()
-        XCTAssertTrue(app.buttons["模拟多人入镜"].waitForExistence(timeout: 5))
-        let exitButton = app.buttons["退出"]
-        XCTAssertLessThanOrEqual(app.staticTexts["正在计次"].frame.maxY, exitButton.frame.minY)
-        capture(app, "camera")
-        let mute = app.buttons["previewMute"]
-        XCTAssertEqual(mute.label, "静音")
-        mute.tap()
-        XCTAssertTrue(mute.wait(for: \.label, toEqual: "取消静音", timeout: 3))
-        app.buttons["模拟多人入镜"].tap()
-        let paused = app.staticTexts["已暂停计数，画面中有多人"]
-        XCTAssertTrue(paused.waitForExistence(timeout: 3))
-        XCTAssertLessThanOrEqual(paused.frame.maxY, exitButton.frame.minY)
-        capture(app, "camera-paused")
-        app.buttons["模拟恢复并完成第 7 次"].tap()
-        app.buttons["结束并核对"].tap()
-        XCTAssertEqual(app.textFields["reps"].value as? String, "7")
-        capture(app, "review")
-        app.buttons["结束演示"].tap()
-        XCTAssertTrue(preview.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["savedSet"].exists)
+        let home = app.tabBars.buttons["运动"]
+        home.tap()
+        XCTAssertTrue(home.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let menu = app.buttons["startWorkout"]
+        XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        menu.tap()
+        XCTAssertTrue(app.buttons["开始训练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["开始跑步"].isHittable)
+        XCTAssertFalse(app.buttons["高抬腿"].exists)
     }
 
-    @MainActor func testCameraUsesSelectedExercise() {
+    @MainActor func testTrainingDashboardUsesSameMenuWithoutManualPicker() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["健康"].waitForExistence(timeout: 10))
         app.openHealthTools()
-        app.buttons["chooseCamera"].tap()
-        app.buttons["单臂划船"].tap()
-        XCTAssertTrue(app.navigationBars["动作准备"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["单臂划船"].exists)
-        let preview = app.buttons["previewCamera"]
-        if !preview.isHittable { app.swipeUp() }
-        preview.tap()
-        XCTAssertTrue(app.buttons["模拟多人入镜"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["单臂划船"].exists)
-    }
-
-    @MainActor func testLibraryAndCart() {
-        let app = launch()
-        XCTAssertTrue(app.tabBars.buttons["健康"].waitForExistence(timeout: 10))
-        app.openHealthTools()
-        app.buttons["openLibrary"].tap()
-        XCTAssertTrue(app.buttons["openCart"].waitForExistence(timeout: 5))
-        app.buttons["有氧"].tap()
-        XCTAssertTrue(app.buttons["add.rope"].exists)
-        XCTAssertFalse(app.buttons["add.curl"].exists)
-        capture(app, "cardio")
-        app.buttons["常用"].tap()
-        let search = app.textFields["exerciseSearch"]
-        search.tap()
-        search.typeText("肩")
-        XCTAssertTrue(app.buttons["add.raise"].exists)
-        XCTAssertFalse(app.buttons["add.curl"].exists)
-        app.buttons["clearSearch"].tap()
-        app.buttons["add.curl"].tap()
-        XCTAssertFalse(app.buttons["add.curl"].isEnabled)
-        app.buttons["add.press"].tap()
-        let cart = app.buttons["openCart"]
-        XCTAssertTrue(cart.isHittable)
-        XCTAssertEqual(cart.value as? String, "2 个动作")
-        app.swipeUp()
-        let last = app.buttons["add.highKnees"]
-        XCTAssertTrue(last.waitForExistence(timeout: 4))
-        XCTAssertTrue(last.isHittable)
-        XCTAssertLessThanOrEqual(last.frame.maxY, cart.frame.minY)
-        XCTAssertLessThanOrEqual(cart.frame.maxY, app.tabBars.firstMatch.frame.minY)
-        capture(app, "library-end")
-        cart.tap()
-        XCTAssertTrue(app.buttons["acceptOrder"].waitForExistence(timeout: 4))
-        app.buttons["acceptOrder"].tap()
-        XCTAssertFalse(app.buttons["acceptOrder"].exists)
+        let start = app.buttons["startSportToday"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertEqual(start.label, "开练")
+        for id in ["openLibrary", "sportCart", "chooseCamera", "startManual"] {
+            XCTAssertFalse(app.buttons[id].exists)
+        }
+        start.tap()
+        XCTAssertTrue(app.buttons["开始训练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["开始跑步"].exists)
     }
 
     @MainActor func testTrainingStoriesAndComments() throws {

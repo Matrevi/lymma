@@ -25,17 +25,13 @@ import Testing
     #expect(TrainingSummary(rows, during: month, calendar: calendar).reps == 26)
 }
 
-@Test func searchAndPlanningAreIndependentOfJournal() {
-    #expect(Exercise.filtered("  肩 ", category: .dumbbells) == [.raise])
-    #expect(Exercise.filtered("哑铃", category: .bodyweight).isEmpty)
-    #expect(Exercise.filtered("", category: .frequent).count == 11)
-    var cart = WorkoutCart()
-    cart.add(.curl)
-    cart.add(.press)
-    cart.add(.curl)
-    #expect(cart.entries.count == 2)
-    #expect(cart.suggestsPressFirst)
-    cart.prioritizePress()
-    #expect(cart.entries.map(\.exercise) == [.press, .curl])
-    #expect(!cart.suggestsPressFirst)
+@Test func workoutMenuOffersOnlyTwoIndependentModes() {
+    let modes = PhoneWorkoutMode.allCases
+    #expect(modes.map(\.title) == ["开始训练", "开始跑步"])
+    #expect(modes.map(\.watchKind) == [.strength, .running])
+    #expect(modes.map(\.usesCamera) == [true, false])
+    #expect(Set(Exercise.allCases.compactMap(\.cameraExerciseID)) == [
+        "bodyweight-squat", "dumbbell_bicep_curl", "single_arm_dumbbell_row",
+        "dumbbell_bench_press", "dumbbell_lateral_raise"
+    ])
 }

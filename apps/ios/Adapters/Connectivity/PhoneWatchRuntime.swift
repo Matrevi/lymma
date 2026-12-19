@@ -341,6 +341,8 @@ final class PhoneWatchRuntime: Sendable {
     }
 
     func stop() async {
+        await counter.stop()
+        await speaker.stop()
         await phoneLink?.shutdown()
         await watchBridge.shutdown()
     }

@@ -166,7 +166,6 @@ def assemble_cache_friendly_messages(
             'avoidZones': client_context.get('avoidZones', []),
             'recent7dMuscleSets': client_context.get('recent7dMuscleSets', {}),
             'highLoadZones48h': client_context.get('highLoadZones48h', []),
-            'cartExerciseIDs': client_context.get('cartExerciseIDs', []),
             'safeCandidateRecipeIDs': client_context.get('safeCandidateRecipeIDs', []),
         },
     }

@@ -52,7 +52,6 @@ struct PhonePreferences: Codable, Equatable {
     var appearance: PhoneAppearance = .system
     var weather = true
     var character = true
-    var frontCamera = false
     var startMuted = false
     var servings = 1
     var community: CommunityScope = .recommended

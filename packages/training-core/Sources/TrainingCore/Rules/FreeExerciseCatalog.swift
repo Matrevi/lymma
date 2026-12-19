@@ -57,7 +57,7 @@ public struct FreeExerciseRecord: Identifiable, Sendable, Codable, Equatable {
         FreeExerciseCatalog.internalDefinition(forUpstreamID: id)
     }
 
-    /// 用于训练日记与计划车的稳定动作标识（优先使用内部精编 ID）。
+    /// 用于训练日记与自动计划的稳定动作标识（优先使用内部精编 ID）。
     public var effectiveID: String {
         mappedInternalDefinition?.id ?? id
     }
@@ -76,9 +76,6 @@ public struct FreeExerciseRecord: Identifiable, Sendable, Codable, Equatable {
     public var secondaryZones: [AvatarMuscleZone] {
         Self.uniqueZones(from: secondaryMuscles)
     }
-
-    /// 离线全量目录均允许手动记组。
-    public var canManualLog: Bool { true }
 
     /// 缺步骤且无精编口诀的内容不发布动作指导（遵循 `docs/modules/equipment.md`）。
     public var hasGuidance: Bool {
@@ -205,50 +202,5 @@ public enum FreeExerciseCatalog {
             return curated.primaryZone
         }
         return byUpstreamID[exerciseID]?.primaryZones.first
-    }
-
-    /// 离线多条件筛选与搜索（支持器械、上游肌群名、6 大材质区、难度与中英文关键字）。
-    public static func filter(
-        equipment: EquipmentKind? = nil,
-        muscle: String? = nil,
-        zone: AvatarMuscleZone? = nil,
-        level: String? = nil,
-        query: String? = nil
-    ) -> [FreeExerciseRecord] {
-        let normalizedMuscle = muscle?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let normalizedLevel = level?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let normalizedQuery = query?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        return all.filter { item in
-            if let equipment, item.equipment != equipment {
-                return false
-            }
-            if let normalizedMuscle, !normalizedMuscle.isEmpty {
-                let matchesMuscle = item.primaryMuscles.contains(normalizedMuscle)
-                    || item.secondaryMuscles.contains(normalizedMuscle)
-                if !matchesMuscle { return false }
-            }
-            if let zone {
-                let matchesZone = item.primaryZones.contains(zone) || item.secondaryZones.contains(zone)
-                if !matchesZone { return false }
-            }
-            if let normalizedLevel, !normalizedLevel.isEmpty {
-                if item.level?.lowercased() != normalizedLevel { return false }
-            }
-            if let normalizedQuery, !normalizedQuery.isEmpty {
-                let matches = item.name.lowercased().contains(normalizedQuery)
-                    || item.id.lowercased().contains(normalizedQuery)
-                    || item.displayName.lowercased().contains(normalizedQuery)
-                    || item.effectiveID.lowercased().contains(normalizedQuery)
-                if !matches { return false }
-            }
-            return true
-        }
     }
 }

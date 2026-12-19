@@ -522,7 +522,6 @@ class InferenceService:
         goal = str(payload.get('goal', 'hypertrophy')).strip()
         weekly_frequency = max(1, min(7, int(payload.get('weeklyFrequency', 3))))
         equipment_profile = str(payload.get('equipmentProfile', 'dumbbell')).strip()
-        cart_ids = [str(eid).strip() for eid in (payload.get('cartExerciseIds') or []) if str(eid).strip()]
         user_prompt = str(payload.get('userPrompt', '')).strip()[:500]
         allowed_ids = self._resolve_allowed_ids(payload.get('allowedExerciseIds'))
 
@@ -569,7 +568,6 @@ class InferenceService:
                                     'weeklyFrequency': weekly_frequency,
                                     'equipmentProfile': equipment_profile,
                                     'recentMuscleSummary': payload.get('recentMuscleSummary', {}),
-                                    'cartExerciseIds': cart_ids,
                                     'userPrompt': user_prompt,
                                     'allowedExerciseIdsSample': sorted(allowed_ids)[:40],
                                 },
@@ -593,9 +591,9 @@ class InferenceService:
             except ProviderError:
                 pass
 
-        # 确定性兜底：如购物车未包含基础拉类/下肢动作，给出可确认的平衡补充草案
+        # 仅使用可用器械和允许的动作生成待确认草案。
         fallback_mutations: list[dict[str, Any]] = []
-        if 'single_arm_dumbbell_row' not in cart_ids and 'single_arm_dumbbell_row' in allowed_ids:
+        if equipment_profile != 'bodyweight' and 'single_arm_dumbbell_row' in allowed_ids:
             fallback_mutations.append(
                 {
                     'op': 'add',
@@ -606,7 +604,7 @@ class InferenceService:
                     'reason': '补充背部拉类刺激，平衡推拉肌群容量',
                 }
             )
-        if 'bodyweight-squat' not in cart_ids and 'bodyweight-squat' in allowed_ids:
+        if 'bodyweight-squat' in allowed_ids:
             fallback_mutations.append(
                 {
                     'op': 'add',

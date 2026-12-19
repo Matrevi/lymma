@@ -187,7 +187,7 @@ actor LocalAgentStore {
 
     func pendingCards(now: Date = .now) throws(TrainingFailure) -> [AgentDecisionCard] {
         try allCards().filter { card in
-            guard card.status == .pending else { return false }
+            guard card.kind != .retiredCartEdit, card.status == .pending else { return false }
             if let expiresAt = card.expiresAt, expiresAt <= now {
                 return false
             }

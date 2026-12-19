@@ -12,11 +12,6 @@ actor JournalStub: PhoneJournal {
         failNext = failFirstSave
     }
 
-    func manualDraft(exerciseID: String) -> SetDraft {
-        SetDraft(setID: UUID(), sessionID: nil, exerciseID: exerciseID,
-                 exerciseVersion: 1, finishedAt: .now, detectedReps: 7)
-    }
-
     func confirm(_ draft: SetDraft, reps: Int, expectedRevision: Int) throws(TrainingFailure) -> SavedSet {
         if failNext {
             failNext = false
