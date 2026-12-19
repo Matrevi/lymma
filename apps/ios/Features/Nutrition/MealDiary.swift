@@ -135,6 +135,7 @@ struct MealAttachment: Identifiable {
 
 struct MealEntry: Identifiable {
     let id = UUID()
+    var recordedAt = Date.now
     var slot: MealSlot
     var dish: Dish?
     var name = ""
@@ -188,7 +189,8 @@ struct MealDiary {
     var goal: Int?
     var filters = FoodFilters()
     var selectedSlot: MealSlot = .dinner
-    private(set) var records: [MealEntry] = []
+    private(set) var entries: [MealEntry] = []
+    var records: [MealEntry] { entries.filter { SportDates.calendar.isDateInToday($0.recordedAt) } }
     private(set) var hydration = HydrationLog()
     private let previewContent: Bool
 
@@ -200,7 +202,12 @@ struct MealDiary {
         self.previewContent = previewContent
         if previewContent {
             goal = 2000
-            records = Dish.catalog.filter { $0.photo == 0 || $0.photo == 5 }.map(MealEntry.init)
+            entries = Dish.catalog.filter { $0.photo == 0 || $0.photo == 5 }.map { dish in
+                var meal = MealEntry(dish)
+                meal.recordedAt = SportDates.calendar.date(bySettingHour: dish.photo == 0 ? 8 : 12,
+                                                           minute: 15, second: 0, of: .now) ?? .now
+                return meal
+            }
             hydration = HydrationLog(sampleDay: .now)
         }
     }
@@ -225,16 +232,23 @@ struct MealDiary {
         }
     }
 
-    mutating func drink(_ ml: Int) { hydration.add(ml, at: .now) }
+    mutating func drink(_ ml: Int, at time: Date = .now) { hydration.add(ml, at: time) }
     mutating func undoDrink() { hydration.undo(on: .now) }
 
     mutating func save(_ entry: MealEntry) {
         guard entry.valid else { return }
-        if let index = records.firstIndex(where: { $0.id == entry.id }) { records[index] = entry }
-        else { records.append(entry) }
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index] = entry }
+        else { entries.append(entry) }
     }
 
-    mutating func remove(_ id: UUID) { records.removeAll { $0.id == id } }
+    mutating func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
+
+    func scheduled(on date: Date, today: Date) -> [ScheduledDish] {
+        let calendar = SportDates.calendar
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today),
+                                             to: calendar.startOfDay(for: date)).day
+        return plans.filter { $0.day == offset }
+    }
 
     mutating func schedule(_ plan: ScheduledDish) {
         guard (0..<7).contains(plan.day), PhonePreferences.portionRange.contains(plan.servings),

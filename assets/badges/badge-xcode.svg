@@ -1,12 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="79" height="22" viewBox="0 0 79 22" role="img" aria-label="IDE Xcode">
-  <title>IDE Xcode</title>
-  <clipPath id="corner"><rect width="79" height="22" rx="4"/></clipPath>
-  <g clip-path="url(#corner)">
-    <rect width="79" height="22" fill="#34434b"/>
-    <rect x="33" width="46" height="22" fill="#146899"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="77" height="26" viewBox="0 0 77 26" role="img" aria-label="Xcode">
+  <title>Xcode</title>
+  <rect x=".5" y=".5" width="76" height="25" rx="7" fill="#302733" stroke="#564859"/>
+  <g fill="none" color="#9ab2ff" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8" y="5.5" width="16" height="15" rx="3"/>
+    <path d="M8 10h16m-11 3 2 2-2 2m5 0h2"/>
   </g>
-  <g font-family="Verdana,Arial,sans-serif" font-size="11" fill="#fff" text-anchor="middle">
-    <text x="16.5" y="15">IDE</text>
-    <text x="56" y="15" font-weight="bold">Xcode</text>
-  </g>
+  <text x="30" y="17.5" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#fff">Xcode</text>
 </svg>

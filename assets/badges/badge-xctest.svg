@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82" height="26" viewBox="0 0 82 26" role="img" aria-label="XCTest">
+  <title>XCTest</title>
+  <rect x=".5" y=".5" width="81" height="25" rx="7" fill="#302733" stroke="#564859"/>
+  <g fill="none" stroke="#7cddbc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m16 5 8 8-8 8-8-8Z"/>
+    <path d="m12.8 13 2.3 2.3 4.4-4.6"/>
+  </g>
+  <text x="30" y="17.5" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#fff">XCTest</text>
+</svg>

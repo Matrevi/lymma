@@ -27,9 +27,6 @@ struct TodayView: View {
                             .frame(minHeight: max(0, stageMinimum), maxHeight: .infinity)
                             .overlay { MochiViewer(isCurrent: isCurrent) }
                             .clipShape(.rect(cornerRadius: 32))
-                            .overlay(alignment: .bottom) {
-                                GuestLoginBanner().padding(.horizontal, 8).padding(.bottom, 8)
-                            }
                     }
                     VStack(spacing: 0) {
                         // 读数只替换行内内容，避免首次使用时上方窗口被空出的行高拉长。
@@ -51,16 +48,6 @@ struct TodayView: View {
                     .padding(.horizontal, narrow ? 14 : 18)
                     .padding(.vertical, 4)
                     .background(Palette.group, in: .rect(cornerRadius: 26))
-                    if !session.preferences.character {
-                        // 隐藏小屋后只利用剩余空间，窄屏无空地时仍可从「我的」登录。
-                        Color.clear.frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity)
-                            .overlay(alignment: .bottom) {
-                                ViewThatFits(in: .vertical) {
-                                    GuestLoginBanner().fixedSize(horizontal: false, vertical: true)
-                                    Color.clear.frame(height: 0)
-                                }
-                            }
-                    }
                 }
                 .padding(.horizontal, inset).padding(.top, 4).padding(.bottom, 12)
                 .frame(minHeight: geometry.size.height, alignment: .top)

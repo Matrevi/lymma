@@ -21,7 +21,7 @@
 
 ### 文件与版本
 
-手机在 Application Support 目录使用 `actor LocalJournal`。已实现和拟建的分区如下，组消息使用 `schema 1`，沿用[双端事件协议](../architecture.md)的字段和数据边界。不直接把存储对象编码为网络正文。
+[本地 V3 合并](../specs/v3-local-main-integration.md)后，手机在 `Application Support/Accounts/<accountID>/` 使用 `actor LocalJournal`。下表手机路径相对此目录，旧访客目录原样保留。正式登录后才激活手表通信，退出时关闭旧连接。已实现和拟建的分区如下，组消息使用 `schema 1`，沿用[双端事件协议](../architecture.md)的字段和数据边界。不直接把存储对象编码为网络正文。
 
 | 分区 | 一个原子版本内的内容 | 损坏时影响 |
 | --- | --- | --- |

@@ -78,6 +78,8 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     private let store: WatchSessionStore
     private let now: @Sendable () -> Date
     private let minimumLiveAnalysisInterval: TimeInterval
+    private let sessionIssued: Date
+    private var closed = false
 
     private weak var attachedJournal: LocalJournal?
     private weak var attachedCounter: VisionPhoneCounter?
@@ -115,13 +117,15 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         launcher: any WatchWorkoutLauncher,
         store: WatchSessionStore = WatchSessionStore(),
         now: @escaping @Sendable () -> Date = { .now },
-        minimumLiveAnalysisInterval: TimeInterval = 1.5
+        minimumLiveAnalysisInterval: TimeInterval = 1.5,
+        sessionIssued: Date = .distantPast
     ) {
         self.transport = transport
         self.launcher = launcher
         self.store = store
         self.now = now
         self.minimumLiveAnalysisInterval = minimumLiveAnalysisInterval
+        self.sessionIssued = sessionIssued
         self.currentConnectionState = transport.connectionState
     }
 
@@ -136,6 +140,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         self.store = store
         self.now = now
         self.minimumLiveAnalysisInterval = 1.5
+        self.sessionIssued = .distantPast
         self.currentConnectionState = systemTransport.connectionState
     }
     #endif
@@ -170,7 +175,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     // MARK: - PhoneWatchBridge
 
     func activate() async {
-        guard receiveTask == nil else { return }
+        guard !closed, receiveTask == nil else { return }
         // 系统回调按入队顺序处理，避免每个数据块各启一个任务导致乱序覆盖。
         let (stream, continuation) = AsyncStream<WatchLiveLinkIncoming>.makeStream()
         receiveTask = Task { [weak self] in
@@ -190,6 +195,17 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         transport.activate()
         handleConnectionState(transport.connectionState)
         await broadcastStoredSessions()
+    }
+
+    func shutdown() {
+        closed = true
+        transport.setHandlers(onStateChange: { _ in }, onIncoming: { _ in })
+        receiveTask?.cancel()
+        liveState = nil
+        for observer in connectionContinuations.values { observer.finish() }
+        for observer in liveContinuations.values { observer.finish() }
+        for observer in storedContinuations.values { observer.finish() }
+        for observer in wristContinuations.values { observer.finish() }
     }
 
     func connectionStates() async -> AsyncStream<WatchConnectionState> {
@@ -288,6 +304,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     // MARK: - Incoming Message & File Pipeline
 
     func receive(_ incoming: WatchLiveLinkIncoming) async {
+        guard !closed else { return }
         switch incoming {
         case .event(let event):
             await handleEvent(event)
@@ -308,7 +325,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         let timestamp = now()
         switch event {
         case .start(let start):
-            guard !retiredSessions.contains(start.id), start.sampleRate.isFinite,
+            guard start.startDate >= sessionIssued, !retiredSessions.contains(start.id), start.sampleRate.isFinite,
                   (0...1000).contains(start.sampleRate) else { return }
             if var existing = liveState, existing.id == start.id {
                 // `lsStart` 可能因即时发送失败 + transferUserInfo 补发而到达两次，或晚于首个数据块到达：补全元数据即可
@@ -363,7 +380,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             broadcastLiveSnapshot()
 
         case .end(let meta):
-            if meta.isDemo {
+            if meta.isDemo || meta.startDate < sessionIssued {
                 retire(meta.id)
                 if liveState?.id == meta.id {
                     liveState = nil
@@ -498,6 +515,10 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         fileURL: URL
     ) async {
         do {
+            // 旧登录期间开始的训练仅可补全本账号已保存的记录。
+            if meta.startDate < sessionIssued {
+                guard try await store.summary(for: meta.id) != nil, !closed else { return }
+            }
             _ = try await store.ingestFinalFile(
                 at: fileURL,
                 kind: kind,
@@ -532,6 +553,8 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         kind: WatchSessionKind,
         at timestamp: Date
     ) async {
+        let startDate = timestamp.addingTimeInterval(-max(0, firstOffsetSeconds))
+        guard startDate >= sessionIssued else { return }
         if let active = liveState {
             // 进行中换会话需要明确的 lsStart，迟到的其他会话包不能抢占。
             guard active.ended else { return }
@@ -541,7 +564,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             id: id,
             kind: kind,
             title: kind == .route ? "跑步" : "训练",
-            startDate: timestamp.addingTimeInterval(-max(0, firstOffsetSeconds)),
+            startDate: startDate,
             sampleRate: kind == .motion ? WatchLiveLink.streamRate : 0,
             crownTowardHand: true,
             lastDataAt: timestamp

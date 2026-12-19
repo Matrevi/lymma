@@ -3,7 +3,7 @@ import XCTest
 final class HomeOverviewUITests: XCTestCase {
     @MainActor private func launch(hour: Int = 10) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)",
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in", "-preview-content", "-AppleLanguages", "(zh-Hans)",
                                "-mochi-room-hour", String(hour)]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["energyReading"].waitForExistence(timeout: 12))
@@ -17,20 +17,8 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, digits)
     }
 
-    @MainActor private func uncoverRoom(_ app: XCUIApplication) {
-        let close = app.buttons["dismissLoginBanner"]
-        if close.exists {
-            let room = app.descendants(matching: .any)["homeMochi"].firstMatch
-            let bounds = room.frame
-            close.tap()
-            XCTAssertTrue(close.waitForNonExistence(timeout: 4))
-            XCTAssertEqual(bounds, room.frame)
-        }
-    }
-
     @MainActor func testMochiRotationAndReturn() {
         let app = launch()
-        uncoverRoom(app)
         let figure = app.descendants(matching: .any)["homeMochi"].firstMatch
         XCTAssertTrue(figure.waitForExistence(timeout: 10))
         func waitForFront() -> Bool {
@@ -52,8 +40,10 @@ final class HomeOverviewUITests: XCTestCase {
             origin.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         let background = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.55))
-        let across = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.55))
+        // 小屋背景的短拖应回弹，长距离横滑切页由 TabSwipeUITests 覆盖。
+        let across = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.71, dy: 0.55))
         background.press(forDuration: 0.1, thenDragTo: across, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(app.tabBars.buttons["运动"].isSelected)
         XCTAssertEqual(figure.value as? String, "正面")
         capture("after-background-drag")
         turn(0.125)
@@ -68,9 +58,10 @@ final class HomeOverviewUITests: XCTestCase {
         figure.tap()
         XCTAssertEqual(figure.value as? String, "正面")
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
-        app.tabBars.buttons["我的"].tap()
+        app.openProfile()
         XCTAssertTrue(app.descendants(matching: .any)["profileAvatarSlot"].firstMatch.waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.closeProfile()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(waitForFront())
     }
 
@@ -88,11 +79,12 @@ final class HomeOverviewUITests: XCTestCase {
         image.name = "Lymma-mochi-greet"
         image.lifetime = .keepAlways
         add(image)
-        app.tabBars.buttons["我的"].tap()
+        app.openProfile()
         app.buttons["profileAvatarSlot"].tap()
         app.buttons["previewCharacter-12"].tap()
         app.buttons["closeCharacters"].tap()
-        app.tabBars.buttons["首页"].tap()
+        app.closeProfile()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(waitFor("正面"))
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
     }
@@ -140,8 +132,7 @@ final class HomeOverviewUITests: XCTestCase {
         for (hour, value, name) in [(7, "晨间伸展", "morning"), (12, "坐在电脑前", "game"),
                                     (18, "举哑铃", "weights"), (19, "看窗外", "window")] {
             let app = launch(hour: hour)
-            uncoverRoom(app)
-            let room = app.descendants(matching: .any)["homeMochi"].firstMatch
+                let room = app.descendants(matching: .any)["homeMochi"].firstMatch
             XCTAssertEqual(room.value as? String, value)
             let image = XCTAttachment(screenshot: app.screenshot())
             image.name = "Lymma-scheduled-" + name
@@ -150,21 +141,17 @@ final class HomeOverviewUITests: XCTestCase {
         }
     }
 
-    @MainActor func testRopeIsReachableWithGuestReminder() {
+    @MainActor func testRopeIsReachable() {
         let app = launch()
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
         let rope = room.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.74))
-        let login = app.buttons["homeLogin"]
-        XCTAssertTrue(login.waitForExistence(timeout: 4))
-        XCTAssertLessThan(rope.screenPoint.y, login.frame.minY)
+        XCTAssertFalse(app.buttons["homeLogin"].exists)
         rope.tap()
         XCTAssertEqual(room.value as? String, "跳绳")
-        XCTAssertTrue(login.isHittable)
     }
 
     @MainActor func testRoomActivitiesAndQuietSleep() {
         let app = launch(hour: 6)
-        uncoverRoom(app)
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
         func check(_ value: String, _ name: String) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: room)
@@ -211,7 +198,7 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["示例"].exists)
         let reading = app.descendants(matching: .any)["energyReading"]
         XCTAssertTrue(reading.label.contains("目标500大卡"))
-        app.tabBars.buttons["运动"].tap()
+        app.tabBars.buttons["健康"].tap()
         app.buttons["周计划"].tap()
         app.buttons["weekGoals"].tap()
         let field = app.textFields["calorieGoal"]
@@ -220,40 +207,31 @@ final class HomeOverviewUITests: XCTestCase {
         app.buttons["五分化"].tap()
         app.buttons["applyGoals"].tap()
         XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(reading.waitForExistence(timeout: 5))
         XCTAssertTrue(reading.label.contains("目标670大卡"))
         XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].label.contains("五分化"))
-        app.tabBars.buttons["运动"].tap()
+        app.tabBars.buttons["健康"].tap()
         app.buttons["editEnergy"].tap()
         let amount = app.textFields["calorieReading"]
         XCTAssertTrue(amount.waitForExistence(timeout: 4))
         replaceNumber(app, field: amount, with: "0")
         app.buttons["applyReading"].tap()
         XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(reading.waitForExistence(timeout: 5))
         XCTAssertTrue(reading.label.contains("已消耗0大卡"))
     }
 
     @MainActor func testDateAndWeatherAreReadOnlyAndHistoryIsInProfile() {
         let app = launch()
-        let banner = app.buttons["homeLogin"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 10))
-        let waterBeforeDismissal = app.descendants(matching: .any)["homeWater"]
-        XCTAssertTrue(waterBeforeDismissal.isHittable)
-        let metrics = app.descendants(matching: .any)["energyReading"]
+        XCTAssertFalse(app.buttons["homeLogin"].exists)
+        XCTAssertFalse(app.buttons["dismissLoginBanner"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["homeWater"].isHittable)
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
         XCTAssertTrue(room.waitForExistence(timeout: 5))
-        XCTAssertLessThanOrEqual(banner.frame.maxY, metrics.frame.minY)
+        XCTAssertLessThanOrEqual(room.frame.maxY, app.descendants(matching: .any)["energyReading"].frame.minY)
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
-        let oldFrames = [room.frame, metrics.frame, waterBeforeDismissal.frame]
-        app.buttons["dismissLoginBanner"].tap()
-        XCTAssertTrue(banner.waitForNonExistence(timeout: 3))
-        for (item, old) in zip([room, metrics, waterBeforeDismissal], oldFrames) {
-            XCTAssertEqual(item.frame.minY, old.minY, accuracy: 1)
-            XCTAssertEqual(item.frame.height, old.height, accuracy: 1)
-        }
         let date = app.descendants(matching: .any)["homeDate"]
         XCTAssertTrue(date.waitForExistence(timeout: 4))
         let brand = app.images["homeBrand"]
@@ -300,27 +278,27 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertFalse(app.buttons["weeklyProgress"].exists)
         energy.tap()
         weekly.tap()
-        XCTAssertTrue(app.tabBars.buttons["首页"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["运动"].isSelected)
         XCTAssertFalse(app.sheets.firstMatch.exists)
         XCTAssertFalse(app.staticTexts["67%"].exists)
         weather.tap()
         XCTAssertFalse(app.sheets.firstMatch.exists)
         XCTAssertFalse(app.sliders.firstMatch.exists)
-        app.tabBars.buttons["我的"].tap()
+        app.openProfile()
         app.buttons["profileHistory"].tap()
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 4))
     }
 
     @MainActor func testChooseTodayAndOpenOneOfSeveralExercises() {
         let app = launch()
-        app.tabBars.buttons["运动"].tap()
+        app.tabBars.buttons["健康"].tap()
         app.buttons["周计划"].tap()
         app.buttons["weekGoals"].tap()
         app.buttons["startingFocus"].tap()
         app.buttons["胸肩"].tap()
         app.buttons["applyGoals"].tap()
         XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].label.contains("胸肩"))
         XCTAssertFalse(app.staticTexts["哑铃侧平举"].exists)
         app.buttons["startWorkout"].tap()

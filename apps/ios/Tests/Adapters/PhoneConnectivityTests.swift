@@ -74,6 +74,13 @@ private final class MockPhoneWatchTransport: PhoneWatchTransport, @unchecked Sen
         onActivate?(self)
     }
 
+    func deactivate() {
+        state.withLock {
+            $0.eventHandler = nil
+            $0.isActivated = false
+        }
+    }
+
     func outstandingEventIDs() -> Set<UUID> {
         state.withLock { $0.outstandingIDs }
     }
@@ -1227,6 +1234,32 @@ private func makeMotionSegmentSummary(
         hasGaps: false,
         recordedAtUTC: recordedAtUTC
     )
+}
+
+@Test func signOutStopsWatchDeliveryAndNewSessionIgnoresStaleContextAndCandidates() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let issued = Date(timeIntervalSince1970: 1_797_580_800)
+    let old = issued.addingTimeInterval(-60)
+    let transport = MockPhoneWatchTransport()
+    let mirror = WatchContextSnapshot(sessionID: UUID(), phaseRaw: "running",
+                                      elapsedMs: 3000, isPaused: false, updatedAtUTC: old)
+    let cached = try mirror.encoded()
+    transport.configure { $0.latestContext = [ConnectivityKeys.contextMirrorKey: cached] }
+    let adapter = PhoneConnectivityAdapter(outboxStore: PhoneOutboxStore(folder: folder),
+                                            transport: transport, launcher: MockWatchAppLauncher(),
+                                            sessionIssued: issued)
+    await adapter.activate()
+    #expect(await adapter.currentLinkSnapshot().watchMirror == nil)
+    let fresh = makeMotionSegmentSummary(recordedAtUTC: issued.addingTimeInterval(40))
+    transport.emit(.receivedSegmentData(try makeMotionSegmentSummary(recordedAtUTC: old).encoded()))
+    transport.emit(.receivedSegmentData(try fresh.encoded()))
+    #expect(await waitUntil { await adapter.currentLinkSnapshot().candidateSegments == [fresh] })
+    await adapter.shutdown()
+    await adapter.activate()
+    #expect(!transport.isActivated)
+    #expect(transport.activateCallCount == 1)
+    #expect(await adapter.hasScheduledRetryTask() == false)
 }
 
 @Test func receivedMotionSegmentDeduplicatesByEventIDAndStaysIsolatedFromOutbox() async throws {

@@ -285,9 +285,17 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
         kind: .route
     )
 
-    // 模拟重复送达完整路线文件：日记记录应只存在 1 条且无重复入账
+    // 上次登录的迟到文件没有本账号记录可补全，暂存原件必须保留。
+    let later = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: launcher,
+                                     store: watchStore, sessionIssued: end.addingTimeInterval(60))
+    await later.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged1))
+    #expect(try await watchStore.summary(for: runID) == nil)
+    #expect(FileManager.default.fileExists(atPath: staged1.path))
+
+    // 模拟同一账号已有记录时重新登录后的补发，日记仍只保留一条。
     await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged1))
-    await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged2))
+    await later.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged2))
+    #expect(!FileManager.default.fileExists(atPath: staged2.path))
 
     let records = try await journal.activityRecords(in: DateInterval(start: .distantPast, end: .distantFuture))
     #expect(records.count == 1)
