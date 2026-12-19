@@ -36,6 +36,8 @@ iPhone 17 Pro Max 模拟器实测 · [浅色登录](../../assets/previews/lymma-
 
 ## 验收条件
 
+- 合并核对时，真实模拟器钥匙串要覆盖体验和注册两种登录。首次安装的系统密码保存提示可能在底栏出现数秒后才显示，自动化应等待并选择「暂不」，确认提示消失后再操作。无提示的模拟器正常继续。保留系统自动填充、不保存合成凭证，不通过绕过登录或关闭断言处理。
+
 - 无会话冷启动只见登录。横滑、下拉、退后台和错误密码都不能进入，注册与登录切换清空密码。深色和辅助大字下能完成操作。
 - 本机邮箱注册、杀进程重开、退出取消与确认、退出后重开、错误密码、再次正确登录均符合表格。两个本机账号不共享已保存训练、资料和偏好。
 - Jason 首次登录和重启均显示独立体验数据。退出后不再可见。Release 可以创建本机账号，不含内置身份。
@@ -55,3 +57,7 @@ iPhone 17 Pro Max 模拟器实测 · [浅色登录](../../assets/previews/lymma-
 - `make check` 通过，含 39 项工具测试。`git diff --check` 已检查 iPhone 和相关文档。`make overlap BASE=origin/main` 对比 `a718b6e5c8cc` 返回 8 个重叠路径，含本次触及的 `PhoneApp.swift`、`PhoneRoot.swift` 和 `apps/ios/README.md`。后续整合时保留主线的手表连接生命周期，验证其记录归属。此轮没有合并主线或改动手表代码。
 - 设备首次处于锁屏状态。解锁后使用 `xcrun devicectl device process launch` 启动，返回的可执行文件路径与本次安装目录一致。`device info processes` 复查时同一进程仍在运行。真机未代填账号，密码管理器的保存与填充、锁屏后的系统提示、VoiceOver、减弱动态效果和降低透明度仍需人工验证。未进行手表联调、生产认证或完整双端 CI。
 - `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` 通过。检查 Release 主可执行文件，未检出内置用户名、体验盐标识或隔离测试启动参数。Release 仅做无签名编译和二进制检查。真机使用 Debug 构建。
+
+- 合并版首轮验证与[本地 V3 合并记录](v3-local-main-integration.md)关联。iPhone 18 Pro 上默认模拟器签名生成了带应用标识的 `__entitlements`，原禁签产物没有此段。注册、重启、退出和重新登录已通过，体验登录也进入运动页。首轮体验回放显示「保存密码」提示晚于原 2 秒检查，首个健康页点击被遮挡。保持系统密码能力，调整 UI 测试的提示处理。
+- 首次验证仅将系统提示的等待增至 12 秒。回放显示繁忙模拟器上提示在登录后约 30 秒、转入健康页后才出现，仍会拦截下一次点击。调整为同时轮询系统和应用中的「暂不」，按按钮可点与消失状态推进，设置 45 秒上限，期间无提示也要保留后续登录、资料、重启和退出断言。
+- iPhone 18 Pro 模拟器上通过 `xcodebuild test` 同时选择 `PhoneUITests/GuestAccountTests/testDemoSessionRestoresAndSignsOut` 和 `PhoneUITests/GuestAccountTests/testRegisterSignOutAndSignIn`，分别在 100.236 和 110.373 秒通过，两项零失败。未关闭系统密码建议，覆盖首次登录、注册、重启恢复、取消与确认退出、再次登录。

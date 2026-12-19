@@ -187,10 +187,18 @@ class ScopeTests(Sandbox):
             with self.subTest(project=project), patch.dict(os.environ, {**devices, **env}, clear=True):
                 put(Path(project) / 'project.pbxproj', '')
                 tests.reset_mock()
+                build.reset_mock()
                 jobs.apple()
                 commands = [call.args[0] for call in tests.call_args_list]
                 self.assertEqual([cmd[cmd.index('-project') + 1] for cmd in commands], [project] * 2)
                 self.assertEqual([cmd[cmd.index('-scheme') + 1] for cmd in commands], schemes)
+                builds = [call.args[0] for call in build.call_args_list]
+                self.assertEqual(len(builds), 2)
+                for option in ('CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO'):
+                    for cmd in commands:
+                        self.assertNotIn(option, cmd)
+                    for cmd in builds:
+                        self.assertIn(option, cmd)
 
     @patch('builtins.print')
     def test_swift_zero_tests(self, _print):

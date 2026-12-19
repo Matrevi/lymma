@@ -226,11 +226,17 @@ import XCTest
     private func declinePasswordSave(_ app: XCUIApplication) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = NSPredicate(format: "label IN %@", ["Not Now", "暂不", "以后再说", "现在不"])
-        let button = springboard.buttons.matching(later).firstMatch
-        if button.waitForExistence(timeout: 2) {
-            button.tap()
-        } else if app.buttons.matching(later).firstMatch.exists {
-            app.buttons.matching(later).firstMatch.tap()
+        // 首次写入钥匙串时，底栏可能先于系统提示变得可点。
+        let systemButton = springboard.buttons.matching(later).firstMatch
+        let appButton = app.buttons.matching(later).firstMatch
+        let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+        while ContinuousClock.now < deadline {
+            if let dismiss = [systemButton, appButton].first(where: { $0.exists && $0.isHittable }) {
+                dismiss.tap()
+                XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         XCTAssertTrue(app.tabBars.buttons["社交"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
