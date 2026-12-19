@@ -8,6 +8,8 @@ PRD01–18 补充原有 D01–12、UI01–08、F01–17。下表将已经复验�
 
 基线、命令和结果见[主干集成记录](../specs/main-integration-v3.md)和[本批实施记录](../specs/production-readiness-v1.md)。以下证据只覆盖所列子项，尚无全量生产放行结论。
 
+**可复验的代码基线为 a718b6e。** 仓库检查 41 项，TrainingCore 61 项、MotionKit 25 项、两包互通 3 项。手机 131 项单测与 6 项重点 UI，手表 15 项单测与 1 项 UI 通过。早一轮手机 57 项完整界面回归通过，范围重叠，不合并计数。通用设备构建没有签名。E 需要配对真机，整条产品 CI 退出 2。5 万组合成日记两次改数为 478 和 543 ms，仍需测真机分位数和峰值资源。未经本轮验证的服务功能维持关闭。
+
 | 编号 | 当前可复核的证据 | 未完成或受阻 |
 | --- | --- | --- |
 | PRD01 | [LocalJournal](../../apps/ios/Adapters/Journal/LocalJournal.swift) 把组、修订和待发事件同写。重开、重复确认和 [通信队列恢复](../../apps/ios/Tests/Adapters/PhoneConnectivityTests.swift) 有合成测试 | 仍须在三个故障点各真实终止 20 次，核对用户看到的结果与奖励 |

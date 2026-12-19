@@ -125,3 +125,4 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 - 缺少正式录音时，普通话音色查找与合成准备移到专用串行队列。开始异步操作前即登记取消与 5 秒超时。查找迟到、失败、快速切页均不得阻塞首页、重启过期合成或补播。保持无录音、无网络、不使用个人声音、共享合成器跨页面存活的边界。
 - 用可控的延迟准备替身验证取消、超时及迟到结果，复跑原房间与角色测试。实际音色和硬件音频中断仍按 R05 真机验收。
 - iPhone 18 Pro 模拟器 PhoneTests 复验通过 131 项。mochiSelectsVisibleFrontAndCancelsOnActivityChange 从本次首次 62.411 秒到复验 0.001 秒，音色冷热状态和系统负载不同。新增的 speechTimeoutCoversVoiceLookupAndDropsLateBuffers 测试通过，超时后新请求不会被旧回调结束。此结果不代表真实语音播放质量。
+- a718b6e 的 iPhone 18 Pro 模拟器复验，131 项单测及 2 项问候界面用例通过。分别检查离开首页停止问候、问候结束和侧面返回。没有使用个人录音。

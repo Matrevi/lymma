@@ -40,3 +40,12 @@
 - 跨包检查已加入 B，路径分流回归先复现旧 AF 调度，修复后 make check 通过 40 项，make overlap BASE=origin/main 对 a6ef072 重叠 0。具体后续运行结果按本页和生产规格留存。
 - a6ef072 后重新验证，旧路径移除导致的 D 误调度已按[仓库自动化](repository-automation.md)修正。原始 main 与当前 origin/main 两个基线回看均调度 ABCEF。跨原始基线 make check 通过 41 项。B 通过 61 + 25 + 3 项，具体命令见 [CI 说明](../../ci/README.md)。配对 E 单独执行退出 2。D 单独执行缺暂缓的 services/sync/Makefile，本次无该服务功能改动。
 - 独立使用 `xcodebuild -project apps/lymma.xcodeproj`，方案 lymma 与 lymma-watch，指定 iOS、watchOS 模拟器 test，通用设备 build 关闭签名。手机通过 131 项，Watch 通过 15 项与 1 项 UI。通用 iOS 与 watchOS 均构建成功，已核对 Debug-iphoneos 下 lymma.app/Watch/lymma-watch.app/Info.plist。补充暂停期丢弃手腕与位置数据、结束后不再写入，以及原始帧数复核。无个人训练数据。
+- 提交前 make overlap BASE=origin/main 确认 53 个本批路径、重叠 0，make check 通过 41 项，git diff --cached --check 通过。创建 a718b6e，六个起点 128cc6d、956f309、752eecf、410c52a、6761708、a6ef072 均可达。fetch 后普通推送 main 从 a6ef072 快进至 a718b6e，回读一致，本地 main 同步快进。远端仍是 6 个分支，两条已清理来源没有重建。独立工作树之外的用户编辑原样保留。
+- Xcode 27.3 (27C47) 对 a718b6e 的最新代码在 iPhone 18 Pro 模拟器再次运行 PhoneTests 通过 131 项。LaunchTests 4 项通过，核实写入失败保留修正、手记重开、预览不入账、零次与放弃不保存。首次筛选语音回归用了文件名，实际只执行了 LaunchTests；核对 XCTest 类名，使用 test-without-building 精确补跑 PhoneUITests/HomeOverviewUITests 的 testGreetingStopsWhenLeavingHomeForProfile 和 testGreetingSettlesAndRightProfileReturns，2 项通过。与完整界面回归计数分列。用 xcodebuild clean 清理本批专用临时构建目录，回收其中可重建的 SDK 模块缓存。未清理共享 Xcode 数据或其他开发工作区。
+
+## 2026-12-19 验收结论
+
+- 合并后的 `make ci BASE=origin/main` 在 origin/main 仍为 6761708 时启动，调度 ABCEF，20:03 前结束。A 当时 38 项、B 当时 61 项，iPhone 18 Pro Max 模拟器 127 项单测与 57 项界面测试全部通过。后续环节在主干快进和本批代码更新后编译，通用 iOS 构建、Watch Series 10 (46mm) 模拟器 15 项单测与 1 项界面测试、通用 watchOS 构建、嵌入检查和 F 的 4 项跨端夹具全部通过。E 要求配对真机，整条命令以退出码 2 结束。没有用模拟器代填 E。
+- 由于完整运行期间代码仍有变化，以上不作单一发布版本的全绿凭证。最终代码 a718b6e 的独立验证为 A 41 项、B 61 + 25 + 3 项、手机 131 项单测与 6 项重点界面、手表 15 项单测与 1 项界面、双端通用构建及嵌入核对。独立 F 还覆盖社区和推理基础。完整手机界面 57 项与重点 6 项有重叠，不能相加。新增缓存、语音和演示隔离回归、5 万组性能留在[生产规格](production-readiness-v1.md)。
+- 本批结束时再次核对设备列表，本轮启动的三个模拟器均已关停。最后一笔仅回填文档，按 make overlap、make check、make ci BASE=origin/main 和差异检查确认，普通推送后核对 main、四个原始起点、最新 Watch 和分支列表。仅文档的 A 检查不能替代上述产品验收。
+- 当前判定为内部联调可继续。签名安装、飞行模式中断、HealthKit 真实写入、配对重传、长时间训练，以及服务业务、容量、发布回退和删除恢复仍按[生产验收矩阵](../production/verification.md)逐项验证。
