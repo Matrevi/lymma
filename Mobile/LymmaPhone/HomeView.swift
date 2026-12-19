@@ -8,6 +8,8 @@ struct HomeView: View {
     @EnvironmentObject private var health: HealthService
     @ObservedObject private var live = LiveSessionStore.shared
     @State private var path = NavigationPath()
+    /// 跑步目标距离（公里，0 表示不设），保存在本机并同步给手表
+    @AppStorage("runTargetKm") private var runTargetKm = 0.0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,10 +30,11 @@ struct HomeView: View {
 
                 Section {
                     startButtons
+                    runTargetRow
                 } header: {
                     Text("在 Apple Watch 上开始")
                 } footer: {
-                    Text("点一下即可，手表会自动唤起并开始采集，数据实时推送到 iPhone。力量训练记录手部动作与轨迹（默认原地）；跑步 / 步行记录地图路线、距离与配速。")
+                    Text("点一下即可，手表会自动唤起并开始采集，数据实时推送到 iPhone。力量训练记录手部动作与轨迹（默认原地）；跑步（含步行）记录地图路线、距离与配速，可在下方设定目标距离，手表上会显示离目标还有多远。")
                 }
 
                 Section {
@@ -114,11 +117,11 @@ struct HomeView: View {
         let modes: [(String, String, HKWorkoutActivityType, HKWorkoutSessionLocationType)] = [
             ("力量", "dumbbell.fill", .traditionalStrengthTraining, .indoor),
             ("跑步", "figure.run", .running, .outdoor),
-            ("步行", "figure.walk", .walking, .outdoor),
         ]
         return HStack {
             ForEach(modes, id: \.0) { m in
                 Button {
+                    if m.2 == .running { WatchConnector.shared.sendRunTarget(km: runTargetKm) }
                     health.startOnWatch(activity: m.2, location: m.3)
                 } label: {
                     VStack(spacing: 6) {
@@ -131,6 +134,37 @@ struct HomeView: View {
                 .buttonStyle(.bordered)
             }
         }
+    }
+}
+
+extension HomeView {
+    /// 跑步目标距离：步进器 + 快捷按钮。修改后立即发给手表，手表没开着时由系统稍后送达。
+    var runTargetRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Stepper(value: $runTargetKm, in: 0...100, step: 0.5) {
+                HStack {
+                    Label("目标距离", systemImage: "flag.checkered")
+                    Spacer()
+                    Text(runTargetKm > 0 ? String(format: "%g 公里", runTargetKm) : "不设目标")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach([3.0, 5.0, 10.0], id: \.self) { km in
+                    Button("\(Int(km)) 公里") { runTargetKm = km }
+                        .buttonStyle(.bordered)
+                        .tint(runTargetKm == km ? .orange : .secondary)
+                }
+                Spacer()
+                Button("清除") { runTargetKm = 0 }
+                    .buttonStyle(.bordered)
+                    .disabled(runTargetKm == 0)
+            }
+            .font(.footnote)
+        }
+        .padding(.vertical, 4)
+        .onChange(of: runTargetKm) { _, km in WatchConnector.shared.sendRunTarget(km: km) }
+        .task { WatchConnector.shared.sendRunTarget(km: runTargetKm) }
     }
 }
 

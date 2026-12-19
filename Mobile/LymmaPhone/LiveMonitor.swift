@@ -57,7 +57,6 @@ struct LiveMonitorView: View {
 
                 if let p = monitor.latest {
                     LazyVGrid(columns: cols, spacing: 8) {
-                        StatTile(title: "采样率", value: "\(Int(p.rate))", unit: "Hz", color: p.rate > 85 ? .green : .orange)
                         StatTile(title: "动作", value: "\(p.reps)", unit: "次 · \(p.sets)组", color: .orange)
                         StatTile(title: "主轴速度", value: Fmt.f2(p.velocity), unit: "m/s")
                         StatTile(title: "步数", value: "\(p.steps)", color: .cyan)

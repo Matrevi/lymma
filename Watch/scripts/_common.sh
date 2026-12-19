@@ -29,6 +29,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for dev in d.get("result", {}).get("devices", []):
     hp, dp, cp = dev.get("hardwareProperties", {}), dev.get("deviceProperties", {}), dev.get("connectionProperties", {})
+    if hp.get("reality") == "simulated": continue   # 模拟器不是真机，不能当作部署目标
     print("|".join(str(x) for x in [
         hp.get("platform", "?"), dev.get("identifier", "?"), dp.get("name", "?"), dp.get("osVersionNumber", "?"),
         cp.get("transportType", "-"), cp.get("tunnelState", "-"), dp.get("developerModeStatus", "-"), cp.get("pairingState", "-")]))
@@ -44,6 +45,7 @@ device_udid() {
 import json, sys
 for dev in json.load(open(sys.argv[1])).get("result", {}).get("devices", []):
     hp = dev.get("hardwareProperties", {})
+    if hp.get("reality") == "simulated": continue   # 模拟器不是真机
     if str(hp.get("platform", "")).lower() == sys.argv[2].lower() and hp.get("udid"):
         print(hp["udid"]); break
 PY

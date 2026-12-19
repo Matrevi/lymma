@@ -27,7 +27,6 @@ struct SessionDetailView: View {
                     StatTile(title: "平均心率", value: report.meta.averageHeartRate.map { "\(Int($0))" } ?? "—", color: .red)
                     StatTile(title: "手部总行程", value: Fmt.f1(report.totalHandTravel), unit: "米")
                     StatTile(title: "爆发峰值", value: "\(Int(report.peakExplosiveness))", unit: "分", color: .yellow)
-                    StatTile(title: "采样", value: "\(Int(report.meta.sampleRate))", unit: "Hz")
                 }
 
                 if report.totalReps > 0 {

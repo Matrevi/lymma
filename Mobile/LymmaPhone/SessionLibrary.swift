@@ -187,6 +187,14 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         route(userInfo)
     }
 
+    /// 把跑步目标距离发给手表（0 表示不设）。用 application context：手表不在身边或 App 没运行时，系统会在手表下次可用时送达，最新值覆盖旧值。
+    func sendRunTarget(km: Double) {
+        let s = WCSession.default
+        guard WCSession.isSupported(), s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+        do { try s.updateApplicationContext(LiveLink.runTargetContext(meters: max(0, km) * 1000)) }
+        catch { print("[LS-PHONE] 发送目标距离失败：\(error.localizedDescription)") }
+    }
+
     /// 给手表发指令（暂停 / 继续 / 结束 / 查询状态）。手表不在身边或 App 没在运行时返回 nil。
     func send(_ cmd: LiveLink.Command) async -> LiveLink.WatchStatus? {
         let s = WCSession.default

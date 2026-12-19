@@ -42,6 +42,28 @@ public enum LiveLink {
         return Chunk(session: uuid, seq: u32(20), firstIndex: u32(24), samples: MotionSampleCodec.decode(raw))
     }
 
+    // MARK: 跑步目标距离（iPhone → 手表，application context）
+
+    /// context 里目标距离的字段名（单位：米）。
+    public static let runTargetKey = "runTargetMeters"
+    /// 目标距离上限（米）。
+    public static let maxRunTargetMeters = 100_000.0
+
+    /// iPhone 设定的跑步目标距离。`meters` 为 0 表示不设目标。用 `WCSession.updateApplicationContext` 发送，
+    /// 手表离线时系统会在下次可用时送达，最新值覆盖旧值。
+    public static func runTargetContext(meters: Double) -> [String: Any] {
+        ["v": version, "kind": "lsRunTarget", runTargetKey: meters]
+    }
+
+    /// 解析 context 里的目标距离。没有该字段返回 nil（不代表取消目标）；
+    /// 有该字段时返回 0 表示不设目标，大于 0 为有效目标（米）。
+    /// 0、负数、非数字和超过 `maxRunTargetMeters` 的值都按不设目标处理。
+    public static func parseRunTarget(_ context: [String: Any]) -> Double? {
+        guard let raw = context[runTargetKey] else { return nil }
+        guard let m = (raw as? NSNumber)?.doubleValue, m.isFinite, m > 0, m <= maxRunTargetMeters else { return 0 }
+        return m
+    }
+
     // MARK: 控制消息
 
     public struct Start: Sendable, Hashable {

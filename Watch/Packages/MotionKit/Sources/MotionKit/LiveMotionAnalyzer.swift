@@ -5,6 +5,9 @@ public struct LiveSnapshot: Hashable, Sendable {
     public var repCount = 0
     public var setCount = 0
     public var inSet = false
+    public var repsInSet = 0           // 当前组已计次数（组外为 0）
+    public var lastSetReps = 0         // 最近一个已结束组的次数
+    public var restSeconds = 0.0       // 组间休息秒数（新组第一次计次或还没有完成过组时为 0）
     public var activity = 0.0          // g（滑动 RMS）
     public var elevation = 0.0         // °
     public var roll = 0.0              // °
@@ -47,6 +50,13 @@ public final class LiveMotionAnalyzer {
     private let energyAlpha: Double
     private var aboveFor = 0.0, belowFor = 0.0
     private var repsInCurrentSet = 0
+    private var restStart: Double?     // 本次休息的起点（时间轴）
+    private var setStartT = 0.0        // 当前组开始的时刻
+    private var lastRepT = 0.0         // 最近一次计次的时刻
+    /// 组内最后一次计次后超过这么久没有新的计次，视为这一组结束。
+    static let noRepTimeout = 6.0
+    /// 新组开始后超过这么久一次都没计到，视为误触发的空组。
+    static let emptySetTimeout = 8.0
     private var repPeakAccel = 0.0
     private var repPeakVel = 0.0
 
@@ -65,7 +75,11 @@ public final class LiveMotionAnalyzer {
     public func finish() {
         if snapshot.inSet, repsInCurrentSet > 0 { snapshot.setCount += 1 }
         snapshot.inSet = false
+        if repsInCurrentSet > 0 { snapshot.lastSetReps = repsInCurrentSet }
         repsInCurrentSet = 0
+        snapshot.repsInSet = 0
+        snapshot.restSeconds = 0
+        restStart = nil
     }
 
     /// 处理一帧。返回 true 表示刚刚计了一次。
@@ -99,17 +113,34 @@ public final class LiveMotionAnalyzer {
         snapshot.activity = rms
         if snapshot.inSet {
             belowFor = rms < 0.03 ? belowFor + dt : 0
-            if belowFor > 2.5 {
+            let quiet = belowFor > 2.5
+            let stalled = repsInCurrentSet > 0
+                ? t - lastRepT > Self.noRepTimeout
+                : t - setStartT > Self.emptySetTimeout
+            if quiet || stalled {
                 snapshot.inSet = false
-                if repsInCurrentSet > 0 { snapshot.setCount += 1 }
+                if repsInCurrentSet > 0 {
+                    snapshot.setCount += 1
+                    snapshot.lastSetReps = repsInCurrentSet
+                    // 休息起点：安静结束的回溯到低强度开始时；超时结束的回溯到最后一次计次
+                    restStart = quiet ? t - belowFor : lastRepT
+                }
                 repsInCurrentSet = 0
+                snapshot.repsInSet = 0
                 phaseUp = nil
                 halfCycles = 0
             }
         } else {
             aboveFor = rms > 0.06 ? aboveFor + dt : 0
-            if aboveFor > 0.5 { snapshot.inSet = true; belowFor = 0; repsInCurrentSet = 0; halfCycles = 0; phaseUp = nil }
+            if aboveFor > 0.5 {
+                // 新组开始，但休息计时要等第一次动作被计到才清零（误触发的空组不打断休息）
+                snapshot.inSet = true; belowFor = 0; repsInCurrentSet = 0; halfCycles = 0; phaseUp = nil
+                snapshot.repsInSet = 0
+                setStartT = t
+                aboveFor = 0
+            }
         }
+        if let restStart { snapshot.restSeconds = max(0, t - restStart) }
 
         // 主轴
         let arr = [f.x, f.y, f.z]
@@ -147,6 +178,9 @@ public final class LiveMotionAnalyzer {
         if halfCycles % 2 == 0 {
             snapshot.repCount += 1
             repsInCurrentSet += 1
+            snapshot.repsInSet = repsInCurrentSet
+            lastRepT = t
+            if repsInCurrentSet == 1 { restStart = nil; snapshot.restSeconds = 0 }
             snapshot.lastRepPeakAccel = repPeakAccel
             snapshot.lastRepPeakVelocity = repPeakVel
             repPeakAccel = 0

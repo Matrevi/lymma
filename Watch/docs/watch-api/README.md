@@ -282,13 +282,29 @@ try await healthStore.startWatchApp(toHandle: config)  // 或回调版 startWatc
 | `activityType` | 手表上的名称 | 记录方式 |
 |---|---|---|
 | `.traditionalStrengthTraining`（`locationType = .indoor`） | 力量训练 | `motion` |
-| `.functionalStrengthTraining`（`.indoor`） | 功能训练 | `motion` |
-| `.running`（`.outdoor`） | 跑步 | `route` |
-| `.walking`（`.outdoor`） | 步行 | `route` |
+| `.functionalStrengthTraining`（`.indoor`） | 力量训练（手表不再提供功能训练入口，旧版 iPhone 发来时按力量训练开始） | `motion` |
+| `.running`（`.outdoor`） | 跑步（步行已并入，健康里统一按跑步记录） | `route` |
+| `.walking`（`.outdoor`） | 跑步（旧版 iPhone 仍可能发来，手表照常按 `route` 开始，名称显示「跑步」） | `route` |
 | `.other`（`.unknown`） | 自由运动 | `motion` |
 | 其他类型 | 训练 | `.hiking` `.cycling` `.wheelchairRunPace` `.wheelchairWalkPace` 为 `route`，其余为 `motion` |
 
 调用成功后手表会自动启动 App 并开始训练（手表上无需操作），随后 iPhone 收到 `lsStart`。
+
+#### 跑步目标距离（iPhone → 手表）
+
+跑步的目标距离在 iPhone 上设定，通过 `WCSession.updateApplicationContext` 发给手表。手表没开着时系统会在下次可用时送达，最新值覆盖旧值；手表把最近收到的值保存在本机，单独启动跑步时沿用。`HKWorkoutConfiguration` 无法携带自定义字段，所以不放在启动请求里。
+
+```swift
+try WCSession.default.updateApplicationContext(LiveLink.runTargetContext(meters: 5000))   // 0 = 不设目标
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `v` | Int | 协议版本 |
+| `kind` | String | `lsRunTarget` |
+| `runTargetMeters` | Double | 目标距离（米）。0、负数、非数字和大于 100000 都按不设目标 |
+
+手表在训练中收到新目标会立即生效，已跑距离不清零。只对跑步（`route` 且为跑步）显示；力量、功能、自由运动忽略。手表端用 `LiveLink.parseRunTarget(_:)` 解析：context 里没有该字段时返回 nil（不代表取消）。
 
 ### 5.9 `live` — 旧版摘要包（可选）
 
@@ -453,6 +469,7 @@ cd Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/wa
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-18 | v1（增字段） | 新增 iPhone → 手表的跑步目标距离 context（`lsRunTarget`，字段 `runTargetMeters`）；跑步与步行合并，`.walking` 仍可识别但名称显示「跑步」，不升版本 |
 | 2026-12-18 | v1 | 首个对外版本：`lsStart` / `lsStat` / `lsRoute` / `lsEnd` / 数据块 `LSC1` / 完整文件 / `lsCmd`、`lsStatus`；实时与完整文件统一为 15 Hz；跑步改为 GPS 路线 |
 
 ## 附：iPhone 端常见问题

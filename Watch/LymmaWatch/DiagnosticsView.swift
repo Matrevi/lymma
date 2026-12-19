@@ -133,7 +133,6 @@ struct DiagnosticsView: View {
         List {
             Section("实时") {
                 let p = model.packet
-                row("采样率", String(format: "%.0f Hz", p.rate), ok: p.rate == 0 ? nil : p.rate > 85)
                 row("姿态 横滚/俯仰/偏航", String(format: "%.0f / %.0f / %.0f°", p.attitude.roll, p.attitude.pitch, p.attitude.yaw))
                 row("陀螺仪 x/y/z", String(format: "%.0f / %.0f / %.0f°/s", p.gyro.x, p.gyro.y, p.gyro.z))
                 row("加速度 x/y/z", String(format: "%.2f / %.2f / %.2f g", p.acc.x, p.acc.y, p.acc.z))

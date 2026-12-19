@@ -63,6 +63,92 @@ final class MotionKitTests: XCTestCase {
         XCTAssertEqual(live.snapshot.setCount, 3)
     }
 
+    func testLiveAnalyzerTracksRepInSetAndRest() {
+        let samples = SyntheticSession.make(sets: 2, repsPerSet: 6, rest: 10)
+        let live = LiveMotionAnalyzer(sampleRate: 100)
+        var maxRepsInSet = 0
+        var sawRestBeforeFirstSet = false
+        var restAtSecondSetFirstRep: Double?
+        var lastRestWhileResting = 0.0
+        var prevReps = 0
+        for s in samples {
+            live.process(s)
+            let snap = live.snapshot
+            if snap.setCount == 0 && !snap.inSet && snap.restSeconds != 0 { sawRestBeforeFirstSet = true }
+            if snap.setCount == 0 { maxRepsInSet = max(maxRepsInSet, snap.repsInSet) }
+            if snap.setCount == 1 && snap.repsInSet == 1 && prevReps == 0 { restAtSecondSetFirstRep = snap.restSeconds }
+            if !snap.inSet && snap.setCount == 1 { lastRestWhileResting = snap.restSeconds }
+            prevReps = snap.repsInSet
+        }
+        XCTAssertFalse(sawRestBeforeFirstSet, "还没完成过一组时不应有休息计时")
+        XCTAssertEqual(maxRepsInSet, 6, accuracy: 1)
+        XCTAssertEqual(live.snapshot.lastSetReps, 6, accuracy: 1)
+        XCTAssertEqual(restAtSecondSetFirstRep ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(lastRestWhileResting, 10, accuracy: 3)
+        XCTAssertGreaterThan(lastRestWhileResting, 5)
+        live.finish()
+        XCTAssertEqual(live.snapshot.restSeconds, 0, accuracy: 0.001)
+        XCTAssertEqual(live.snapshot.setCount, 2)
+        XCTAssertEqual(live.snapshot.repsInSet, 0)
+    }
+
+    /// 手腕拿着哑铃微微晃动：强度降不到“安静”阈值以下，靠“最后一次计次后超时”结束这一组。
+    func testSetEndsWhenWristKeepsWobbling() {
+        var samples = SyntheticSession.make(sets: 1, repsPerSet: 6, rest: 0)
+        samples.removeLast(400)                       // 去掉合成数据末尾 4 秒静止
+        let last = samples[samples.count - 1]
+        var wobble: [MotionSample] = []
+        for i in 0..<1200 {
+            wobble.append(MotionSample(t: last.t + Double(i + 1) / 100, attitude: last.attitude,
+                                       rotationRate: .zero, userAcceleration: Vec3(0.04, 0, 0), gravity: last.gravity))
+        }
+        let live = LiveMotionAnalyzer(sampleRate: 100)
+        for s in samples { live.process(s) }
+        XCTAssertTrue(live.snapshot.inSet)
+        XCTAssertEqual(live.snapshot.repsInSet, 6, accuracy: 1)
+        for s in wobble.prefix(300) { live.process(s) }       // 最后一次计次后约 3 秒：还在组内
+        XCTAssertTrue(live.snapshot.inSet, "超时之前不应结束")
+        for s in wobble.dropFirst(300) { live.process(s) }    // 共 12 秒
+        XCTAssertFalse(live.snapshot.inSet, "超过 6 秒没有计次应结束这一组")
+        XCTAssertEqual(live.snapshot.setCount, 1)
+        XCTAssertEqual(live.snapshot.lastSetReps, 6, accuracy: 1)
+        // 从最后一次计次起算：不小于晃动持续的 12 秒，更不是从“超时判定”那一刻（约 6 秒前）起算
+        XCTAssertGreaterThan(live.snapshot.restSeconds, 11.5)
+        XCTAssertLessThan(live.snapshot.restSeconds, 15)
+    }
+
+    /// 休息中误触发的空组（动了一下但没做动作）不能打断休息计时。
+    func testEmptySetDoesNotResetRest() {
+        var samples = SyntheticSession.make(sets: 1, repsPerSet: 6, rest: 0)
+        samples.removeLast(400)
+        let last = samples[samples.count - 1]
+        func frame(_ k: Int, _ ax: Double) -> MotionSample {
+            MotionSample(t: last.t + Double(k) / 100, attitude: last.attitude, rotationRate: .zero,
+                         userAcceleration: Vec3(ax, 0, 0), gravity: last.gravity)
+        }
+        func still(_ n: Int, from k: Int) -> [MotionSample] {
+            var out: [MotionSample] = []
+            for i in 0..<n { out.append(frame(k + i + 1, 0)) }
+            return out
+        }
+        var shake: [MotionSample] = []
+        for i in 0..<150 {
+            let ax: Double = i % 2 == 0 ? 0.3 : -0.3
+            shake.append(frame(800 + i + 1, ax))
+        }
+        let live = LiveMotionAnalyzer(sampleRate: 100)
+        for s in samples { live.process(s) }
+        for s in still(800, from: 0) { live.process(s) }       // 静止 8 秒，进入休息
+        XCTAssertFalse(live.snapshot.inSet)
+        XCTAssertEqual(live.snapshot.setCount, 1)
+        let before = live.snapshot.restSeconds
+        XCTAssertGreaterThan(before, 5)
+        for s in shake { live.process(s) }                      // 晃 1.5 秒，没有节奏
+        for s in still(300, from: 950) { live.process(s) }
+        XCTAssertEqual(live.snapshot.setCount, 1, "空组不应算一组")
+        XCTAssertGreaterThan(live.snapshot.restSeconds, before + 3, "休息计时不能被空组清零")
+    }
+
     func testRestOnlyHasNoSets() {
         let samples = SyntheticSession.make(sets: 0, repsPerSet: 0)
         let report = SessionAnalyzer.analyze(samples: samples, meta: SyntheticSession.makeMeta(samples: samples))
@@ -92,7 +178,60 @@ final class LivePacketTests: XCTestCase {
     }
 }
 
+final class WorkoutRecapTests: XCTestCase {
+    func testSplitPacesDropShortTailAndInvalid() {
+        let splits = [
+            RouteSplit(index: 1, meters: 1000, seconds: 330),   // 5'30"
+            RouteSplit(index: 2, meters: 1000, seconds: 300),   // 5'00"
+            RouteSplit(index: 3, meters: 150, seconds: 40),     // 不足 200 米
+            RouteSplit(index: 4, meters: 1000, seconds: 0),     // 无效配速
+        ]
+        XCTAssertEqual(WorkoutRecap.splitPaces(from: splits), [330, 300])
+    }
+
+    func testHeartSeriesDropsMissingValues() {
+        let out = WorkoutRecap.heartSeries(from: [0, 120, -1, 130, .nan, 140, 0])
+        XCTAssertEqual(out, [120, 130, 140])
+        XCTAssertTrue(WorkoutRecap.heartSeries(from: [0, 0]).isEmpty, "全是缺测时不应有曲线")
+    }
+
+    func testDownsampleKeepsEndsOrderAndLimit() {
+        let values = (0..<500).map(Double.init)
+        let out = WorkoutRecap.downsample(values, maxCount: 40)
+        XCTAssertEqual(out.count, 40)
+        XCTAssertEqual(out.first, 0)
+        XCTAssertEqual(out.last, 499)
+        XCTAssertEqual(out, out.sorted(), "顺序不变")
+        let small = [3.0, 1, 2]
+        XCTAssertEqual(WorkoutRecap.downsample(small, maxCount: 40), small, "不超过上限原样返回")
+    }
+
+    func testHasChart() {
+        XCTAssertFalse(WorkoutRecap(kind: .motion, title: "力量训练", duration: 30).hasChart, "没有任何一组")
+        XCTAssertTrue(WorkoutRecap(kind: .motion, title: "力量训练", duration: 600, setReps: [8, 8]).hasChart)
+        XCTAssertFalse(WorkoutRecap(kind: .route, title: "跑步", duration: 60, heartSeries: [120]).hasChart, "一个点画不出折线")
+        XCTAssertTrue(WorkoutRecap(kind: .route, title: "跑步", duration: 60, heartSeries: [120, 125]).hasChart)
+        XCTAssertTrue(WorkoutRecap(kind: .route, title: "跑步", duration: 600, splitPaces: [330]).hasChart)
+    }
+}
+
 final class LiveLinkTests: XCTestCase {
+    func testRunTargetContextRoundTrip() {
+        let ctx = LiveLink.runTargetContext(meters: 5000)
+        XCTAssertEqual(LiveLink.parseRunTarget(ctx) ?? -1, 5000, accuracy: 1e-9)
+        XCTAssertEqual(ctx["v"] as? Int, LiveLink.version)
+        XCTAssertEqual(LiveLink.parseRunTarget(LiveLink.runTargetContext(meters: 100_000)) ?? -1, 100_000, accuracy: 1e-9)
+        XCTAssertEqual(LiveLink.parseRunTarget([LiveLink.runTargetKey: 3000]) ?? -1, 3000, accuracy: 1e-9)   // 整数也能解析
+    }
+
+    func testRunTargetInvalidMeansNoTarget() {
+        XCTAssertNil(LiveLink.parseRunTarget([:]), "没有该字段不代表取消目标")
+        for bad in [0.0, -5.0, Double.nan, Double.infinity, 100_001.0] {
+            XCTAssertEqual(LiveLink.parseRunTarget([LiveLink.runTargetKey: bad]) ?? -1, 0, accuracy: 1e-9, "\(bad)")
+        }
+        XCTAssertEqual(LiveLink.parseRunTarget([LiveLink.runTargetKey: "5000"]) ?? -1, 0, accuracy: 1e-9)
+    }
+
     /// 分块推送 → 手机端拼接 → 分析结果与整文件分析一致
     func testChunkStreamingReassemblesWholeSession() {
         let samples = SyntheticSession.make(sets: 2, repsPerSet: 6, seed: 7)

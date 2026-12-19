@@ -82,7 +82,21 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         print("[LS-SYNC] WCSession 激活：\(state == .activated ? "成功" : "失败") \(error?.localizedDescription ?? "")")
-        if state == .activated { flushOutbox() }
+        if state == .activated {
+            flushOutbox()
+            applyRunTarget(session.receivedApplicationContext)   // 手表没开着时收到的最新目标
+        }
+    }
+
+    /// iPhone 设定的跑步目标距离（application context，最新值覆盖旧值）。
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        applyRunTarget(applicationContext)
+    }
+
+    private func applyRunTarget(_ context: [String: Any]) {
+        guard let meters = LiveLink.parseRunTarget(context) else { return }
+        print("[LS-SYNC] 收到跑步目标距离：\(meters > 0 ? "\(Int(meters)) 米" : "不设目标")")
+        Task { @MainActor in WorkoutManager.shared.setRunTarget(meters: meters) }
     }
 
     /// iPhone 发来的指令（暂停 / 继续 / 结束 / 查询状态），回复手表当前状态。
