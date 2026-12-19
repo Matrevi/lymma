@@ -18,18 +18,32 @@ protocol HealthWorkoutDataSource: Sendable {
     func fetchWorkouts(in interval: DateInterval) async throws(TrainingFailure) -> [RawHealthWorkout]
 }
 
-/// 手机端健康历史只读适配器（H1）。
+/// 可注入测试替身的扩展体征与恢复线索数据源（活动能量、体重、体脂、心率/HRV/睡眠/步数）。
+protocol HealthExtendedMetricsDataSource: Sendable {
+    func isAvailable() -> Bool
+    func requestExtendedReadAuthorization() async throws(TrainingFailure)
+    func fetchDailyMetrics(in interval: DateInterval, timeZone: TimeZone) async throws(TrainingFailure) -> [ExtendedHealthDaySample]
+}
+
+/// 手机端健康历史只读适配器（H1 + P1-1 扩展体征）。
 /// 保证左闭右开本地日区间过滤、按系统记录去重、空结果不推断用户拒绝、系统标识不暴露给上层。
 actor HealthKitHistory: PhoneHistory {
     private let source: any HealthWorkoutDataSource
+    private let extendedSource: (any HealthExtendedMetricsDataSource)?
 
-    init(source: any HealthWorkoutDataSource) {
+    init(
+        source: any HealthWorkoutDataSource,
+        extendedSource: (any HealthExtendedMetricsDataSource)? = nil
+    ) {
         self.source = source
+        self.extendedSource = extendedSource
     }
 
     #if canImport(HealthKit)
     init() {
-        self.source = SystemHealthKitWorkoutSource()
+        let shared = SystemHealthKitWorkoutSource()
+        self.source = shared
+        self.extendedSource = shared
     }
     #endif
 
@@ -38,6 +52,29 @@ actor HealthKitHistory: PhoneHistory {
     func requestReadAuthorization() async throws(TrainingFailure) {
         guard source.isAvailable() else { throw .unavailable }
         try await source.requestReadAuthorization()
+    }
+
+    /// 按需请求包含活动能量、体重、体脂与恢复线索的只读授权。
+    func requestExtendedReadAuthorization() async throws(TrainingFailure) {
+        guard let extendedSource, extendedSource.isAvailable() else { throw .unavailable }
+        try await extendedSource.requestExtendedReadAuthorization()
+    }
+
+    /// 读取区间内的按日体征与恢复线索（无扩展数据源或无样本返回空数组，绝不填零）。
+    func dailyExtendedMetrics(
+        in interval: DateInterval,
+        timeZone: TimeZone = .current
+    ) async throws(TrainingFailure) -> [ExtendedHealthDaySample] {
+        guard interval.duration >= 0 else { throw .invalidInput }
+        guard let extendedSource else { return [] }
+        guard extendedSource.isAvailable() else { throw .unavailable }
+
+        let raw = try await extendedSource.fetchDailyMetrics(in: interval, timeZone: timeZone)
+        var byDate: [String: ExtendedHealthDaySample] = [:]
+        for sample in raw where CalendarDayPlan.isValidLocalDateKey(sample.localDate) {
+            byDate[sample.localDate] = sample
+        }
+        return byDate.values.sorted { $0.localDate < $1.localDate }
     }
 
     func workouts(in interval: DateInterval) async throws(TrainingFailure) -> [WorkoutSummary] {
@@ -74,7 +111,7 @@ private final class SendableHealthStore: @unchecked Sendable {
     let store = HKHealthStore()
 }
 
-struct SystemHealthKitWorkoutSource: HealthWorkoutDataSource {
+struct SystemHealthKitWorkoutSource: HealthWorkoutDataSource, HealthExtendedMetricsDataSource {
     private let box = SendableHealthStore()
 
     func isAvailable() -> Bool {
@@ -90,6 +127,185 @@ struct SystemHealthKitWorkoutSource: HealthWorkoutDataSource {
         } catch {
             throw .unavailable
         }
+    }
+
+    func requestExtendedReadAuthorization() async throws(TrainingFailure) {
+        guard HKHealthStore.isHealthDataAvailable() else { throw .unavailable }
+        var readTypes: Set<HKObjectType> = [HKObjectType.workoutType()]
+        let quantityIDs: [HKQuantityTypeIdentifier] = [
+            .activeEnergyBurned,
+            .bodyMass,
+            .bodyFatPercentage,
+            .restingHeartRate,
+            .heartRateVariabilitySDNN,
+            .stepCount
+        ]
+        for id in quantityIDs {
+            if let type = HKObjectType.quantityType(forIdentifier: id) {
+                readTypes.insert(type)
+            }
+        }
+        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
+            readTypes.insert(sleep)
+        }
+        do {
+            try await box.store.requestAuthorization(toShare: [], read: readTypes)
+        } catch {
+            throw .unavailable
+        }
+    }
+
+    func fetchDailyMetrics(
+        in interval: DateInterval,
+        timeZone: TimeZone
+    ) async throws(TrainingFailure) -> [ExtendedHealthDaySample] {
+        guard HKHealthStore.isHealthDataAvailable() else { throw .unavailable }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+
+        let activeEnergy = try await fetchCumulativeDailyTotals(
+            identifier: .activeEnergyBurned,
+            unit: .kilocalorie(),
+            interval: interval,
+            calendar: calendar
+        )
+        let steps = try await fetchCumulativeDailyTotals(
+            identifier: .stepCount,
+            unit: .count(),
+            interval: interval,
+            calendar: calendar
+        )
+        let weights = try await fetchLatestDailyQuantity(
+            identifier: .bodyMass,
+            unit: .gramUnit(with: .kilo),
+            interval: interval,
+            calendar: calendar
+        )
+        let bodyFats = try await fetchLatestDailyQuantity(
+            identifier: .bodyFatPercentage,
+            unit: .percent(),
+            interval: interval,
+            calendar: calendar
+        )
+        let restingHR = try await fetchLatestDailyQuantity(
+            identifier: .restingHeartRate,
+            unit: HKUnit.count().unitDivided(by: .minute()),
+            interval: interval,
+            calendar: calendar
+        )
+        let hrv = try await fetchLatestDailyQuantity(
+            identifier: .heartRateVariabilitySDNN,
+            unit: .secondUnit(with: .milli),
+            interval: interval,
+            calendar: calendar
+        )
+
+        let allDates = Set(activeEnergy.keys)
+            .union(steps.keys)
+            .union(weights.keys)
+            .union(bodyFats.keys)
+            .union(restingHR.keys)
+            .union(hrv.keys)
+
+        return allDates.sorted().map { key in
+            ExtendedHealthDaySample(
+                localDate: key,
+                activeEnergyKcal: activeEnergy[key],
+                weightKg: weights[key],
+                bodyFatPercent: bodyFats[key].map { $0 * 100.0 },
+                restingHeartRateBPM: restingHR[key],
+                hrvSDNNMs: hrv[key],
+                sleepMinutes: nil,
+                steps: steps[key].map { Int($0.rounded()) }
+            )
+        }
+    }
+
+    private func fetchCumulativeDailyTotals(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        interval: DateInterval,
+        calendar: Calendar
+    ) async throws(TrainingFailure) -> [String: Double] {
+        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return [:] }
+        let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
+        let anchor = calendar.startOfDay(for: interval.start)
+        let dailyInterval = DateComponents(day: 1)
+
+        do {
+            return try await withCheckedThrowingContinuation { continuation in
+                let query = HKStatisticsCollectionQuery(
+                    quantityType: type,
+                    quantitySamplePredicate: predicate,
+                    options: .cumulativeSum,
+                    anchorDate: anchor,
+                    intervalComponents: dailyInterval
+                )
+                query.initialResultsHandler = { _, collection, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                        return
+                    }
+                    var totals: [String: Double] = [:]
+                    collection?.enumerateStatistics(from: interval.start, to: interval.end) { stats, _ in
+                        guard let sum = stats.sumQuantity()?.doubleValue(for: unit), sum.isFinite else { return }
+                        let key = Self.dateKey(for: stats.startDate, calendar: calendar)
+                        totals[key] = sum
+                    }
+                    continuation.resume(returning: totals)
+                }
+                box.store.execute(query)
+            }
+        } catch let hkError as HKError where hkError.code == .errorAuthorizationDenied {
+            throw .denied
+        } catch {
+            return [:]
+        }
+    }
+
+    private func fetchLatestDailyQuantity(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        interval: DateInterval,
+        calendar: Calendar
+    ) async throws(TrainingFailure) -> [String: Double] {
+        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return [:] }
+        let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: true)
+
+        do {
+            return try await withCheckedThrowingContinuation { continuation in
+                let query = HKSampleQuery(
+                    sampleType: type,
+                    predicate: predicate,
+                    limit: HKObjectQueryNoLimit,
+                    sortDescriptors: [sort]
+                ) { _, samples, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                        return
+                    }
+                    var latestByDay: [String: Double] = [:]
+                    for sample in (samples as? [HKQuantitySample] ?? []) {
+                        let value = sample.quantity.doubleValue(for: unit)
+                        guard value.isFinite else { continue }
+                        let key = Self.dateKey(for: sample.endDate, calendar: calendar)
+                        latestByDay[key] = value
+                    }
+                    continuation.resume(returning: latestByDay)
+                }
+                box.store.execute(query)
+            }
+        } catch let hkError as HKError where hkError.code == .errorAuthorizationDenied {
+            throw .denied
+        } catch {
+            return [:]
+        }
+    }
+
+    private static func dateKey(for date: Date, calendar: Calendar) -> String {
+        let comps = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", comps.year ?? 1970, comps.month ?? 1, comps.day ?? 1)
     }
 
     func fetchWorkouts(in interval: DateInterval) async throws(TrainingFailure) -> [RawHealthWorkout] {

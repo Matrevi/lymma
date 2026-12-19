@@ -83,3 +83,4 @@
 ## 执行记录
 
 - 2026-12-18，对照 `yuhonas/free-exercise-db` 固定提交 `1970b4a8` 完成 12 项器械枚举、887 条目分布、8 大重点动作上游 ID 及硬编码口诀/初版数值规则核验；后续代码实现后在真机与 `.mtrace.jsonl` 回归夹具上校准阈值并回填实测数据。
+- 2026-12-19，已从固定提交 `1970b4a8326c2e2f65d289aca7f9b7420fddf48e` 导入全量 887 条纯 JSON（剥离未清权 `images` 字段，通过 887、拒绝 0）至 `packages/training-core/Sources/TrainingCore/Resources/free-exercise-db-v1.json` 及清单 `free-exercise-db-manifest.json`，并在 `TrainingCore` 新增 `FreeExerciseCatalog` 离线检索加载器与 `FreeExerciseCatalogTests` 单测（待 macOS/Swift 6 环境补跑 `swift test`）。

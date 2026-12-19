@@ -354,7 +354,7 @@ public enum WorkoutPlanEngine {
             totalSets += sets
             // 每组约 45 秒执行时间 + 组间休息
             totalSeconds += sets * (45 + max(0, item.restSeconds))
-            if let zone = ExerciseCatalog.definition(for: item.exerciseID)?.primaryZone,
+            if let zone = FreeExerciseCatalog.primaryZone(for: item.exerciseID),
                seenZones.insert(zone).inserted {
                 zones.append(zone)
             }
@@ -368,12 +368,12 @@ public enum WorkoutPlanEngine {
         )
     }
 
-    /// 强校验门禁：拦截不存在于本地 `ExerciseCatalog` 的幻觉动作或非法超量参数。
+    /// 强校验门禁：拦截不存在于本地动作库（精编 18 项 + 887 全量库）的幻觉动作或非法超量参数。
     public static func validate(_ operations: [PlanOperation]) throws(TrainingFailure) {
         for op in operations {
             switch op {
             case .add(_, let item):
-                guard ExerciseCatalog.isSupported(item.exerciseID),
+                guard FreeExerciseCatalog.supportsForJournal(item.exerciseID),
                       (1...maxSafeSetsPerExercise).contains(item.targetSets),
                       (1...maxSafeReps).contains(item.targetRepsMin),
                       item.targetRepsMin <= item.targetRepsMax,
@@ -385,14 +385,14 @@ public enum WorkoutPlanEngine {
                     throw .invalidInput
                 }
             case .remove(_, let exerciseID):
-                guard ExerciseCatalog.isSupported(exerciseID) else { throw .invalidInput }
+                guard FreeExerciseCatalog.supportsForJournal(exerciseID) else { throw .invalidInput }
             case .reorder(_, let orderedIDs):
                 guard !orderedIDs.isEmpty,
-                      orderedIDs.allSatisfy({ ExerciseCatalog.isSupported($0) }) else {
+                      orderedIDs.allSatisfy({ FreeExerciseCatalog.supportsForJournal($0) }) else {
                     throw .invalidInput
                 }
             case .updateTarget(_, let exerciseID, let sets, let minR, let maxR, let load):
-                guard ExerciseCatalog.isSupported(exerciseID) else { throw .invalidInput }
+                guard FreeExerciseCatalog.supportsForJournal(exerciseID) else { throw .invalidInput }
                 if let sets, !(1...maxSafeSetsPerExercise).contains(sets) { throw .invalidInput }
                 if let minR, !(1...maxSafeReps).contains(minR) { throw .invalidInput }
                 if let maxR, !(1...maxSafeReps).contains(maxR) { throw .invalidInput }
@@ -744,5 +744,242 @@ public enum AdaptiveProgressionEngine {
         }
 
         return suggestions
+    }
+}
+
+// MARK: - v3 日历级排课与滚动分化训练目标（P0-3）
+
+/// 分化部位焦点（对齐 v3 `TrainingFocus`）。
+public enum TrainingFocusKind: String, CaseIterable, Codable, Sendable, Equatable, Hashable {
+    case legs = "legs"
+    case chestAndShoulders = "chest_and_shoulders"
+    case backAndArms = "back_and_arms"
+    case chest = "chest"
+    case back = "back"
+    case shoulders = "shoulders"
+    case arms = "arms"
+
+    public var displayTitle: String {
+        switch self {
+        case .legs: return "腿部"
+        case .chestAndShoulders: return "胸肩"
+        case .backAndArms: return "背臂"
+        case .chest: return "胸部"
+        case .back: return "背部"
+        case .shoulders: return "肩部"
+        case .arms: return "手臂"
+        }
+    }
+
+    public var defaultExerciseIDs: [String] {
+        switch self {
+        case .legs: return ["high_knees", "standing_calf_raise"]
+        case .chest: return ["dumbbell_bench_press", "push_up"]
+        case .chestAndShoulders: return ["dumbbell_bench_press", "dumbbell_lateral_raise", "push_up"]
+        case .backAndArms: return ["single_arm_dumbbell_row", "dumbbell_bicep_curl"]
+        case .arms: return ["dumbbell_bicep_curl"]
+        case .shoulders: return ["dumbbell_lateral_raise"]
+        case .back: return ["single_arm_dumbbell_row"]
+        }
+    }
+}
+
+/// 三分化 / 五分化枚举（对齐 v3 `TrainingSplit`）。
+public enum TrainingSplitKind: String, CaseIterable, Codable, Sendable, Equatable {
+    case three = "three"
+    case five = "five"
+
+    public var stages: [TrainingFocusKind] {
+        switch self {
+        case .three: return [.legs, .chestAndShoulders, .backAndArms]
+        case .five: return [.legs, .chest, .back, .shoulders, .arms]
+        }
+    }
+}
+
+/// 用户训练目标与分化滚动顺序（未主动保存前在 `LocalPlanStore` 返回 `nil`，对齐 v3 `hasGoals`）。
+public struct TrainingGoalsRecord: Sendable, Codable, Equatable {
+    public var dailyActiveKcalGoal: Int
+    public var weeklyDaysGoal: Int
+    public var splitCycle: [TrainingFocusKind]
+    /// 可选周期起始本地日期（`YYYY-MM-DD`），用于计算滚动分化进度。
+    public var cycleStartDate: String?
+
+    public init(
+        dailyActiveKcalGoal: Int = 500,
+        weeklyDaysGoal: Int = 3,
+        splitCycle: [TrainingFocusKind] = TrainingSplitKind.three.stages,
+        cycleStartDate: String? = nil
+    ) {
+        self.dailyActiveKcalGoal = dailyActiveKcalGoal
+        self.weeklyDaysGoal = weeklyDaysGoal
+        self.splitCycle = splitCycle
+        self.cycleStartDate = cycleStartDate
+    }
+
+    public var split: TrainingSplitKind {
+        splitCycle.count == 5 ? .five : .three
+    }
+
+    public var isValid: Bool {
+        guard (1...99_999).contains(dailyActiveKcalGoal),
+              (2...6).contains(weeklyDaysGoal),
+              splitCycle.count == split.stages.count,
+              Set(splitCycle) == Set(split.stages) else {
+            return false
+        }
+        if let start = cycleStartDate, !CalendarDayPlan.isValidLocalDateKey(start) {
+            return false
+        }
+        return true
+    }
+}
+
+/// 按具体公历本地日期键（`YYYY-MM-DD`）保存的单日排课（对齐 v3 `SportCalendar` `DayPlan`）。
+public struct CalendarDayPlan: Sendable, Codable, Equatable {
+    public static let maxSetsPerExercise = 20
+    public static let maxRepsPerSet = 100
+
+    public let localDate: String
+    public var title: String
+    public var note: String
+    public var items: [PlanExerciseItem]
+    public var isRestDay: Bool
+
+    public init(
+        localDate: String,
+        title: String = "",
+        note: String = "",
+        items: [PlanExerciseItem] = [],
+        isRestDay: Bool = false
+    ) {
+        self.localDate = localDate
+        self.title = title
+        self.note = note
+        self.items = items
+        self.isRestDay = isRestDay
+    }
+
+    public static func restDay(localDate: String, note: String = "") -> CalendarDayPlan {
+        CalendarDayPlan(localDate: localDate, title: "", note: note, items: [], isRestDay: true)
+    }
+
+    /// 严格校验公历日期键格式 `YYYY-MM-DD`（含月份/日数有效性）。
+    public static func isValidLocalDateKey(_ key: String) -> Bool {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1970...2100).contains(year), (1...12).contains(month), (1...31).contains(day) else {
+            return false
+        }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let comps = DateComponents(year: year, month: month, day: day)
+        guard let date = cal.date(from: comps) else { return false }
+        let back = cal.dateComponents([.year, .month, .day], from: date)
+        return back.year == year && back.month == month && back.day == day
+    }
+
+    /// 规范化单日排课；若日期、动作白名单、去重或组次范围不合法则返回 `nil`。
+    public func normalized() -> CalendarDayPlan? {
+        guard Self.isValidLocalDateKey(localDate) else { return nil }
+        let trimmedTitle = isRestDay ? "" : title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedItems: [PlanExerciseItem]
+        if isRestDay {
+            normalizedItems = []
+        } else {
+            var seen = Set<String>()
+            var canonicalList: [PlanExerciseItem] = []
+            canonicalList.reserveCapacity(items.count)
+            for item in items {
+                guard let resolved = FreeExerciseCatalog.canonicalJournalID(for: item.exerciseID),
+                      seen.insert(resolved.id).inserted,
+                      (1...Self.maxSetsPerExercise).contains(item.targetSets),
+                      (1...Self.maxRepsPerSet).contains(item.targetRepsMin),
+                      item.targetRepsMin <= item.targetRepsMax,
+                      item.targetRepsMax <= Self.maxRepsPerSet,
+                      item.restSeconds >= 0 else {
+                    return nil
+                }
+                if let load = item.targetLoadValue, (!load.isFinite || load <= 0) {
+                    return nil
+                }
+                canonicalList.append(PlanExerciseItem(
+                    id: item.id,
+                    exerciseID: resolved.id,
+                    targetSets: item.targetSets,
+                    targetRepsMin: item.targetRepsMin,
+                    targetRepsMax: item.targetRepsMax,
+                    targetLoadValue: item.targetLoadValue,
+                    targetLoadUnit: item.targetLoadUnit,
+                    targetLoadScope: item.targetLoadScope,
+                    restSeconds: item.restSeconds
+                ))
+            }
+            normalizedItems = canonicalList
+        }
+        guard isRestDay || !trimmedTitle.isEmpty || !normalizedItems.isEmpty else {
+            return nil
+        }
+        return CalendarDayPlan(
+            localDate: localDate,
+            title: trimmedTitle,
+            note: trimmedNote,
+            items: normalizedItems,
+            isRestDay: isRestDay
+        )
+    }
+}
+
+/// 日历级排课账本（带显式清空墓碑 `removedDates`，防默认分化回填已删除日期）。
+public struct WorkoutScheduleBook: Sendable, Codable, Equatable {
+    public var plans: [String: CalendarDayPlan]
+    public var removedDates: Set<String>
+    public var revision: Int
+
+    public init(
+        plans: [String: CalendarDayPlan] = [:],
+        removedDates: Set<String> = [],
+        revision: Int = 0
+    ) {
+        self.plans = plans
+        self.removedDates = removedDates
+        self.revision = revision
+    }
+}
+
+public extension WorkoutPlanEngine {
+    /// 按用户训练目标为任意连续 7 日（周一至周日 `weekDates`）确定性拟定候选排课，休息日不消耗分化阶段。
+    static func proposeCalendarWeek(
+        weekDates: [String],
+        goals: TrainingGoalsRecord,
+        startingFocus: TrainingFocusKind? = nil
+    ) throws(TrainingFailure) -> [CalendarDayPlan] {
+        guard weekDates.count == 7,
+              weekDates.allSatisfy(CalendarDayPlan.isValidLocalDateKey),
+              goals.isValid else {
+            throw .invalidInput
+        }
+        let startIdx = startingFocus.flatMap { goals.splitCycle.firstIndex(of: $0) } ?? 0
+        let slots = (0..<goals.weeklyDaysGoal).map { 7 * $0 / goals.weeklyDaysGoal }
+
+        return weekDates.enumerated().map { index, dateKey in
+            guard let step = slots.firstIndex(of: index) else {
+                return CalendarDayPlan.restDay(localDate: dateKey)
+            }
+            let focus = goals.splitCycle[(startIdx + step) % goals.splitCycle.count]
+            let items = focus.defaultExerciseIDs.map { exerciseID in
+                PlanExerciseItem(exerciseID: exerciseID, targetSets: 3, targetRepsMin: 8, targetRepsMax: 8)
+            }
+            return CalendarDayPlan(
+                localDate: dateKey,
+                title: focus.displayTitle + "训练",
+                note: "",
+                items: items,
+                isRestDay: false
+            )
+        }
     }
 }

@@ -161,14 +161,14 @@ actor LocalJournal: PhoneJournal {
     }
 
     func manualDraft(exerciseID: String) throws(TrainingFailure) -> SetDraft {
-        guard let definition = ExerciseCatalog.definition(for: exerciseID) else {
+        guard let resolved = FreeExerciseCatalog.canonicalJournalID(for: exerciseID) else {
             throw .invalidInput
         }
         return SetDraft(
             setID: UUID(),
             sessionID: nil,
-            exerciseID: definition.id,
-            exerciseVersion: definition.version,
+            exerciseID: resolved.id,
+            exerciseVersion: resolved.version,
             finishedAt: now(),
             detectedReps: nil
         )
@@ -529,7 +529,7 @@ actor LocalJournal: PhoneJournal {
     }
 
     private static func accepts(_ draft: SetDraft) -> Bool {
-        guard ExerciseCatalog.isSupported(draft.exerciseID, version: draft.exerciseVersion) else {
+        guard FreeExerciseCatalog.supportsForJournal(draft.exerciseID, version: draft.exerciseVersion) else {
             return false
         }
         if let detected = draft.detectedReps, detected < 0 {

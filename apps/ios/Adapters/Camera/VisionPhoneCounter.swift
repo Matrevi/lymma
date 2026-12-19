@@ -22,7 +22,7 @@ protocol PoseFrameSource: Sendable {
 
 /// 手机端相机与姿态计次适配器（C1 + P1 4 大哑铃动作统一调度）。
 /// 负责权限边界、代号隔离（丢弃停止后的迟到帧）、状态机驱动、纠偏提示流及草稿冻结。
-actor VisionPhoneCounter: PhoneCounter {
+actor VisionPhoneCounter: PhoneEnhancedCounter {
     private enum ActiveEngine: Sendable {
         case squat(SquatRepEngine)
         case dumbbell(DumbbellRepEngine)

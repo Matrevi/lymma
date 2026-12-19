@@ -82,3 +82,32 @@ import TrainingCore
     #expect(merged.contains { $0.name == "米饭" && $0.state == .cooked && $0.totalAmount == 300.0 })
     #expect(merged.contains { $0.name == "米饭" && $0.state == .raw && $0.totalAmount == 100.0 })
 }
+
+@Test func recipeToolsDirectionsOptionalMacrosAndHydrationPlanMatchV3() throws {
+    for recipe in RecipeSeedCatalog.all {
+        #expect(!recipe.cookingTools.isEmpty)
+        #expect(!recipe.directions.isEmpty)
+        #expect(recipe.totalGrams > 0)
+    }
+
+    // 按厨具 + 用时筛选 + 每日确定性推荐
+    let quickReadyPrefs = DietaryPreferences(maxPrepMinutes: 5, preferredTools: "即食")
+    let snackRecs = NutritionEngine.recommendRecipes(slot: .afternoonRefuel, preferences: quickReadyPrefs)
+    #expect(!snackRecs.isEmpty)
+    #expect(snackRecs.allSatisfy { $0.cookingTools == "即食" && $0.prepMinutes <= 5 })
+    #expect(NutritionEngine.dailyRecommendation(slot: .afternoonRefuel, preferences: quickReadyPrefs)?.id == snackRecs.first?.id)
+
+    // 可空宏量校验：全空合法；填了蛋白却缺能量非法
+    #expect(OptionalNutritionMacros().isValid)
+    #expect(!OptionalNutritionMacros(proteinGrams: 25, kcal: nil).isValid)
+    #expect(OptionalNutritionMacros(proteinGrams: 25, kcal: 200).isValid)
+
+    // 饮水计划校验与提示
+    let plan = try #require(HydrationPlanRecord(goalMilliliters: 2000, reminderMinutes: [600, 480, 600]))
+    #expect(plan.reminderMinutes == [480, 600])
+    #expect(plan.prompt(currentMilliliters: 500, hasDrinkSinceDue: false, currentMinute: 485) == "该喝水了")
+    #expect(plan.prompt(currentMilliliters: 500, hasDrinkSinceDue: true, currentMinute: 485) == "下次 10:00")
+    #expect(plan.prompt(currentMilliliters: 2000, hasDrinkSinceDue: false, currentMinute: 485) == "今日达标")
+    #expect(HydrationPlanRecord(goalMilliliters: 0, reminderMinutes: [480]) == nil)
+    #expect(HydrationPlanRecord(goalMilliliters: 2000, reminderMinutes: [1440]) == nil)
+}

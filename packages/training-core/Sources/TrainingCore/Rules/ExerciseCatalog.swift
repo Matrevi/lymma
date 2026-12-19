@@ -277,8 +277,75 @@ public enum ExerciseCatalog {
             cues: ["屈髋下蹲撑地后跳成平板", "收紧核心不塌腰", "双脚收回后垂直纵跳"],
             commonMistakes: ["后跳时塌腰撞膝", "起身弓背借力", "落地未屈膝缓冲"],
             supportsCameraCounter: false
+        ),
+        ExerciseDefinition(
+            id: "crunch",
+            upstreamID: "Crunches",
+            displayName: "卷腹",
+            equipment: .bodyOnly,
+            primaryZone: .abs,
+            metricKind: .reps,
+            cues: ["仰卧屈膝双脚稳踩垫面", "呼气卷起肩胛骨轻离地面", "下背贴垫缓慢控制回落"],
+            commonMistakes: ["双手抱头猛拉颈椎", "借惯性大幅起身坐起", "憋气拱腰"],
+            supportsCameraCounter: false
+        ),
+        ExerciseDefinition(
+            id: "push_up",
+            upstreamID: "Pushups",
+            displayName: "俯卧撑",
+            equipment: .bodyOnly,
+            primaryZone: .chest,
+            metricKind: .reps,
+            cues: ["双手略宽于肩身体成一条直线", "屈肘约四十五度控制下放", "推起至双臂伸直核心不塌腰"],
+            commonMistakes: ["塌腰撅臀核心松懈", "手肘过度外展近九十度", "半程借力反弹"],
+            supportsCameraCounter: false
+        ),
+        ExerciseDefinition(
+            id: "standing_calf_raise",
+            upstreamID: nil,
+            displayName: "站姿提踵",
+            equipment: .bodyOnly,
+            primaryZone: .legs,
+            metricKind: .reps,
+            cues: ["双脚平行站稳收紧核心", "前脚掌发力抬高脚跟顶峰微停", "缓慢控制落下脚跟不猛砸"],
+            commonMistakes: ["借屈膝弹震代偿", "脚踝内外翻失稳", "下放过快失去控制"],
+            supportsCameraCounter: false
+        ),
+        ExerciseDefinition(
+            id: "high_knees",
+            upstreamID: nil,
+            displayName: "高抬腿",
+            equipment: .bodyOnly,
+            primaryZone: .legs,
+            metricKind: .reps,
+            cues: ["上身保持直立核心微收", "双腿快速交替抬膝至髋部高度", "前脚掌轻盈落地手臂自然摆动"],
+            commonMistakes: ["上身过度后仰", "全脚掌重砸地面", "步频忽快忽慢憋气"],
+            supportsCameraCounter: false
         )
     ]
+
+    /// v3 前端 `Exercise.rawValue` 枚举键到后端标准 `exerciseID` 的精确映射表。
+    public static let frontendExerciseIDMap: [String: String] = [
+        "rope": "jump_rope",
+        "curl": "dumbbell_bicep_curl",
+        "press": "dumbbell_bench_press",
+        "crunch": "crunch",
+        "row": "single_arm_dumbbell_row",
+        "jack": "jumping_jack",
+        "squat": bodyweightSquatID,
+        "raise": "dumbbell_lateral_raise",
+        "pushUp": "push_up",
+        "calf": "standing_calf_raise",
+        "highKnees": "high_knees"
+    ]
+
+    public static func frontendJournalID(for frontendKey: String) -> String? {
+        let trimmed = frontendKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let mapped = frontendExerciseIDMap[trimmed] {
+            return mapped
+        }
+        return byID[trimmed]?.id
+    }
 
     private static let byID: [String: ExerciseDefinition] = Dictionary(
         uniqueKeysWithValues: all.map { ($0.id, $0) }

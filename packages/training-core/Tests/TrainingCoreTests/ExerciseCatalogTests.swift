@@ -87,3 +87,32 @@ import TrainingCore
     #expect(LoadCalculator.volumeKgReps(value: 0, unit: .kg, scope: .total, confirmedReps: 8) == nil)
     #expect(LoadCalculator.volumeKgReps(value: 10, unit: .kg, scope: .total, confirmedReps: 0) == nil)
 }
+
+@Test func v3FrontendExercisesAndFull887CatalogAreSupportedForJournal() {
+    #expect(ExerciseCatalog.all.count == 18)
+    let expectedFrontendPairs: [(String, String)] = [
+        ("rope", "jump_rope"),
+        ("curl", "dumbbell_bicep_curl"),
+        ("press", "dumbbell_bench_press"),
+        ("crunch", "crunch"),
+        ("row", "single_arm_dumbbell_row"),
+        ("jack", "jumping_jack"),
+        ("squat", "bodyweight-squat"),
+        ("raise", "dumbbell_lateral_raise"),
+        ("pushUp", "push_up"),
+        ("calf", "standing_calf_raise"),
+        ("highKnees", "high_knees")
+    ]
+    for (frontendKey, backendID) in expectedFrontendPairs {
+        #expect(ExerciseCatalog.frontendJournalID(for: frontendKey) == backendID)
+        #expect(ExerciseCatalog.isSupported(backendID))
+        #expect(FreeExerciseCatalog.supportsForJournal(backendID))
+    }
+
+    // 上游 ID 命中精编动作时规范化为内部 ID；其余 887 动作同样允许记组
+    #expect(FreeExerciseCatalog.canonicalJournalID(for: "Pushups")?.id == "push_up")
+    #expect(FreeExerciseCatalog.canonicalJournalID(for: "Crunches")?.id == "crunch")
+    #expect(FreeExerciseCatalog.canonicalJournalID(for: "Barbell_Curl")?.id == "Barbell_Curl")
+    #expect(FreeExerciseCatalog.supportsForJournal("Barbell_Curl"))
+    #expect(!FreeExerciseCatalog.supportsForJournal("nonexistent_exercise_xyz"))
+}

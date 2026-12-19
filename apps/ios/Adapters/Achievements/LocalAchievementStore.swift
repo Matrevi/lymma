@@ -7,14 +7,21 @@ struct AccountAchievementState: Sendable, Codable, Equatable {
     var acknowledgedCelebrations: Set<AchievementID>
     var pendingCelebrations: [AchievementID]
     var equippedBadges: [AchievementID]
+    var badgeDisplayMode: BadgeDisplayMode
     var equippedTitle: AchievementID?
     var selectedAvatarID: String
+
+    enum CodingKeys: String, CodingKey {
+        case unlocked, acknowledgedCelebrations, pendingCelebrations
+        case equippedBadges, badgeDisplayMode, equippedTitle, selectedAvatarID
+    }
 
     init(
         unlocked: Set<AchievementID> = [],
         acknowledgedCelebrations: Set<AchievementID> = [],
         pendingCelebrations: [AchievementID] = [],
         equippedBadges: [AchievementID] = [],
+        badgeDisplayMode: BadgeDisplayMode = .automatic,
         equippedTitle: AchievementID? = nil,
         selectedAvatarID: String = AvatarProfileCatalog.defaultMascotID
     ) {
@@ -22,8 +29,22 @@ struct AccountAchievementState: Sendable, Codable, Equatable {
         self.acknowledgedCelebrations = acknowledgedCelebrations
         self.pendingCelebrations = pendingCelebrations
         self.equippedBadges = equippedBadges
+        self.badgeDisplayMode = badgeDisplayMode
         self.equippedTitle = equippedTitle
         self.selectedAvatarID = selectedAvatarID
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        unlocked = try container.decodeIfPresent(Set<AchievementID>.self, forKey: .unlocked) ?? []
+        acknowledgedCelebrations = try container.decodeIfPresent(Set<AchievementID>.self, forKey: .acknowledgedCelebrations) ?? []
+        pendingCelebrations = try container.decodeIfPresent([AchievementID].self, forKey: .pendingCelebrations) ?? []
+        equippedBadges = try container.decodeIfPresent([AchievementID].self, forKey: .equippedBadges) ?? []
+        badgeDisplayMode = try container.decodeIfPresent(BadgeDisplayMode.self, forKey: .badgeDisplayMode)
+            ?? (equippedBadges.isEmpty ? .automatic : .custom(equippedBadges))
+        equippedTitle = try container.decodeIfPresent(AchievementID.self, forKey: .equippedTitle)
+        selectedAvatarID = try container.decodeIfPresent(String.self, forKey: .selectedAvatarID)
+            ?? AvatarProfileCatalog.defaultMascotID
     }
 }
 
@@ -33,7 +54,7 @@ struct AchievementSyncResult: Sendable, Equatable {
 }
 
 /// 本机受保护原子存储：按 `accountID` 隔离成就解锁进度、防重复弹窗状态、主页佩戴上限与角色头像选择。
-actor LocalAchievementStore {
+actor LocalAchievementStore: PhoneAchievementStore {
     static let maxEquippedBadges = 3
     static let defaultAccountID = "local"
     private static let currentSchema = 1
@@ -148,6 +169,35 @@ actor LocalAchievementStore {
         }
 
         account.equippedBadges = badgeIDs
+        account.badgeDisplayMode = .custom(badgeIDs)
+        storage.accounts[key] = account
+        try write(&storage)
+    }
+
+    /// 设置主页徽章陈列模式（`.automatic` 按星级自动挑选；`.custom` 精确指定最多 3 枚已解锁徽章）。
+    func setBadgeDisplayMode(
+        _ mode: BadgeDisplayMode,
+        accountID: String = LocalAchievementStore.defaultAccountID
+    ) throws(TrainingFailure) {
+        let key = try normalizedAccountID(accountID)
+        var storage = try read()
+        var account = storage.accounts[key] ?? AccountAchievementState()
+
+        switch mode {
+        case .automatic:
+            account.badgeDisplayMode = .automatic
+        case .custom(let badgeIDs):
+            guard badgeIDs.count <= Self.maxEquippedBadges else {
+                throw .invalidInput
+            }
+            let unique = Set(badgeIDs)
+            guard unique.count == badgeIDs.count, unique.isSubset(of: account.unlocked) else {
+                throw .invalidInput
+            }
+            account.equippedBadges = badgeIDs
+            account.badgeDisplayMode = .custom(badgeIDs)
+        }
+
         storage.accounts[key] = account
         try write(&storage)
     }
@@ -184,6 +234,109 @@ actor LocalAchievementStore {
         try write(&storage)
     }
 
+    /// 评估并投影完整的成就中心展示快照（对齐 v3 `BadgeCollection`：13 枚进度 + 星级排序 + 主页前 3 陈列）。
+    func dashboardSnapshot(
+        accountID: String = LocalAchievementStore.defaultAccountID,
+        workouts: [AchievementWorkoutSample],
+        exercises: [AchievementExerciseSample],
+        timeZone: TimeZone = .current
+    ) throws(TrainingFailure) -> AchievementDashboardSnapshot {
+        let syncResult = try sync(
+            accountID: accountID,
+            workouts: workouts,
+            exercises: exercises,
+            timeZone: timeZone
+        )
+        let eval = syncResult.evaluation
+        let state = syncResult.state
+
+        let items = AchievementCatalog.all.map { def -> AchievementBadgeDashboardItem in
+            let unlocked = eval.unlocked.contains(def.id)
+            let stars = Self.stars(for: def.rarity)
+            let progressItems = Self.progressItems(for: def, evaluation: eval)
+            return AchievementBadgeDashboardItem(
+                id: def.id,
+                definition: def,
+                isUnlocked: unlocked,
+                stars: stars,
+                progressItems: progressItems
+            )
+        }
+
+        let ordinaryUnlockedCount = AchievementID.ordinary.filter { eval.unlocked.contains($0) }.count
+        let featured = Self.resolveFeatured(unlocked: eval.unlocked, displayMode: state.badgeDisplayMode)
+
+        return AchievementDashboardSnapshot(
+            items: items,
+            unlocked: eval.unlocked,
+            ordinaryUnlockedCount: ordinaryUnlockedCount,
+            featured: featured,
+            pendingCelebrations: state.pendingCelebrations,
+            displayMode: state.badgeDisplayMode
+        )
+    }
+
+    private static func stars(for rarity: AchievementRarity) -> Int {
+        switch rarity {
+        case .r: return 1
+        case .sr: return 2
+        case .ssr: return 3
+        case .ur: return 4
+        case .ex: return 5
+        }
+    }
+
+    private static func progressItems(
+        for def: AchievementDefinition,
+        evaluation: AchievementEvaluation
+    ) -> [AchievementMetricProgressItem] {
+        let current = evaluation.progress[def.id]?.currentValue ?? 0
+        switch def.id {
+        case .badge01:
+            return [AchievementMetricProgressItem(value: current / 60, goal: def.targetValue / 60, unit: "分钟")]
+        case .badge02:
+            return [AchievementMetricProgressItem(value: current, goal: def.targetValue, unit: "天")]
+        case .badge03, .badge04, .badge06, .badge07, .badge08, .badge10:
+            return [AchievementMetricProgressItem(value: current, goal: def.targetValue, unit: "次")]
+        case .badge05:
+            return [AchievementMetricProgressItem(value: current / 60, goal: def.targetValue / 60, unit: "分钟")]
+        case .badge09:
+            return [AchievementMetricProgressItem(value: current / 1_000, goal: def.targetValue / 1_000, unit: "公里")]
+        case .badge11:
+            return [AchievementMetricProgressItem(value: current, goal: def.targetValue, unit: "周")]
+        case .badge12:
+            return [
+                AchievementMetricProgressItem(value: evaluation.effectiveTrainingDays, goal: def.targetValue, unit: "天"),
+                AchievementMetricProgressItem(
+                    value: evaluation.distinctExerciseCount,
+                    goal: AchievementEngine.badge12MinimumDistinctExercises,
+                    unit: "种动作"
+                )
+            ]
+        case .badge13:
+            return [AchievementMetricProgressItem(value: current, goal: def.targetValue, unit: "枚")]
+        }
+    }
+
+    private static func resolveFeatured(
+        unlocked: Set<AchievementID>,
+        displayMode: BadgeDisplayMode
+    ) -> [AchievementID] {
+        switch displayMode {
+        case .automatic:
+            let ranked = unlocked.sorted { lhs, rhs in
+                let lStars = stars(for: AchievementCatalog.definition(for: lhs).rarity)
+                let rStars = stars(for: AchievementCatalog.definition(for: rhs).rarity)
+                if lStars != rStars { return lStars > rStars }
+                return lhs.rawValue > rhs.rawValue
+            }
+            return Array(ranked.prefix(maxEquippedBadges))
+        case .custom(let selection):
+            var available = unlocked
+            return Array(selection.filter { available.remove($0) != nil }.prefix(maxEquippedBadges))
+        }
+    }
+
     private func normalizedAccountID(_ raw: String) throws(TrainingFailure) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw .invalidInput }
@@ -216,6 +369,13 @@ actor LocalAchievementStore {
               Set(account.equippedBadges).count == account.equippedBadges.count,
               Set(account.equippedBadges).isSubset(of: account.unlocked) else {
             return false
+        }
+        if case .custom(let customIDs) = account.badgeDisplayMode {
+            guard customIDs.count <= maxEquippedBadges,
+                  Set(customIDs).count == customIDs.count,
+                  Set(customIDs).isSubset(of: account.unlocked) else {
+                return false
+            }
         }
         if let title = account.equippedTitle, !account.unlocked.contains(title) {
             return false

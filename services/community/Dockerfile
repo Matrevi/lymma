@@ -5,7 +5,7 @@ COPY runtime/requirements.lock runtime/
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r runtime/requirements.lock
 COPY runtime/__init__.py runtime/
 RUN mkdir /data && chown 10001:10001 /data
-COPY community/app.py community/store.py community/backup.py community/
+COPY community/app.py community/store.py community/backup.py community/seeds.py community/service.py community/routes.py community/
 USER 10001:10001
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "community.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]

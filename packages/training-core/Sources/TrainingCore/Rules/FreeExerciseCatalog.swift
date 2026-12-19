@@ -167,6 +167,46 @@ public enum FreeExerciseCatalog {
         return byUpstreamID[internalID]
     }
 
+    /// 解析任意合法动作标识（精编目录 18 项、v3 前端键或 887 上游全量库）为稳定的日记存储 `(id, version)`。
+    /// 若上游 ID 已映射到精编内部动作（如 `"Pushups"` -> `"push_up"`），自动规范化为内部 ID。
+    public static func canonicalJournalID(for rawID: String) -> (id: String, version: Int)? {
+        let trimmed = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let curated = ExerciseCatalog.definition(for: trimmed) {
+            return (curated.id, curated.version)
+        }
+        if let record = byUpstreamID[trimmed] {
+            if let mapped = record.mappedInternalDefinition {
+                return (mapped.id, mapped.version)
+            }
+            return (record.id, 1)
+        }
+        return nil
+    }
+
+    /// 校验 `(exerciseID, version)` 是否属于已支持的精编动作库或 887 离线动作全量库。
+    public static func supportsForJournal(_ rawID: String, version: Int = 1) -> Bool {
+        guard version > 0 else { return false }
+        if let curated = ExerciseCatalog.definition(for: rawID) {
+            return curated.version == version
+        }
+        if let record = byUpstreamID[rawID] {
+            if let mapped = record.mappedInternalDefinition {
+                return mapped.version == version
+            }
+            return version == 1
+        }
+        return false
+    }
+
+    /// 查找任意合法动作的主练 3D 肌群区（兼容精编库与 887 全量库）。
+    public static func primaryZone(for exerciseID: String) -> AvatarMuscleZone? {
+        if let curated = ExerciseCatalog.definition(for: exerciseID) {
+            return curated.primaryZone
+        }
+        return byUpstreamID[exerciseID]?.primaryZones.first
+    }
+
     /// 离线多条件筛选与搜索（支持器械、上游肌群名、6 大材质区、难度与中英文关键字）。
     public static func filter(
         equipment: EquipmentKind? = nil,

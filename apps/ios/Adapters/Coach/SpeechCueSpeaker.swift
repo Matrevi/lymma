@@ -16,7 +16,7 @@ protocol SpeechOutputPort: Sendable {
 /// - 发声期间短时压低背景音乐，结束、静音、阶段切换或停止时恢复；
 /// - 发声期间合并/忽略低优先级消息，高优先级提示可抢占当前播报；
 /// - 支持全局静音开关与用户不适自评一键熔断。
-actor SpeechCueSpeaker {
+actor SpeechCueSpeaker: PhoneCoachingSpeaker {
     private let output: any SpeechOutputPort
     private(set) var isMuted: Bool = false
     private(set) var userReportedDiscomfort: Bool = false

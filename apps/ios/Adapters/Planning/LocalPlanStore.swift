@@ -16,7 +16,7 @@ enum CartAddOutcome: Sendable, Equatable {
 
 /// 本机受保护原子存储：管理训练建档偏好、周计划（`weekly_plan.json`）与训练计划车（`workout_cart.json`）。
 /// 遵循「草案预览 -> 确认生效」与版本号乐观锁，绝不回写历史已完成组。
-actor LocalPlanStore {
+actor LocalPlanStore: PhonePlanStore {
     private static let currentSchema = 1
 
     private struct ProfileBox: Codable {
@@ -40,10 +40,26 @@ actor LocalPlanStore {
         var cart: TrainingCore.WorkoutCart
     }
 
+    private struct TrainingGoalsBox: Codable {
+        let schema: Int
+        let minWriterSchema: Int
+        var generation: Int64
+        var goals: TrainingGoalsRecord
+    }
+
+    private struct CalendarScheduleBox: Codable {
+        let schema: Int
+        let minWriterSchema: Int
+        var generation: Int64
+        var book: WorkoutScheduleBook
+    }
+
     private let folder: URL
     private var profileFile: URL { folder.appending(path: "training_profile.json") }
     private var weeklyPlanFile: URL { folder.appending(path: "weekly_plan.json") }
     private var cartFile: URL { folder.appending(path: "workout_cart.json") }
+    private var goalsFile: URL { folder.appending(path: "training_goals.json") }
+    private var calendarScheduleFile: URL { folder.appending(path: "calendar_schedule.json") }
 
     init(folder: URL = URL.applicationSupportDirectory.appending(path: "Plans")) {
         self.folder = folder
@@ -229,6 +245,152 @@ actor LocalPlanStore {
             highLoadZones48h: highLoadZones48h,
             unavailableEquipment: unavailableEquipment
         )
+    }
+
+    /// 整体替换购物车条目（供前端拖拽排序、组次微调后原子落盘）。
+    @discardableResult
+    func replaceCartItems(_ items: [PlanExerciseItem]) throws(TrainingFailure) -> WorkoutCart {
+        let currentBox: CartBox? = try readBox(from: cartFile)
+        var nextCart = currentBox?.cart ?? WorkoutCart()
+        if !items.isEmpty {
+            try WorkoutPlanEngine.validate(items.map { .add(weekday: nil, item: $0) })
+        }
+        nextCart.items = items
+        nextCart.revision += 1
+        try writeCart(nextCart, previousGeneration: currentBox?.generation ?? 0)
+        return nextCart
+    }
+
+    /// 清空训练计划车草稿。
+    @discardableResult
+    func clearCart() throws(TrainingFailure) -> WorkoutCart {
+        try replaceCartItems([])
+    }
+
+    // MARK: - v3 训练目标与日历级排课（P0-3）
+
+    /// 读取已确认保存的训练目标；未设置过时返回 `nil`（对齐 v3 `hasGoals` 语义，绝不虚构分母）。
+    func trainingGoals() throws(TrainingFailure) -> TrainingGoalsRecord? {
+        guard let box: TrainingGoalsBox = try readBox(from: goalsFile) else { return nil }
+        guard box.goals.isValid else { throw .damagedStore }
+        return box.goals
+    }
+
+    @discardableResult
+    func saveTrainingGoals(_ goals: TrainingGoalsRecord) throws(TrainingFailure) -> TrainingGoalsRecord {
+        guard goals.isValid else { throw .invalidInput }
+        let existingGen: Int64 = (try readBox(from: goalsFile) as TrainingGoalsBox?)?.generation ?? 0
+        let box = TrainingGoalsBox(
+            schema: Self.currentSchema,
+            minWriterSchema: Self.currentSchema,
+            generation: existingGen + 1,
+            goals: goals
+        )
+        try writeBox(box, to: goalsFile)
+        return goals
+    }
+
+    /// 读取日历级排课账本（按公历 `"YYYY-MM-DD"` 索引）。
+    func calendarSchedule() throws(TrainingFailure) -> WorkoutScheduleBook {
+        guard let box: CalendarScheduleBox = try readBox(from: calendarScheduleFile) else {
+            return WorkoutScheduleBook()
+        }
+        guard box.book.plans.allSatisfy({ key, plan in
+            key == plan.localDate && plan.normalized() == plan
+        }), box.book.removedDates.allSatisfy(CalendarDayPlan.isValidLocalDateKey) else {
+            throw .damagedStore
+        }
+        return box.book
+    }
+
+    func calendarPlan(for localDate: String) throws(TrainingFailure) -> CalendarDayPlan? {
+        guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
+        return try calendarSchedule().plans[localDate]
+    }
+
+    func isDateExplicitlyCleared(_ localDate: String) throws(TrainingFailure) -> Bool {
+        guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
+        return try calendarSchedule().removedDates.contains(localDate)
+    }
+
+    /// 批量原子保存一天或多天日历排课（自动规范化、移除同日清空墓碑，不触碰历史已完成组）。
+    @discardableResult
+    func saveCalendarPlans(_ plans: [CalendarDayPlan]) throws(TrainingFailure) -> WorkoutScheduleBook {
+        guard !plans.isEmpty else { throw .invalidInput }
+        let normalizedPlans: [CalendarDayPlan] = try plans.map { draft throws(TrainingFailure) in
+            guard let clean = draft.normalized() else { throw .invalidInput }
+            return clean
+        }
+
+        let currentBox: CalendarScheduleBox? = try readBox(from: calendarScheduleFile)
+        var book = try calendarSchedule()
+        for plan in normalizedPlans {
+            book.plans[plan.localDate] = plan
+            book.removedDates.remove(plan.localDate)
+        }
+        book.revision += 1
+
+        try writeBox(
+            CalendarScheduleBox(
+                schema: Self.currentSchema,
+                minWriterSchema: Self.currentSchema,
+                generation: (currentBox?.generation ?? 0) + 1,
+                book: book
+            ),
+            to: calendarScheduleFile
+        )
+        return book
+    }
+
+    /// 清空指定日期排课并记录删除墓碑，防止默认分化排课回填。
+    @discardableResult
+    func clearCalendarPlan(for localDate: String) throws(TrainingFailure) -> WorkoutScheduleBook {
+        guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
+        let currentBox: CalendarScheduleBox? = try readBox(from: calendarScheduleFile)
+        var book = try calendarSchedule()
+        book.plans[localDate] = nil
+        book.removedDates.insert(localDate)
+        book.revision += 1
+
+        try writeBox(
+            CalendarScheduleBox(
+                schema: Self.currentSchema,
+                minWriterSchema: Self.currentSchema,
+                generation: (currentBox?.generation ?? 0) + 1,
+                book: book
+            ),
+            to: calendarScheduleFile
+        )
+        return book
+    }
+
+    /// 将当前计划车直接保存到指定具体日期（`YYYY-MM-DD`），并清空购物车草稿。
+    @discardableResult
+    func commitCartToDate(
+        _ localDate: String,
+        title: String = "",
+        note: String = ""
+    ) throws(TrainingFailure) -> WorkoutScheduleBook {
+        guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
+        let cartBox: CartBox? = try readBox(from: cartFile)
+        let currentCart = cartBox?.cart ?? WorkoutCart()
+        guard !currentCart.items.isEmpty else { throw .invalidInput }
+
+        let dayPlan = CalendarDayPlan(
+            localDate: localDate,
+            title: title,
+            note: note,
+            items: currentCart.items,
+            isRestDay: false
+        )
+        let updatedBook = try saveCalendarPlans([dayPlan])
+
+        var clearedCart = currentCart
+        clearedCart.items = []
+        clearedCart.targetWeekday = nil
+        clearedCart.revision += 1
+        try writeCart(clearedCart, previousGeneration: cartBox?.generation ?? 0)
+        return updatedBook
     }
 
     // MARK: - Atomic Protected File Helpers

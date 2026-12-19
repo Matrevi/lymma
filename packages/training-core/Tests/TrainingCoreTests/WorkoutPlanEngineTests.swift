@@ -91,3 +91,52 @@ import TrainingCore
     #expect(deload.count == 1)
     #expect(deload[0].kind == .deloadProtection)
 }
+
+@Test func calendarDayPlanValidationAndWeeklyProposalMatchV3Rules() throws {
+    #expect(CalendarDayPlan.isValidLocalDateKey("2026-12-20"))
+    #expect(!CalendarDayPlan.isValidLocalDateKey("2026-02-30"))
+    #expect(!CalendarDayPlan.isValidLocalDateKey("2026/12/20"))
+
+    let goals3 = TrainingGoalsRecord(
+        dailyActiveKcalGoal: 600,
+        weeklyDaysGoal: 3,
+        splitCycle: [.chestAndShoulders, .backAndArms, .legs],
+        cycleStartDate: "2026-12-14"
+    )
+    #expect(goals3.isValid)
+    #expect(goals3.split == .three)
+
+    let invalidGoals = TrainingGoalsRecord(
+        dailyActiveKcalGoal: 0,
+        weeklyDaysGoal: 3,
+        splitCycle: [.legs, .legs, .backAndArms]
+    )
+    #expect(!invalidGoals.isValid)
+
+    let week = [
+        "2026-12-14", "2026-12-15", "2026-12-16",
+        "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"
+    ]
+    let proposal = try WorkoutPlanEngine.proposeCalendarWeek(weekDates: week, goals: goals3, startingFocus: .backAndArms)
+    #expect(proposal.count == 7)
+    #expect(proposal.filter { !$0.isRestDay }.count == 3)
+    #expect(proposal.first(where: { !$0.isRestDay })?.title == "背臂训练")
+
+    // 规范化将上游 Pushups 归一为 push_up，且拦截重复动作
+    let clean = CalendarDayPlan(
+        localDate: "2026-12-20",
+        title: " 胸部训练 ",
+        items: [PlanExerciseItem(exerciseID: "Pushups", targetSets: 4, targetRepsMin: 10, targetRepsMax: 12)]
+    ).normalized()
+    #expect(clean?.title == "胸部训练")
+    #expect(clean?.items.first?.exerciseID == "push_up")
+
+    let duplicateItems = CalendarDayPlan(
+        localDate: "2026-12-20",
+        items: [
+            PlanExerciseItem(exerciseID: "push_up", targetSets: 3),
+            PlanExerciseItem(exerciseID: "Pushups", targetSets: 3)
+        ]
+    ).normalized()
+    #expect(duplicateItems == nil)
+}

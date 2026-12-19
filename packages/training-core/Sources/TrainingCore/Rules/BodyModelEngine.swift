@@ -428,7 +428,7 @@ public enum BodyModelEngine {
             zoneSets[zone] = 0
         }
         for exerciseID in input.confirmedExerciseIDsLast48h {
-            if let zone = ExerciseCatalog.definition(for: exerciseID)?.primaryZone {
+            if let zone = FreeExerciseCatalog.primaryZone(for: exerciseID) {
                 zoneSets[zone, default: 0] += 1
             }
         }
@@ -480,5 +480,100 @@ public enum BodyModelEngine {
             leanBodyMassKg: leanMass,
             growth: input.growth
         )
+    }
+}
+
+// MARK: - 墨驰小屋状态派发器（P1-4，对齐 v3 `MochiRoomMoment`）
+
+/// 墨驰小屋光照时段（对齐 v3 `RoomLight`）。
+public enum MochiRoomLight: String, CaseIterable, Codable, Sendable, Equatable {
+    case day
+    case sunset
+    case night
+}
+
+/// 墨驰小屋 7 项互动活动（对齐 v3 `RoomActivity`）。
+public enum MochiRoomActivity: String, CaseIterable, Codable, Sendable, Equatable {
+    case mat
+    case stretch
+    case sleep
+    case weights
+    case game
+    case skip
+    case window
+}
+
+/// 后端派发给首页墨驰小屋的确定性场景快照。
+public struct MochiRoomMomentDecision: Sendable, Codable, Equatable {
+    public let light: MochiRoomLight
+    public let activity: MochiRoomActivity
+    public let reason: String
+
+    public init(light: MochiRoomLight, activity: MochiRoomActivity, reason: String) {
+        self.light = light
+        self.activity = activity
+        self.reason = reason
+    }
+}
+
+/// 结合本地小时、六维身体状态与当日训练计划，确定性派发墨驰小屋光照与活动。
+public enum MochiRoomDispatcher {
+    public static func resolve(
+        localHour: Int,
+        bodySnapshot: BodySnapshot? = nil,
+        hasPlannedWorkoutToday: Bool = false,
+        isRestDayToday: Bool = false,
+        hasCompletedWorkoutToday: Bool = false,
+        prefersCardioSkip: Bool = false
+    ) -> MochiRoomMomentDecision {
+        let hour = ((localHour % 24) + 24) % 24
+        let light: MochiRoomLight = switch hour {
+        case 7...16: .day
+        case 17...19: .sunset
+        default: .night
+        }
+
+        // 1. 深夜睡眠优先（22:00–06:59）
+        if hour < 7 || hour >= 22 {
+            return MochiRoomMomentDecision(light: light, activity: .sleep, reason: "night_rest")
+        }
+
+        // 2. 晨间伸展（07:00–07:59）
+        if hour == 7 {
+            return MochiRoomMomentDecision(light: light, activity: .stretch, reason: "morning_stretch")
+        }
+
+        // 3. 若用户当日已完成训练，展示垫上待机或窗边放松
+        if hasCompletedWorkoutToday {
+            let activity: MochiRoomActivity = hour >= 19 ? .window : .mat
+            return MochiRoomMomentDecision(light: light, activity: activity, reason: "post_workout_recovery")
+        }
+
+        // 4. 明确为计划休息日：午间/晚间展示轻松休闲活动，不催练
+        if isRestDayToday {
+            let activity: MochiRoomActivity = (12...13).contains(hour) || hour == 21 ? .game : .window
+            return MochiRoomMomentDecision(light: light, activity: activity, reason: "planned_rest_day")
+        }
+
+        // 5. 当日有待完成训练计划且处于常规锻炼黄金窗（17:00–18:59）
+        if hasPlannedWorkoutToday && (17...18).contains(hour) {
+            let activity: MochiRoomActivity = prefersCardioSkip ? .skip : .weights
+            return MochiRoomMomentDecision(light: light, activity: activity, reason: "planned_workout_window")
+        }
+
+        // 6. 结合桌宠情绪线索（若处于低能量或疲惫态则倾向窗边休息）
+        if let mood = bodySnapshot?.growth.postureMood,
+           mood == .exhausted || mood == .lowFuel {
+            return MochiRoomMomentDecision(light: light, activity: .window, reason: "gentle_recovery_cue")
+        }
+
+        // 7. 默认按 v3 常规作息回退
+        let fallbackActivity: MochiRoomActivity = switch hour {
+        case 8...11, 14...16: .mat
+        case 12...13, 21: .game
+        case 17...18: .weights
+        default: .window
+        }
+        return MochiRoomMomentDecision(light: light, activity: fallbackActivity, reason: "default_schedule")
     }
 }
