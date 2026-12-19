@@ -6,7 +6,7 @@
 
 [离线评审页](../../assets/previews/lymma-iphone/index.html)用于核对四个入口和关键转场。[首页效果图](../../assets/previews/lymma-iphone/lymma-home-overview.png)先由 ImageGen 同时生成浅深色。实际布局以 SwiftUI 模拟器截图为准，使用隔离日记、合成数值和虚构人物。见[生成提示词](../../assets/previews/lymma-iphone/prompts.md)、[摄影来源](../../assets/previews/lymma-iphone/photography.md)与[当前规格](pf-multisport-home.md)。
 
-本次 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[新版对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行各展示四个入口，先浅后深，第三行按有氧筛选、计划车末行、计次与核对排列。第四行展示窗边训练与晨跑的社区详情，第五行展示好友列表和约跑详情。参见[好友与社区规格](pf-community-feed.md#好友与社区)及[生成效果图](../../assets/previews/lymma-iphone/lymma-friends-community-design.png)。统一使用同一款模拟器的实际截图，避免用生成图替代运行结果。
+本次 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[新版对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行各展示四个入口，先浅后深，第三行按有氧筛选、计划车末行、计次与核对排列。第四行展示窗边训练与晨跑的社区详情，第五行展示好友列表和约跑详情。第六行展示[徽章库和单枚大图](pf-profile-showcase.md)的浅深色版本。参见[好友与社区规格](pf-community-feed.md#好友与社区)及[生成效果图](../../assets/previews/lymma-iphone/lymma-friends-community-design.png)。统一使用同一款模拟器的实际截图，避免用生成图替代运行结果。
 
 ## 行为与异常
 
@@ -16,9 +16,9 @@
 | 运动 | 跳绳、卷腹、弯举与卧推等动作使用独立图片。查看有氧筛选、部位筛选、计划车和周计划。 |
 | 相机与手记 | 选择具体项目后，标题与画面一致。高抬腿演示多人暂停和恢复，单臂划船验证切换动作。手记预览核对次数，不写入日记。支持保存的原有项目单独验证重试与数据恢复。 |
 | 社群 | 默认社区，左侧切换到好友。两列独立排布。点开不同帖子核对照片和全文。详情底部共用一条玻璃操作栏。取消发布不改变列表。 |
-| 我的 | 训练汇总由日记生成，编辑头像资料和装扮只影响本次会话。 |
+| 我的 | 右上角设置。昵称下左侧给形象留位，右侧三枚徽章叠放。点进图鉴再点单枚查看，关闭后回到原位置。训练汇总由日记生成，昵称和装扮只影响本次会话。 |
 
-底栏使用系统 TabView，各入口独立维护导航。玻璃只用于导航和操作，正文使用实底。旧系统和降低透明度时保留按钮功能。辅助大字允许卡片增高。空白角色区不进入读屏，天气没有按钮或滑杆。照片与文字分开排版。
+底栏使用系统 TabView，各入口独立维护导航。玻璃只用于导航和操作，正文使用实底。旧系统和降低透明度时保留按钮功能。辅助大字允许卡片增高。首页空白角色区不进入读屏，「我的」形象窗口仅读标题，天气没有按钮或滑杆。照片与文字分开排版。
 
 ## 验收条件
 
@@ -41,3 +41,7 @@ iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，�
 ### 好友与社区复核
 
 2026-12-19，替换原分区截图。iPhone 17e（iOS 27.3）模拟器采集了社区、好友、窗边训练、江边晨跑、好友约跑五个画面的浅深色版本。将[好友](../../assets/previews/lymma-iphone/lymma-friends.png)与[社区](../../assets/previews/lymma-iphone/lymma-community.png)并排核对，标题位置和首图起点一致。深色的[好友动态](../../assets/previews/lymma-iphone/lymma-friends-dark.png)与[约跑详情](../../assets/previews/lymma-iphone/lymma-friends-story-dark.png)保留照片原色。WebKit 离线逐张验证 20 个入口，加载、放大、上一张、下一张与关闭均通过。
+
+### 我的与徽章库复核
+
+2026-12-19，以[四屏效果图](../../assets/previews/lymma-iphone/lymma-profile-design.png)为参照，更新 iPhone 17e（iOS 27.3）模拟器的[浅色个人页](../../assets/previews/lymma-iphone/lymma-profile.png)与[深色个人页](../../assets/previews/lymma-iphone/lymma-profile-dark.png)。补充徽章库和单枚大图的浅深色截图，来源为 `FrontendTests.testProfileShowcase` 的 XCTest 附件。WebKit 离线加载全部 24 张截图，逐张核对放大、前后切换和关闭均通过。详细范围见[我的形象与徽章库](pf-profile-showcase.md)。

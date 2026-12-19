@@ -7,6 +7,7 @@
 | `assets/` 根目录 | [项目 Logo](../AGENTS.md)，如 `lymma-logo-master.svg`、`lymma-logo-icon.png` |
 | [`badges/`](badges/README.md) | 平台与开发工具徽章 |
 | [`previews/`](previews/training-preview.svg) | 首页与设计文档共用的训练界面示意图 |
+| [iPhone 运动徽章](../apps/ios/Resources/Achievements.xcassets/lymma-sport-badges.imageset/lymma-sport-badges.png) | [「我的」与徽章库](previews/lymma-iphone/lymma-profile-design.png)共用的 12 枚图案，见[生成与切片说明](previews/lymma-iphone/prompts.md#我的形象与徽章库) |
 | [iPhone 首页浅深色稿](previews/lymma-iphone/lymma-home-overview.png) | [首页概览](../docs/specs/pf-home-overview.md)与[生成提示词](previews/lymma-iphone/prompts.md) |
 | [iPhone 界面评审稿](previews/lymma-iphone/index.html) | 首页、运动、社群、我的。可离线查看模拟器截图和浅深色效果图，见[设计交接与验证](../docs/specs/pf-iphone-design-preview.md) |
 | [黄橙色卡](previews/warm-palette.svg) | 白底训练界面与手表黑底示例，见[配色规范与色值对照](../docs/specs/warm-palette.md) |

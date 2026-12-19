@@ -184,5 +184,5 @@ final class FrontendSession {
 }
 
 enum PhoneRoute: Hashable {
-    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings
+    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges
 }

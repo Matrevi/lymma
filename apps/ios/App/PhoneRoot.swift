@@ -139,6 +139,7 @@ struct PhoneRoot: View {
         case .wardrobe: OutfitPreview()
         case .privacy: PrivacyView()
         case .settings: PreferencesView()
+        case .badges: BadgeLibrary()
         }
     }
 

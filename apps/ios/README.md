@@ -10,6 +10,14 @@
 - 首页调节图标进入训练目标，大卡读数仍可单独编辑。我的头像右下角可编辑昵称。静音随取景区显示，次数和暂停原因保留实底。
 - 自定义操作使用[操作面组件](Features/DesignSystem/ActionSurface.swift)。新系统按背景选择原生玻璃，旧系统、降低透明度和增强对比度保留实底与同一套操作。不在系统栏、分段选择器或表单外另加材质。
 
+## 我的形象与徽章
+
+[交互规格](../../docs/specs/pf-profile-showcase.md) · [浅深色对照稿](../../assets/previews/lymma-iphone/lymma-profile-design.png) · [我的](Features/Profile/ProfileView.swift) · [徽章库](Features/Profile/BadgeLibrary.swift)
+
+- 右上角保留设置。昵称下的两个方格随辅助大字改为上下排列。左侧预留桌宠模型的展示位置，仅显示标题与落地阴影。装扮仍从下方列表进入。
+- 右侧叠放图鉴前三枚。点整个方格进入徽章库，点单枚可放大查看，关闭回到原处。图案与名称来自本机图鉴，不包含获得状态、发奖逻辑或个人数据。
+- [徽章图集](Resources/Achievements.xcassets/lymma-sport-badges.imageset/lymma-sport-badges.png)按行排列，三列四行。更换图集时同步核对 `ProfileBadge` 顺序和裁切区域，详见[视觉交接](../../assets/previews/lymma-iphone/prompts.md#我的形象与徽章库)。
+
 ## 社群训练分享
 
 [交互规格](../../docs/specs/pf-community-feed.md#好友与社区) · [浅深色对照稿](../../assets/previews/lymma-iphone/lymma-friends-community-design.png) · [社群入口](Features/Community/CommunityView.swift)

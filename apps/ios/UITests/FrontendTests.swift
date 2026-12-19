@@ -262,6 +262,59 @@ final class FrontendTests: XCTestCase {
         XCTAssertEqual(card.frame.minY, before, accuracy: 3)
     }
 
+    @MainActor func testProfileShowcase() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["我的"].tap()
+        let badges = app.buttons["profileBadges"]
+        guard badges.waitForExistence(timeout: 5) else {
+            XCTFail("没有找到徽章库入口")
+            return
+        }
+        let slot = app.descendants(matching: .any)["profileAvatarSlot"].firstMatch
+        let identity = app.buttons["profileIdentity"]
+        XCTAssertTrue(identity.isHittable)
+        XCTAssertLessThan(identity.frame.maxY, slot.frame.minY)
+        XCTAssertEqual(slot.label, "我的形象")
+        XCTAssertFalse(app.buttons["我的形象"].exists)
+        XCTAssertEqual(slot.frame.width, slot.frame.height, accuracy: 1)
+        XCTAssertEqual(badges.frame.width, badges.frame.height, accuracy: 1)
+        XCTAssertEqual(slot.frame.width, badges.frame.width, accuracy: 1)
+        if slot.frame.width < app.frame.width / 2 {
+            XCTAssertEqual(slot.frame.minY, badges.frame.minY, accuracy: 1)
+            XCTAssertLessThan(slot.frame.maxX, badges.frame.minX)
+        } else {
+            XCTAssertLessThan(slot.frame.maxY, badges.frame.minY)
+        }
+        capture(app, "profile")
+        if !badges.isHittable { app.swipeUp() }
+        badges.tap()
+        XCTAssertTrue(app.navigationBars["徽章库"].waitForExistence(timeout: 4))
+        capture(app, "badges")
+        for title in ["初露锋芒", "冲过终点"] {
+            let tile = app.buttons[title]
+            for _ in 0..<10 {
+                if tile.exists && tile.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(tile.isHittable)
+            XCTAssertGreaterThanOrEqual(tile.frame.height, 44)
+            tile.tap()
+            let close = app.buttons["closeBadge"]
+            XCTAssertTrue(close.waitForExistence(timeout: 4))
+            XCTAssertTrue(app.staticTexts[title].exists)
+            if title == "初露锋芒" { capture(app, "badge") }
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(tile.isHittable)
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+        let settings = app.buttons["profileSettings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 4))
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 4))
+    }
+
     @MainActor func testCommunityAndProfile() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
