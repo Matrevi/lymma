@@ -7,6 +7,7 @@ struct CommunityDetail: View {
     @Environment(\.dynamicTypeSize) private var size
     @State private var writing = false
     @State private var added: UUID?
+    private var following: Bool { session.followedAuthors.contains(post.author) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -57,6 +58,23 @@ struct CommunityDetail: View {
                 HStack(spacing: 8) {
                     PostAvatar(author: post.author, size: 32)
                     Text(post.author.name).font(.headline).lineLimit(1)
+                }
+            }
+            if !post.author.isLocal {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        if following { session.followedAuthors.remove(post.author) }
+                        else { session.followedAuthors.insert(post.author) }
+                    } label: {
+                        if size >= .xxLarge {
+                            Image(systemName: following ? "person.badge.minus" : "person.badge.plus")
+                        } else {
+                            Text(following ? "已关注" : "关注")
+                        }
+                    }
+                    .accessibilityIdentifier("followAuthor")
+                    .accessibilityLabel(following ? "取消关注" : "关注作者")
+                    .accessibilityAddTraits(following ? .isSelected : [])
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

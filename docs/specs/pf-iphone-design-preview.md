@@ -6,11 +6,11 @@
 
 [离线评审页](../../assets/previews/lymma-iphone/index.html)用于核对四个入口和关键转场。[首页效果图](../../assets/previews/lymma-iphone/lymma-home-overview.png)先由 ImageGen 同时生成浅深色。实际布局以 SwiftUI 模拟器截图为准，使用隔离日记、合成数值和虚构人物。见[生成提示词](../../assets/previews/lymma-iphone/prompts.md)、[摄影来源](../../assets/previews/lymma-iphone/photography.md)与[当前规格](pf-multisport-home.md)。
 
-本次 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[新版对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行各展示四个入口，先浅后深，第三行按有氧筛选、计划车末行、计次与核对排列。第四行展示窗边训练与晨跑的社区详情，第五行展示好友列表和约跑详情。第六行展示[徽章库和单枚大图](pf-profile-showcase.md)的浅深色版本。参见[好友与社区规格](pf-community-feed.md#好友与社区)及[生成效果图](../../assets/previews/lymma-iphone/lymma-friends-community-design.png)。统一使用同一款模拟器的实际截图，避免用生成图替代运行结果。
+[Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[首页与运动对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行展示四个入口，先浅后深，第三行展示有氧筛选、计划车末行、计次与核对。接下来按帖子详情、关注列表与约跑、圈子目录与圈内分享、[徽章库和单枚大图](pf-profile-showcase.md)排列。社群见[三分区规格](pf-community-feed.md#关注推荐与圈子)及[效果图](../../assets/previews/lymma-iphone/lymma-community-circles-design.png)。统一使用同一款模拟器的运行截图。
 
 [饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。该稿从评审页顶部独立打开，下方的四入口实测截图仍对应当前应用。
 
-[设置概念稿](../../assets/previews/lymma-iphone/lymma-settings-design.png)展示三组七个入口与外观选择器。[第七至第十行](../../assets/previews/lymma-iphone/index.html#settings)按总览、外观、通用、训练、饮食、社群、隐私与关于排列，每个页面各含浅深色实测截图，详见[分级设置](pf-settings.md)。
+[设置概念稿](../../assets/previews/lymma-iphone/lymma-settings-design.png)展示三组七个入口与外观选择器。[设置区](../../assets/previews/lymma-iphone/index.html#settings)按总览、外观、通用、训练、饮食、社群、隐私与关于排列，每个页面各含浅深色实测截图，详见[分级设置](pf-settings.md)。
 
 ## 行为与异常
 
@@ -21,7 +21,7 @@
 | 首页 | 顶部显示当天日期和星期。通栏能量环下方左列为只读天气（左图标、右温度与状况）和今日训练，右列留给角色。周环显示已确认天数。 |
 | 运动 | 跳绳、卷腹、弯举与卧推等动作使用独立图片。查看有氧筛选、部位筛选、计划车和周计划。 |
 | 相机与手记 | 选择具体项目后，标题与画面一致。高抬腿演示多人暂停和恢复，单臂划船验证切换动作。手记预览核对次数，不写入日记。支持保存的原有项目单独验证重试与数据恢复。 |
-| 社群 | 默认社区，左侧切换到好友。两列独立排布。点开不同帖子核对照片和全文。详情底部共用一条玻璃操作栏。取消发布不改变列表。 |
+| 社群 | 推荐初始选中。可切换关注或圈子，进入运动员和运动项目圈。点帖核对照片、全文与关注状态。详情底部共用一条玻璃操作栏。取消发布不改变列表。 |
 | 我的 | 右上角设置。昵称下左侧给形象留位，右侧三枚徽章叠放。点进图鉴再点单枚查看，关闭后回到原位置。训练汇总由日记生成，昵称和装扮只影响本次会话。 |
 
 底栏使用系统 TabView，各入口独立维护导航。玻璃只用于导航和操作，正文使用实底。旧系统和降低透明度时保留按钮功能。辅助大字允许卡片增高。首页空白角色区不进入读屏，「我的」形象窗口仅读标题，天气没有按钮或滑杆。照片与文字分开排版。
@@ -33,6 +33,12 @@
 - 不提交个人照片、设备信息、日记文件或签名材料。
 
 ## 执行记录
+
+### 关注、推荐与圈子复核
+
+2026-12-19，通过 `xcrun xcresulttool export attachments` 从 iPhone 17e（iOS 27.3）的隔离测试导出 18 张浅深色截图。更新推荐、关注、三篇详情、设置总览与社群设置，增加[圈子目录](../../assets/previews/lymma-iphone/index.html#circles)和[短跑圈](../../assets/previews/lymma-iphone/lymma-circle-feed-dark.png)。WebKit 逐一核对 44 张实测图的加载、打开、前后切换与关闭。全部为 1170 × 2532，七个参考链接也能离线打开。ImageGen 概念稿与实测截图单独展示。交互结果见[三分区验证](pf-community-feed.md#三分区验证)。
+
+### 首页与操作层复核
 
 2026-12-18，原静态分镜由[多运动首页](pf-multisport-home.md#执行记录)的浅深色概念稿和隔离模拟器截图替代。图集来源与项目边界已同步到素材说明。
 

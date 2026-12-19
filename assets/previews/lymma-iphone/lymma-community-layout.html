@@ -72,11 +72,12 @@
 <main>
     <section>
         <div class="row"><h1>帖子尺寸与排布</h1><button type="reset" form="controls">重置</button></div>
-        <p class="intro">选「好友」，把首图改成 3∶2。看看第三篇移到了哪里。</p>
+        <p class="intro">选「关注」，把首图改成 3∶2。看看第三篇移到了哪里。</p>
         <form id="controls">
             <div class="segments" role="radiogroup" aria-label="选择分区">
-                <label><input type="radio" name="scope" value="friends"><span>好友</span></label>
-                <label><input type="radio" name="scope" value="community" checked><span>社区</span></label>
+                <label><input type="radio" name="scope" value="friends"><span>关注</span></label>
+                <label><input type="radio" name="scope" value="community" checked><span>推荐</span></label>
+                <label><input type="radio" name="scope" value="circle"><span>圈子</span></label>
             </div>
             <div>
                 <div class="row"><label for="width">可用宽度</label><output id="value" for="width"></output></div>
@@ -123,6 +124,12 @@ const templates = {
         ['抱石', '抱石，终于摸到顶了', 0.9, 'outdoor', 1],
         ['游泳', '下班后，游了 800 米', 1.35, 'outdoor', 2]
     ],
+    circle: [
+        ['短跑', '今天只跑了直道', 1, 'athletes', 2],
+        ['接力训练', '交接棒，终于没回头', 0.9, 'athletes', 0],
+        ['接力棒', '第一次跑第二棒，\n鞋带系了两遍', 0.9, 'circles', 0],
+        ['起跑器', '六点的第一道', 1.35, 'circles', 1]
+    ],
     friends: [
         ['约跑', '边聊边跑，\n五公里', 0.8, 'friends', 0],
         ['乒乓球', '今晚球台见', 1.35, 'friends', 1],
@@ -150,11 +157,13 @@ function photo(width, height, album, tile, unknown) {
     if (tile === null) {
         img.style.cssText = 'width:100%;height:100%;object-fit:cover';
     } else {
-        // 与 PostPhoto 一样先定位到 2 × 2 图集中的单张照片，再等比居中。
+        // 与 PostPhoto 一样先按行列定位到单张照片，再等比居中。
+        const [columns, rows] = album === 'circles' ? [4, 3] : [2, 2];
         const side = 1.02 * Math.max(width, height);
-        img.style.width = img.style.height = (2 * side) + 'px';
-        img.style.left = ((width - side) / 2 - (tile % 2) * side) + 'px';
-        img.style.top = ((height - side) / 2 - Math.floor(tile / 2) * side) + 'px';
+        img.style.width = (columns * side) + 'px';
+        img.style.height = (rows * side) + 'px';
+        img.style.left = ((width - side) / 2 - (tile % columns) * side) + 'px';
+        img.style.top = ((height - side) / 2 - Math.floor(tile / columns) * side) + 'px';
     }
     box.append(img);
     return box;

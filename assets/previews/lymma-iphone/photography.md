@@ -1,6 +1,31 @@
 # Lymma · iPhone 前端摄影
 
-以下七份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
+以下九份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
+
+## [lymma-posts-circles](../../../apps/ios/Resources/Photography.xcassets/lymma-posts-circles.imageset/lymma-posts-circles.png)
+
+四列三行，每两张图属于同一个圈子。按行分别为短跑与攀岩、夜跑与骑行、球拍与居家力量。合成场景只用来展示训练分享。
+
+```text
+Use case: a digital PHOTO ATLAS for a sports community iOS app. Wide LANDSCAPE exact 4:3 image containing a strict grid of 12 individual, square high-end photorealistic amateur sports photographs. FOUR COLUMNS by THREE ROWS. Exactly FOUR equal SQUARE photographs per row and THREE photos per column. Each individual tile has a centered main subject. FULL BLEED to every edge. All cuts are straight at 25%, 50%, 75% of width and 33.33%, 66.67% of height. Absolutely NO margins, no lines, no gutters, no grille, no typography, no graphics, no captions, no letters or numbers, no watermarks, no logos. No public figures. Candid natural photography by athletic adult hobbyists, with warm late-afternoon sunlight, richly contrasting night lighting, natural colors, a mix of fascinating details, long landscape views and people in action; premium, editorial photography faithful to a real camera. Fully clothed adults only. People are anonymous, seen from behind or far away. Do NOT print text. Each of these twelve different photographs must appear once in the correct place.
+ROW ONE from left to right, FOUR IMAGE TILES: 1) Close overhead of a pair of bright lemon yellow track spikes and a silver relay baton resting on red synthetic running track with diagonal white lane stripes; 2) Sunlit outdoor red track curving through an empty athletics stadium, white lines and long shadows, foreground a low silver starting block for sprinting, ground-level shot; 3) Rock climber's chalk-white hands applying powder from a deep blue chalk bag, black t-shirt cropped close, backlit cloud of white chalk dust; 4) Whole indoor climbing boulder gym with angular pale plywood walls and vivid blue and pink colored holds, one distant adult wearing a mustard T-shirt ascending seen from behind.
+ROW TWO from left to right, FOUR MORE SQUARE IMAGES: 5) Group of four adult friends in light sporty tops jogging away from camera under warm lamplight beside a river at blue hour with a city skyline in the distance; 6) Night running path in tree lined urban park, wet glowing pavement under golden lamps after rain, evening silhouettes; 7) Wide dramatic view of three tiny road cyclists descending a winding green mountain pass on a sunny day, blue sky; 8) Close-up of a beautiful sky-blue road bike frame with white water bottle, sunlight casting thin long spoke shadows on the ground, cropped detailed still life.
+ROW THREE from left to right, FINAL FOUR IMAGES: 9) Candid high-contrast indoor table tennis court, adult with red shirt and black shorts in an athletic stance seen from the back returning a ball, blue table and net; 10) White feather shuttlecock and cobalt blue strung badminton racket laid on a turquoise indoor court floor with white diagonal lines, beautiful afternoon light; 11) Sunlit home gym still life, dark kettlebell and a coiled yellow resistance band on a neutral woven rug, wooden floor, big leafy houseplant; 12) Adult Asian man in black T-shirt doing a push-up on a dark exercise mat in a small warm home living room with sun streaming in, side view showing whole straight body in plank pose.
+Ensure EXACTLY 12 DISTINCT SQUARE IMAGES in 4 uniform columns and 3 even rows with no gaps or borders.
+```
+
+## [lymma-posts-athletes](../../../apps/ios/Resources/Photography.xcassets/lymma-posts-athletes.imageset/lymma-posts-athletes.png)
+
+上排为短跑和攀岩圈入口与头像，下排为两人运动中的照片。四格按行读取。两位运动员均为虚构。
+
+```text
+Use case: photorealistic magazine sports photos for a native fitness community. Generate one SQUARE PHOTO CONTACT SHEET of EXACTLY four separate, equal square color sports photographs in precise 2x2 grid, all full bleed with exactly straight cuts at x=50%, y=50%, no borders, no gutters, no lines and no captions or logos. Four images occupy every pixel edge to edge. Authentic, sunny and energetic, beautiful skin tones and realistic hands, warm film editorial, sharp details, natural candid human moments, adult fictional amateur athletes. Images are independent with DIFFERENT compositions and gestures, never looking like a mood board. Left column depicts the same fictional 27 year old East Asian man twice, right column depicts the same fictional 26 year old East Asian woman twice. Fully clothed adults. No recognizable person.
+TOP LEFT square: eye-catching candid waist-up athletic action portrait of a young adult Chinese man, short messy black hair, black sleeveless running singlet with golden side inserts. Intensely focused as he jogs on a red running track, photographed from slightly in front, head around x50% y35% within that square, side light on cheek, blurred green leafy trees, warm light.
+TOP RIGHT square: joyful candid waist-up portrait of an adult Chinese female climber wearing a muted dark teal sleeveless athletic top, hair in loose black ponytail, smiling in profile, looking up toward an orange hold on a pale wood indoor bouldering wall with some purple and yellow holds. One hand on the climbing wall. A medium closeup lifestyle photograph, head around x45% y38% within that square.
+BOTTOM LEFT square: wide training photo of the very same man in black and gold kit now seen from side doing sprint drills mid-stride at the red outdoor track, full body captured in motion, beautiful angled white lane lines, low angle view, sunset. Whole body, no crop near face.
+BOTTOM RIGHT square: wide training photo of the same woman wearing a dark teal exercise top and long tan climbing pants, bright shoes tackling an interesting indoor bouldering route, full-body mid-climb seen from behind at an oblique angle on a wall made of blond plywood with violet, orange and yellow holds. Chalked fingers on hold; thoughtful natural limb placement. No harness because this is indoor bouldering right above the mat.
+Exactly four equal square images, two by two, no extra inset, text, watermark or framing anywhere.
+```
 
 ## [lymma-exercises](../../../apps/ios/Resources/Photography.xcassets/lymma-exercises.imageset/lymma-exercises.png)
 
@@ -50,7 +75,7 @@ Create ONE original high-resolution square 1:1 PHOTOGRAPHIC contact sheet for lo
 
 ## 社群头像与显示方式
 
-十二个头像取自仓库的[角色素材](../../avatars/README.md)，编号 01 到 12。手机资源目录使用同名原图，个人发帖沿用「我的」中的照片。每张训练图集在运行时按象限读取，按各帖构图等比裁切。列表和详情共用封面，发帖选图时才以正方形显示。没有读取用户相册。
+十二个头像取自仓库的[角色素材](../../avatars/README.md)，编号 01 到 12。两位运动员使用上方运动员图集。个人发帖沿用「我的」中的照片。手机端按各图集的行列定位正方形单格。列表和详情共用封面构图，发帖选图和圈子入口展示方形缩略图。没有读取用户相册。
 
 ## [lymma-posts-friends](../../../apps/ios/Resources/Photography.xcassets/lymma-posts-friends.imageset/lymma-posts-friends.png)
 

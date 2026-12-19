@@ -2,7 +2,7 @@ import SwiftUI
 
 struct CommunityComposer: View {
     let author: PostAuthor
-    let scope: CommunityScope
+    let scope: CommunityFeed
     let add: (CommunityPost) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft = PostDraft()
@@ -75,7 +75,7 @@ struct CommunityComposer: View {
 
     private var covers: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            LazyHStack(spacing: 8) {
                 ForEach(TrainingCover.allCases, id: \.self) { cover in
                     let selected = draft.cover == cover
                     Button { draft.cover = selected ? nil : cover } label: {

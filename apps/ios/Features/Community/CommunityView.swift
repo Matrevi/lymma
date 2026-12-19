@@ -3,25 +3,34 @@ import SwiftUI
 struct CommunityView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
-    @State var scope: CommunityScope = .community
+    @State var scope: CommunityScope = .recommended
     @State private var composing = false
     @State private var bookmarksOnly = false
-    @State private var position = ScrollPosition(edge: .top)
-    @State private var readingOffset: CGFloat = 0
-
-    private var posts: [CommunityPost] {
-        session.posts.filter { $0.scope == scope && (!bookmarksOnly || $0.bookmarked) }
-    }
+    @State private var joinedOnly = false
+    @Environment(\.colorScheme) private var colors
 
     var body: some View {
         VStack(spacing: 0) {
             feedControls
-            feed
+            if scope == .circles {
+                CircleDirectory(joinedOnly: $joinedOnly)
+            } else {
+                CommunityFeedView(scope: scope == .following ? .following : .recommended,
+                                  composing: $composing, bookmarksOnly: $bookmarksOnly,
+                                  showRecommendations: scope == .following ? { scope = .recommended } : nil)
+            }
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: session.preferences.community) {
+            scope = session.preferences.community
+        }
+        .navigationDestination(for: TrainingCircle.self) { circle in
+            CircleDetail(circle: circle)
+                .toolbar(.visible, for: .navigationBar)
+        }
         .navigationDestination(for: String.self) { id in
-            // 详情中取消收藏后仍可读完这条分享，返回时再看到筛选结果。
+            // 取消关注或收藏后仍可读完详情，返回时再看到筛选结果。
             if let post = session.posts.first(where: { $0.id == id }) {
                 CommunityDetail(post: post)
                     .toolbar(.visible, for: .navigationBar)
@@ -29,14 +38,96 @@ struct CommunityView: View {
         }
     }
 
-    private var feed: some View {
+    private var feedControls: some View {
+        HStack(spacing: 12) {
+            Picker("内容范围", selection: $scope) {
+                ForEach(CommunityScope.allCases, id: \.self) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .adaptiveSegments(size)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if scope == .circles {
+                Button { joinedOnly.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: joinedOnly ? "person.2.fill" : "person.2")
+                        if size < .xxLarge { Text("已加入").font(.subheadline.weight(.medium)) }
+                    }
+                    .frame(width: 100, height: 44)
+                    .contentShape(Capsule())
+                }
+                .accessibilityIdentifier("joinedOnly")
+                .accessibilityLabel("只看已加入的圈子")
+                .accessibilityAddTraits(joinedOnly ? .isSelected : [])
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .actionSurface(tint: joinedOnly ? Palette.sun : nil, interactive: true)
+                .foregroundStyle(joinedOnly ? Palette.ink : (colors == .dark ? Palette.sun : Palette.amber))
+            } else {
+                FeedActions(composing: $composing, bookmarksOnly: $bookmarksOnly)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8).padding(.bottom, 12)
+    }
+}
+
+struct FeedActions: View {
+    @Binding var composing: Bool
+    @Binding var bookmarksOnly: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                bookmarksOnly.toggle()
+            } label: {
+                Image(systemName: bookmarksOnly ? "bookmark.fill" : "bookmark")
+                    .frame(width: 48, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("只看收藏")
+            .accessibilityIdentifier("bookmarksOnly")
+            .accessibilityAddTraits(bookmarksOnly ? .isSelected : [])
+
+            Button { composing = true } label: {
+                Label("撰写动态", systemImage: "plus").labelStyle(.iconOnly)
+                    .frame(width: 48, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("newPost")
+        }
+        .font(.title3)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 2)
+        .actionSurface()
+    }
+}
+
+struct CommunityFeedView: View {
+    let scope: CommunityFeed
+    @Binding var composing: Bool
+    @Binding var bookmarksOnly: Bool
+    var showRecommendations: (() -> Void)?
+    @Environment(FrontendSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var size
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var readingOffset: CGFloat = 0
+
+    var body: some View {
         ScrollView {
             Group {
-                let visible = posts
+                let visible = session.posts(in: scope, bookmarksOnly: bookmarksOnly)
                 if visible.isEmpty {
-                    ContentUnavailableView(bookmarksOnly ? "暂无收藏" : "暂无动态",
-                                           systemImage: bookmarksOnly ? "bookmark" : "text.bubble")
-                        .padding(.top, 56)
+                    ContentUnavailableView {
+                        Label(bookmarksOnly ? "暂无收藏" : "暂无动态",
+                              systemImage: bookmarksOnly ? "bookmark" : "text.bubble")
+                    } actions: {
+                        if bookmarksOnly {
+                            Button("查看全部") { bookmarksOnly = false }
+                        } else if let showRecommendations {
+                            Button("去看推荐", action: showRecommendations)
+                        }
+                    }
+                    .padding(.top, 56)
                 } else {
                     CommunityGrid(singleColumn: session.preferences.singleColumn || size >= .xxLarge) {
                         ForEach(visible) { post in
@@ -56,9 +147,6 @@ struct CommunityView: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { previous, current in
             if current > previous { position.scrollTo(y: readingOffset) }
         }
-        .onChange(of: session.preferences.community) {
-            scope = session.preferences.community
-        }
         .onChange(of: scope) { showFirstPost() }
         .onChange(of: bookmarksOnly) { showFirstPost() }
         .sheet(isPresented: $composing) {
@@ -73,43 +161,6 @@ struct CommunityView: View {
     private func showFirstPost() {
         readingOffset = 0
         position.scrollTo(edge: .top)
-    }
-
-    private var feedControls: some View {
-        HStack(spacing: 12) {
-            Picker("内容范围", selection: $scope) {
-                ForEach(CommunityScope.allCases, id: \.self) { item in
-                    Text(item.rawValue).tag(item)
-                }
-            }
-            .adaptiveSegments(size)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack(spacing: 0) {
-                Button {
-                    bookmarksOnly.toggle()
-                } label: {
-                    Image(systemName: bookmarksOnly ? "bookmark.fill" : "bookmark")
-                        .frame(width: 48, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel(bookmarksOnly ? "查看全部" : "只看收藏")
-                .accessibilityIdentifier("bookmarksOnly")
-                .accessibilityAddTraits(bookmarksOnly ? .isSelected : [])
-
-                Button { composing = true } label: {
-                    Label("撰写动态", systemImage: "plus").labelStyle(.iconOnly)
-                        .frame(width: 48, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("newPost")
-            }
-            .font(.title3)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, 2)
-            .actionSurface()
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8).padding(.bottom, 12)
     }
 }
 

@@ -24,42 +24,94 @@ import UIKit
     let stories = CommunityPost.samples
     #expect(Set(stories.map(\.id)).count == stories.count)
     #expect(Set(stories.compactMap(\.cover)).count == stories.count)
-    #expect(CommunityScope.allCases.map(\.rawValue) == ["好友", "社区"])
-    let friends = stories.filter { $0.scope == .friends }
-    #expect(!friends.isEmpty && friends.allSatisfy { $0.author.isMutual })
-    #expect(stories.filter { $0.scope == .community }.allSatisfy { !$0.author.isMutual })
-    #expect(Set(friends.map { $0.author.name }).count < friends.count)
+    #expect(CommunityScope.allCases.map(\.rawValue) == ["关注", "推荐", "圈子"])
+    let session = FrontendSession()
+    let following = session.posts(in: .following)
+    #expect(following.count == 7)
+    #expect(Set(following.map(\.author.name)) == ["叶子", "吉米", "老陈"])
+    #expect(session.posts(in: .recommended).count == 10)
     for group in Dictionary(grouping: stories, by: { $0.author.name }).values {
-        #expect(Set(group.map { $0.author.avatar }).count == 1)
+        #expect(Set(group.map(\.author)).count == 1)
     }
-    for scope in CommunityScope.allCases {
-        let group = stories.filter { $0.scope == scope }
+    for group in [following, session.posts(in: .recommended)] {
         #expect(Set(group.map { $0.author.name }).count > 1)
         #expect(group.contains { ($0.cover?.ratio ?? 1) < 1 })
         #expect(group.contains { ($0.cover?.ratio ?? 1) > 1 })
     }
     for story in stories {
         let cover = try #require(story.cover)
-        let avatar = try #require(story.author.avatar)
-        #expect(UIImage(named: cover.source.name) != nil)
-        #expect(UIImage(named: "avatar-community-" + avatar) != nil)
+        let source = cover.source
+        let image = try #require(UIImage(named: source.name))
+        if let tile = source.tile {
+            #expect((0..<(source.rows * source.columns)).contains(tile))
+            let width = image.size.width / CGFloat(source.columns)
+            let height = image.size.height / CGFloat(source.rows)
+            #expect(abs(width - height) < 1)
+        }
+        if let avatar = story.author.avatar {
+            #expect(UIImage(named: "avatar-community-" + avatar) != nil)
+        } else {
+            let portrait = try #require(story.author.portrait)
+            #expect(UIImage(named: portrait.source.name) != nil)
+        }
         #expect(!story.title.isEmpty && !story.text.isEmpty)
     }
+}
+
+@MainActor @Test func followingAnAuthorDoesNotMoveOrDuplicateTheirStories() throws {
+    let session = FrontendSession()
+    let recommended = session.posts(in: .recommended)
+    let first = try #require(recommended.first)
+    session.followedAuthors.insert(first.author)
+    #expect(session.posts(in: .following).filter { $0.author == first.author }.map(\.id) == ["studio", "tennis"])
+    first.bookmarked = true
+    #expect(session.posts(in: .following, bookmarksOnly: true).first === first)
+    #expect(session.posts(in: .circle(.strength), bookmarksOnly: true).first === first)
+    session.followedAuthors.removeAll()
+    #expect(session.posts(in: .following).isEmpty)
+    #expect(session.posts(in: .recommended).map(\.id) == recommended.map(\.id))
+    session.posts.removeAll { $0.id == first.id }
+    #expect(session.posts(in: .circle(.strength), bookmarksOnly: true).isEmpty)
+}
+
+@MainActor @Test func circlesKeepMembershipAndNewSharesSeparate() throws {
+    let session = FrontendSession()
+    for circle in TrainingCircle.allCases {
+        let stories = session.posts(in: .circle(circle))
+        #expect(stories.count >= 4)
+        #expect(Set(stories.map(\.author)).count > 1)
+        #expect(stories.allSatisfy { $0.circle == circle })
+    }
+    let sprinter = try #require(session.posts(in: .circle(.sprint)).first?.author)
+    session.joinedCircles.insert(.sprint)
+    #expect(!session.followedAuthors.contains(sprinter))
+    session.followedAuthors.insert(sprinter)
+    session.joinedCircles.remove(.sprint)
+    #expect(session.posts(in: .following).contains { $0.author == sprinter })
+    let draft = PostDraft(text: "接力赛", cover: .studio)
+    let post = try #require(draft.preview(by: PostAuthor(sprinter.name), in: .circle(.sprint)))
+    session.posts.insert(post, at: 0)
+    #expect(session.posts(in: .circle(.sprint)).first === post)
+    for feed in [CommunityFeed.following, .recommended, .circle(.strength), .circle(.climb)] {
+        #expect(!session.posts(in: feed).contains { $0.id == post.id })
+    }
+    #expect(FrontendSession().joinedCircles.isEmpty)
+    #expect(!FrontendSession().followedAuthors.contains(sprinter))
 }
 
 @MainActor @Test func postDraftAndReactionsAreLocal() throws {
     let author = PostAuthor("小文")
     var draft = PostDraft(title: "  海边见 ", text: "  \n  ", cover: .coast)
-    #expect(draft.preview(by: author, in: .friends) == nil)
+    #expect(draft.preview(by: author, in: .following) == nil)
     draft.text = " 骑了十公里。\n明天继续。 "
-    let post = try #require(draft.preview(by: author, in: .friends))
-    #expect(post.scope == .friends && post.cover == .coast)
+    let post = try #require(draft.preview(by: author, in: .following))
+    #expect(post.feed == .following && post.cover == .coast)
     #expect(post.headline == "海边见" && post.author.name == "小文")
     #expect(post.text == "骑了十公里。\n明天继续。")
     draft.title = ""
     draft.cover = nil
-    let note = try #require(draft.preview(by: author, in: .community))
-    #expect(note.scope == .community)
+    let note = try #require(draft.preview(by: author, in: .recommended))
+    #expect(note.feed == .recommended)
     #expect(note.cover == nil && note.headline == post.text)
     #expect(note.id != post.id)
     #expect(post.addComment("  \n ", by: author) == nil)

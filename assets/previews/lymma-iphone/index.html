@@ -42,7 +42,7 @@
             <a href="lymma-community-layout.html">帖子尺寸演算 ↗</a>
             <a href="lymma-glass-design.png">首页与运动概念稿 ↗</a>
             <a href="lymma-nutrition-design.png">饮食概念稿（五项底栏） ↗</a>
-            <a href="lymma-friends-community-design.png">好友与社区概念稿 ↗</a>
+            <a href="lymma-community-circles-design.png">关注、推荐与圈子概念稿 ↗</a>
             <a href="lymma-profile-design.png">我的与徽章库概念稿 ↗</a>
             <a href="lymma-settings-design.png">设置概念稿 ↗</a>
         </nav>
@@ -56,9 +56,9 @@
             <img src="lymma-library.png" alt="Lymma 运动 · 浅色">
             <span>运动 · 浅色</span>
         </button>
-        <button class="screen" data-note="「社区」按预设顺序展示多种运动。点卡片读全文，爱心单独点赞。">
-            <img src="lymma-community.png" alt="Lymma 社区 · 浅色">
-            <span>社区 · 浅色</span>
+        <button class="screen" data-note="「推荐」按预设顺序展示多种运动。点卡片读全文，爱心单独点赞。">
+            <img src="lymma-community.png" alt="Lymma 推荐 · 浅色">
+            <span>推荐 · 浅色</span>
         </button>
         <button class="screen" data-note="左侧预留桌宠位置，轻点右侧叠放的三枚徽章进入图鉴。训练记录从下方列表进入。">
             <img src="lymma-profile.png" alt="Lymma 我的 · 浅色">
@@ -72,9 +72,9 @@
             <img src="lymma-library-dark.png" alt="Lymma 运动 · 深色">
             <span>运动 · 深色</span>
         </button>
-        <button class="screen" data-note="「社区」的照片保留原色。右上角可筛选收藏，或在当前分区撰写动态。">
-            <img src="lymma-community-dark.png" alt="Lymma 社区 · 深色">
-            <span>社区 · 深色</span>
+        <button class="screen" data-note="「推荐」的照片保留原色。右上角可筛选收藏，或在当前分区撰写动态。">
+            <img src="lymma-community-dark.png" alt="Lymma 推荐 · 深色">
+            <span>推荐 · 深色</span>
         </button>
         <button class="screen" data-note="右上角打开设置。深色下徽章保持原色，形象窗口只保留标题和落地阴影。">
             <img src="lymma-profile-dark.png" alt="Lymma 我的 · 深色">
@@ -108,25 +108,41 @@
             <img src="lymma-post-run.png" alt="Lymma 江边晨跑训练分享">
             <span>晨跑分享 · 浅色</span>
         </button>
-        <button class="screen" data-note="在社区打开同一篇江边晨跑分享，深色模式下保留照片色彩。">
+        <button class="screen" data-note="在推荐打开同一篇江边晨跑分享，深色模式下保留照片色彩。">
             <img src="lymma-post-run-dark.png" alt="Lymma 江边晨跑训练分享 · 深色">
             <span>晨跑分享 · 深色</span>
         </button>
-        <button class="screen" data-note="叶子、吉米、老陈是三位固定的互关好友。每个作者在不同帖子中沿用同一头像。">
-            <img src="lymma-friends.png" alt="Lymma 好友 · 浅色">
-            <span>好友 · 浅色</span>
+        <button class="screen" data-note="初始关注叶子、吉米和老陈。在帖子详情关注新作者后，这里会出现对方的其他分享。">
+            <img src="lymma-friends.png" alt="Lymma 关注 · 浅色">
+            <span>关注 · 浅色</span>
         </button>
-        <button class="screen" data-note="「好友」沿用双列瀑布流。切换后首行高度保持不变，收藏仅筛选当前分区。">
-            <img src="lymma-friends-dark.png" alt="Lymma 好友 · 深色">
-            <span>好友 · 深色</span>
+        <button class="screen" data-note="「关注」沿用双列瀑布流。切换后首行高度保持不变，收藏仅筛选当前分区。">
+            <img src="lymma-friends-dark.png" alt="Lymma 关注 · 深色">
+            <span>关注 · 深色</span>
         </button>
         <button class="screen" data-note="阅读叶子的结伴约跑故事。点评论数可以滚动到朋友的留言。">
-            <img src="lymma-friends-story.png" alt="Lymma 好友约跑详情 · 浅色">
-            <span>好友约跑 · 浅色</span>
+            <img src="lymma-friends-story.png" alt="Lymma 约跑详情 · 浅色">
+            <span>约跑 · 浅色</span>
         </button>
-        <button class="screen" data-note="底部玻璃栏用于评论、点赞和收藏。返回后保留在好友区。">
-            <img src="lymma-friends-story-dark.png" alt="Lymma 好友约跑详情 · 深色">
-            <span>好友约跑 · 深色</span>
+        <button class="screen" data-note="底部玻璃栏用于评论、点赞和收藏。返回后保留在关注区。">
+            <img src="lymma-friends-story-dark.png" alt="Lymma 约跑详情 · 深色">
+            <span>约跑 · 深色</span>
+        </button>
+        <button class="screen" id="circles" data-note="运动员圈用人物照片作为入口。下方是运动项目圈和最近一篇动态。可以只看已加入的圈子。">
+            <img src="lymma-circles.png" alt="Lymma 圈子目录 · 浅色">
+            <span>圈子 · 浅色</span>
+        </button>
+        <button class="screen" data-note="从短跑与攀岩选手的训练圈进入，也能按夜跑、骑行、球拍和居家力量查找同好。">
+            <img src="lymma-circles-dark.png" alt="Lymma 圈子目录 · 深色">
+            <span>圈子 · 深色</span>
+        </button>
+        <button class="screen" data-note="打开林澈的短跑圈。运动员与圈友可以在同一页分享训练。加入圈子与关注作者分开。">
+            <img src="lymma-circle-feed.png" alt="Lymma 短跑圈训练分享 · 浅色">
+            <span>圈内分享 · 浅色</span>
+        </button>
+        <button class="screen" data-note="圈内可收藏、预览投稿、加入或退出。进入帖子可单独关注作者。">
+            <img src="lymma-circle-feed-dark.png" alt="Lymma 短跑圈训练分享 · 深色">
+            <span>圈内分享 · 深色</span>
         </button>
         <button class="screen" data-note="图鉴按固定顺序展示 12 枚运动徽章。点任一枚可放大查看。">
             <img src="lymma-badges.png" alt="Lymma 徽章库 · 浅色">

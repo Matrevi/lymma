@@ -1,5 +1,17 @@
 # Lymma · iPhone 视觉交接
 
+## 关注、推荐与圈子
+
+内置 ImageGen 参考上一版社群两种外观，生成[三分区效果稿](lymma-community-circles-design.png)。人物、文字、控件间距以[模拟器截图](index.html)为准。运动员照片另见[摄影原图](photography.md)。
+
+```text
+Use case: ui-mockup. Create ONE wide landscape high-fidelity screenshot sheet with FOUR complete iPhone app screens (very tall, no outer device rendering) side by side flush, 4 equal widths, aligned safe areas, 1px seams. Handheld 35 cm. Native Chinese Lymma iOS sports journal. Use attached two real Lymma screenshots as design reference for the first two screens. FULL screens right down to the bottom, no annotations, no meta text. This is an iteration of the actual product, retaining compact system spacing, soft warm white and ink black, amber SF symbols, restrained iPhone Liquid Glass only on controls and one floating tab bar; photographs on solid surfaces. The design task is to add a third top segment to each and design the new circles directory in both light and dark.
+Top of ALL four: status bar then immediately ONE ROW: wide native segmented picker on left with three equally wide readable EXACT Simplified Chinese labels “关注” “推荐” “圈子” in that order. No top page title or space for one. Trailing controls on right aligned with that picker. All four use original floating bottom bar four tabs “首页” “运动” “社群” “我的” with “社群” highlighted. No headers repeating the tab name. No gradients or oversize lettering, decorative badges, artificial text, stickers or additional controls.
+Screen 1: LIGHT MODE. Select 关注 (first). Right outline bookmark and plus grouped in a compact glass pill. Preserve reference 1 photo-led irregular two-column waterfall, real images of two women jogging on track at sunset, ping pong paddles, hiking and badminton with captions “边聊边跑，五公里” “今晚球台见” and avatar/name/heart.
+Screen 2: DARK MODE. Select 推荐 (middle). Right outline bookmark and plus same as second reference. Keep reference 2 waterfall sports training photos and captions: indoor dumbbell and yellow mat, runner at river, bouldering, swimming.
+Screen 3 and 4: exactly same new CIRCLES directory in light and dark mode respectively. Top selector last segment 圈子 selected, compact simple native glass filter on the right with only text “已加入” and small double-person symbol in amber. Directly below, left-aligned modest section heading “运动员”. Two beautiful equal athlete tiles side by side: bright square editorial sports photo of fictional East Asian adult male sprinter at an outdoor red track in black and gold training kit on left, fictional East Asian adult woman rock climber smiling at a colorful bouldering gym on right. Two-line-free single caption on a solid strip under each “林澈 · 短跑” and “夏宁 · 攀岩”, thin chevrons. Then left aligned section title “运动圈”. Single native grouped list containing four generous rows, each with a distinct rounded square photo left, one bold readable name and short one-line muted latest story below, right chevron. Row 1 jogging track photo with “城市夜跑” / “边聊边跑，五公里”, row 2 coastline cycling photo with “周末骑行” / “第七个弯，见到海了”, row 3 racket photo with “球拍俱乐部” / “今晚球台见”, row 4 dumbbells image with “居家力量” / “窗边的一平米健身房”. Crisp Chinese. Generous cropping of athletic portraits. Keep same composition and photos in both themes on the two right phones. All four panels should feel like screens from one finished app.
+```
+
 ## 首行与页面标题
 
 内置 ImageGen 生成[首行布局对照稿](lymma-first-row-design.png)。输入为 `ae0f55b` 的运动浅色、社群深色、我的浅色与设置深色截图。只参考顶部布局。实际文案、控件与完整菜单以[模拟器截图](index.html)为准。

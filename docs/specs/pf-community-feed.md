@@ -2,7 +2,45 @@
 
 涉及范围 `apps`
 
-当前分区、发帖去向和验收以[好友与社区](#好友与社区)为准，首版的设计和验证记录保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
+当前分区、发帖去向和验收以[关注、推荐与圈子](#关注推荐与圈子)为准，前两版保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
+
+## 关注、推荐与圈子
+
+### 需求与边界
+
+用户可以看自己关注的人的训练近况，浏览推荐内容，或进入特定运动员和运动项目的圈子。只改 iPhone 前端、合成素材、对应测试和交接文档。先用 ImageGen 对照浅深色，再用原生 SwiftUI 实现。推荐先按本地顺序展示，未来可接推荐服务。没有后台推荐、真实关系、联网发布、相册读取、日记、手表和权限变更。
+
+### 行为与异常
+
+- 顶部从左到右为「关注」「推荐」「圈子」。默认推荐。保留[首行规则](pf-iphone-liquid-glass.md#首屏与返回)，不加社群大标题。使用原生分段选择器，辅助大字改用菜单。固定操作与滚动区分开。窄屏、大字与单列偏好下避免裁切，操作至少 44 pt。兼容深色、增强对比度、降低透明度和减弱动态效果。
+- 关注按单向关注关系筛选。初始关注叶子、吉米和老陈，保留他们的七篇动态。其他作者可从帖子详情关注或取消关注，同一作者的其他帖子一起更新。自己的本地发布没有关注按钮。取消关注后详情仍可读完，返回后列表更新。无人可看时可前往推荐。
+- 推荐保留十篇多运动故事的图文瀑布流。关注关系不会改变推荐次序。不同入口展示同一帖子时共用点赞、收藏、评论与隐藏状态。切换分区回到顶部，从详情返回保留阅读位置。收藏筛选作用于当前列表。
+- 圈子展示虚构运动员的训练圈与按项目组织的运动圈。目录可筛选已加入，空态能返回全部。点选进入圈内看帖、加入或退出。加入与关注作者独立。退出需确认，取消不改变状态。圈名与返回键同排，圈内沿用帖子详情、收藏、图文排布和单列设置。退出不删除已有帖子。
+- 两个运动员圈和四个运动项目圈各有至少四篇训练分享。运动员圈同时呈现本人日常和其他圈友的练习。项目圈首行摘取当前可见的最新标题，隐藏或新增内容后同步变更。运动员入口、运动项目封面与贴文共用本地合成图集。
+- 关注和推荐的加号继续预览当前分区的分享。圈子目录只负责选圈，在具体圈子内发帖。圈内草稿在预览和确认时显示圈名，确认后出现在该圈首位，取消不添加。圈内发布不会自动进入关注或推荐。所有互动与关系只在当前会话保留。
+- 「我的 → 设置 → 社群」同步提供三个默认分区。旧偏好中的「好友」对应「关注」，「社区」对应「推荐」。保留原有启动页、外观等其他字段。浏览时切换不覆盖设置，新选项可在下次启动恢复。
+
+### 验收条件
+
+1. 首行顺序与选中态正确，三项均可点击，原有帖子和设置的浅深色表现一致。首行下方直接展示内容。大字可切换分区、开帖、返回和操作圈子。
+2. 从推荐关注一名作者，切换后能读到该作者的多篇内容。取消关注不移除推荐原帖。两个入口的收藏与互动同步，不影响其他作者。
+3. 进入不同圈子读到对应主题。加入、筛选已加入、退出与取消退出均可操作，点帖子可读全文并返回。圈内发帖预览去向明确，取消、确认和分区隔离可验证。
+4. 新旧偏好解码及重启恢复有测试。复核滚到末行后的切换、空收藏、投稿与返回，运行仓库检查和签名构建，单独记录真机可用性。
+
+### 三分区验证
+
+2026-12-19，分支 `codex/iphone-frontend-v2`。先对照原有浅深色首屏，用 ImageGen 生成[四屏方案](../../assets/previews/lymma-iphone/lymma-community-circles-design.png)，再接入[两个运动员圈与四个项目圈](../../apps/ios/Features/Community/CommunityCircles.swift)。[照片来源](../../assets/previews/lymma-iphone/photography.md)记录两张新图集。全局共 33 篇虚构分享，按帖子标识在各入口复用，初始关注 7 篇，推荐 10 篇，两个运动员圈各 4 篇，四个运动圈分别 4、4、5、5 篇。各分区有交集，数量不能相加。
+
+- 使用 SwiftUI 原生分段选择器、导航栏与系统确认弹窗。收藏和撰写共用一个操作面。已加入筛选为独立操作，深色下用亮黄，浅色下用深琥珀色。长时间阅读的文字和照片使用实底。材质回退沿用[原生控件映射](../../.agents/skills/lymma-glass/references/native-controls.md)和[操作面](../../apps/ios/Features/DesignSystem/ActionSurface.swift)。
+- 在 iOS 27.3 模拟器用隔离日记运行 `xcodebuild test -scheme lymma -only-testing:PhoneTests`，20 项通过。检查旧版偏好迁移、重载与未知项、单向关注、同一作者多篇内容、同名本人投稿、分区隔离、共享收藏与隐藏、图集比例和分格边界。
+- 首轮发现空态与已加入筛选的读屏名称重复，退出确认浮层在大屏也没有单独的取消按钮。改为稳定名称与选中状态，并用系统警告明确提供取消和退出。单独复测 iPhone 17 Pro Max 的 `testCircleMembershipAndStories` 通过。
+- 使用本机原有签名配置运行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'generic/platform=iOS' build`，开发包构建成功，`codesign --verify --deep --strict` 通过。未改签名设置或手表方案。
+- iPhone 17e 模拟器深色模式下，`xcodebuild test` 选跑 `FrontendTests` 中首行、关注、推荐、圈子、详情、发布与返回等 8 项以及 `SettingsUITests` 2 项，全部通过。验证取消预览、圈内单独投稿、作者关注独立于加入圈子、默认分区恢复、收藏隔离和末行详情返回。
+- 同一设备改为浅色后，以 `xcodebuild test-without-building` 复测 `testCircleMembershipAndStories`、`testFollowingAndRecommendations`、`testTrainingStoriesAndComments` 均通过。三分区的浅深色[运行截图](../../assets/previews/lymma-iphone/index.html#circles)来自 XCTest 附件。
+- 在与最终应用源码一致的副本里增加临时场景测试。用 `xcrun simctl ui` 设置最大辅助字号和增强对比度，`CircleReviewTests/testVeryLargeCircles` 验证菜单、单列、加入、开帖、关注、圈内收藏筛选与返回目录后筛选已加入，全部通过。
+- 补测 `testCircleAndFeedShareOnePost`、`testSettingsToVisitedCommunity`、`testSwitchAtBottom` 均通过。核对圈内点赞、收藏与关注列表同步，隐藏后摘要换成下一篇，设置默认圈子与单列对已访问的页面生效，列表滚到底切换后回到首篇。打开隐藏菜单时 XCTest 有两次等待系统动画完成通知超时，最终操作与断言通过。模拟器已恢复浅色、标准字号与普通对比度。
+- `make check` 38 项通过，`git diff --check` 与暂存区检查通过，`make overlap BASE=origin/main` 对 `25724ef` 重叠为零。用仓库工程和当前 iPhone 源码的独立副本运行 `make ci BASE=origin/main`，不含本机签名与手表方案修改。A、B、C、F 通过，含共享包 4 项，iPhone 17 Pro Max 20 项单测与 22 项界面测试，手表 2 项单测与 1 项界面测试，双端构建、嵌入检查以及 2 项夹具联测。E 需配对真机人工验收，整体退出 2。
+- 配对的 iPhone 15 Pro Max 恢复连接后，用 `xcrun devicectl device install app` 原位更新，未执行卸载。用 `device process launch` 成功启动，`device info processes --search lymma` 返回同一进程。没有读取手机日记或测试网络发布。真机触控、VoiceOver 朗读、减弱动态效果、降低透明度和 iOS 18 实际运行仍待验证。
 
 ## 需求与边界
 

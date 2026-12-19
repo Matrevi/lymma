@@ -14,7 +14,7 @@ import Testing
     session.excludeSoy = true
     session.preferences = PhonePreferences(startup: .exercise, haptics: false, appearance: .dark,
                                            weather: false, character: false, frontCamera: true,
-                                           startMuted: true, servings: 4, community: .friends, singleColumn: true)
+                                           startMuted: true, servings: 4, community: .circles, singleColumn: true)
     let restored = FrontendSession(defaults: store)
     #expect(restored.preferences == session.preferences)
     #expect(!restored.excludeSoy)
@@ -23,6 +23,25 @@ import Testing
     let reset = FrontendSession(defaults: store)
     #expect(reset.goals == goals)
     #expect(reset.preferences == PhonePreferences())
+}
+
+@MainActor @Test func communityDefaultsMigrateWithoutResettingOtherSettings() throws {
+    let id = UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: id))
+    defer { store.removePersistentDomain(forName: id) }
+    #expect(PhonePreferences().community == .recommended)
+    for (key, scope) in [("好友", CommunityScope.following), ("社区", .recommended)] {
+        let preferences = PhonePreferences(startup: .community, appearance: .dark, community: scope, singleColumn: true)
+        let data = try JSONEncoder().encode(preferences)
+        let encoded = String(decoding: data, as: UTF8.self)
+        #expect(encoded.contains(scope.rawValue))
+        let legacy = encoded.replacingOccurrences(of: scope.rawValue, with: key)
+        store.set(Data(legacy.utf8), forKey: PhonePreferences.key)
+        #expect(FrontendSession(defaults: store).preferences == preferences)
+    }
+    #expect(throws: DecodingError.self) {
+        try JSONDecoder().decode(CommunityScope.self, from: Data("\"未知\"".utf8))
+    }
 }
 
 @MainActor @Test func invalidPhonePreferencesUseDefaults() throws {

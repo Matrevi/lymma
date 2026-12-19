@@ -46,7 +46,7 @@ struct PhonePreferences: Codable, Equatable {
     var frontCamera = false
     var startMuted = false
     var servings = 1
-    var community: CommunityScope = .community
+    var community: CommunityScope = .recommended
     var singleColumn = false
 
     static func load(from defaults: UserDefaults?) -> Self {

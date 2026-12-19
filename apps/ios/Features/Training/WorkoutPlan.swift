@@ -178,6 +178,8 @@ final class FrontendSession {
     var nickname = "林一"
     var outfit = "经典黑"
     var posts = CommunityPost.samples
+    var followedAuthors: Set<PostAuthor> = [.ye, .ji, .chen]
+    var joinedCircles: Set<TrainingCircle> = []
     var mealCount = 0
 
     func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
