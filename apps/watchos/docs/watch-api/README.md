@@ -30,10 +30,10 @@
 
 ## 2. 接入方式（推荐）
 
-手表端所有格式的编解码都在 Swift Package **MotionKit**（`Packages/MotionKit`）里，iPhone 端直接依赖它，不要自己重写解析：
+手表端所有格式的编解码都在 Swift Package **MotionKit**（`apps/watchos/Packages/MotionKit`）里，iPhone 端直接依赖它，不要自己重写解析：
 
 ```swift
-// Xcode → File → Add Package Dependencies… → Add Local…（选 Packages/MotionKit），或用 git 地址
+// Xcode → File → Add Package Dependencies… → Add Local…（选 apps/watchos/Packages/MotionKit），或用 git 地址
 import MotionKit
 ```
 
@@ -48,10 +48,10 @@ import MotionKit
 | 动作分析（分组、计次、轨迹、爆发） | `SessionAnalyzer.analyze(samples:meta:) -> SessionReport` |
 | 路线统计（距离、配速、分段） | `RouteAnalyzer.summarize(_:) -> RouteSummary`、`RouteAnalyzer.recentPace(_:)`、`RouteAnalyzer.formatPace(_:)` |
 
-现有 iPhone App（`Mobile/LymmaPhone/`）是完整的**参考实现**，关键代码：
-- 接收与分发：`Mobile/LymmaPhone/SessionLibrary.swift` 里的 `WatchConnector`
-- 边收边分析：`Mobile/LymmaPhone/LiveSession.swift`
-- 唤起手表训练：`Mobile/LymmaPhone/HealthService.swift` 的 `startOnWatch`
+现有 iPhone 原型 App（`apps/ios/Prototype/LymmaPhone/`）是完整的**参考实现**，关键代码：
+- 接收与分发：`apps/ios/Prototype/LymmaPhone/SessionLibrary.swift` 里的 `WatchConnector`
+- 边收边分析：`apps/ios/Prototype/LymmaPhone/LiveSession.swift`
+- 唤起手表训练：`apps/ios/Prototype/LymmaPhone/HealthService.swift` 的 `startOnWatch`
 
 ## 3. 工程集成要求
 
@@ -456,7 +456,7 @@ func testDecodeFixtures() throws {
 重新生成样例（手表端协议有变化时由手表端组更新）：
 
 ```bash
-cd Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures
+cd apps/watchos/Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures
 ```
 
 ## 9. 兼容性与版本规则

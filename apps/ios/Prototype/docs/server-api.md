@@ -3,7 +3,7 @@
 > 版本：1.0　·　文档日期：2026-12-18　·　服务端代码：[server/lymma_server.py](../server/lymma_server.py)
 >
 > 社区功能（账号与基础信息、器械动作与重量记录、标准动作、好友、朋友圈）的 HTTP 接口。服务器目前运行在开发组的 Mac 上（局域网），以后可以原样部署到云主机。
-> 手表与 iPhone 之间的接口见 [watch-api/README.md](../../Watch/docs/watch-api/README.md)。
+> 手表与 iPhone 之间的接口见 [watch-api/README.md](../../../watchos/docs/watch-api/README.md)。
 
 ## 1. 基本约定
 

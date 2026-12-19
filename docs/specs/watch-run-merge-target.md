@@ -65,7 +65,7 @@
 
 ## 验收条件
 
-1. `LiveLink` 提供目标距离的编码与解析：0 到 100000 米之内的正数可往返一致；0、负数、非数字和大于 100000 的值解析为「不设目标」。`swift test`（`Watch/Packages/MotionKit`）通过，包含新增用例，已有用例不退化。
+1. `LiveLink` 提供目标距离的编码与解析：0 到 100000 米之内的正数可往返一致；0、负数、非数字和大于 100000 的值解析为「不设目标」。`swift test`（`apps/watchos/Packages/MotionKit`）通过，包含新增用例，已有用例不退化。
 2. 手表开始页的模式只有 3 项（力量训练、跑步、自由运动），没有「步行」和「功能训练」；iPhone 首页启动按钮只有「力量」「跑步」。
 3. 手表收到 `.walking` 的启动配置时仍按 `route` 开始，界面名称为「跑步」。
 4. iPhone 把目标设为 5 公里：手表跑步界面出现 `离目标 5.00 公里`；已跑 1.2 公里后显示 `离目标 3.80 公里`；设为 0 时不显示目标行。
@@ -74,11 +74,11 @@
 7. 手表跑步页不出现步数、步频、心率、平均配速、实时推送状态。
 8. `xcodebuild` 手表工程（`LymmaWatch` scheme，`generic/platform=watchOS`，`CODE_SIGNING_ALLOWED=NO`）与 iPhone 工程（`LymmaPhone` scheme，`generic/platform=iOS`，`CODE_SIGNING_ALLOWED=NO`）均编译成功。
 9. 真机：在 iPhone 设 3 公里目标、点「跑步」，手表自动开始并显示目标；走或跑一段后距离、配速、剩余距离随之变化；到达目标时手表有触感与 `已达成`。
-10. 接口文档（`Watch/docs/watch-api/README.md`）记录目标距离 context 的字段、取值范围和合并后的 `activityType` 表。
+10. 接口文档（`apps/watchos/docs/watch-api/README.md`）记录目标距离 context 的字段、取值范围和合并后的 `activityType` 表。
 
 ## 执行记录
 
-- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`Watch/Packages/MotionKit`）21 项通过，新增目标距离往返与无效值两项（验收 1）。
+- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`apps/watchos/Packages/MotionKit`）21 项通过，新增目标距离往返与无效值两项（验收 1）。
 - 手表工程（`LymmaWatch`，`generic/platform=watchOS`）与 iPhone 工程（`LymmaPhone`，`generic/platform=iOS`），均 `CODE_SIGNING_ALLOWED=NO` 编译成功（验收 8）。
 - 接口文档已记录目标距离 context 和合并后的 `activityType` 表（验收 10）。
 - 未验证：验收 4、5、6、9 的真机表现（目标显示、剩余距离、达成触感、定位中断时计时、手表离线时 context 是否送达）；GPS 弱信号 50 米和 10 秒两个阈值是经验取值，需真机核对；`make check`、`make ci` 未运行；没有 watchOS 模拟器运行时。合并后「健康」里的记录类型统一为跑步。

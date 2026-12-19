@@ -108,7 +108,7 @@
 			mainGroup = 0A0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				0A000000000000000000001E /* XCLocalSwiftPackageReference "Packages/MotionKit" */,
+				0A000000000000000000001E /* XCLocalSwiftPackageReference "../Packages/MotionKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0A0000000000000000000003 /* Products */;
@@ -267,16 +267,16 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		0A000000000000000000001E /* XCLocalSwiftPackageReference "Packages/MotionKit" */ = {
+		0A000000000000000000001E /* XCLocalSwiftPackageReference "../Packages/MotionKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/MotionKit;
+			relativePath = ../Packages/MotionKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		0A0000000000000000000020 /* MotionKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "Packages/MotionKit" */;
+			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "../Packages/MotionKit" */;
 			productName = MotionKit;
 		};
 /* End XCSwiftPackageProductDependency section */

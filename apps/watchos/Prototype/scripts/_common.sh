@@ -1,12 +1,13 @@
 #!/bin/zsh
 # 公共函数：所有 ls-*.sh 脚本共用
 set -o pipefail
-ROOT="${0:A:h:h}"                      # Watch/
-MOBILE="${ROOT:h}/Mobile"               # 手机 App 工程（内嵌手表 App，部署用）
+ROOT="${0:A:h:h}"                      # apps/watchos/Prototype/
+KIT="${ROOT:h}/Packages/MotionKit"       # 算法包（手表产品、原型共用）
+MOBILE="${ROOT:h:h}/ios/Prototype"               # 手机 App 工程（内嵌手表 App，部署用）
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 PBX="$MOBILE/LymmaMobile.xcodeproj/project.pbxproj"
 DD="$ROOT/build/DerivedData"
-LSCLI="$ROOT/Packages/MotionKit/.build/release/lscli"
+LSCLI="$KIT/.build/release/lscli"
 
 autoload -U colors && colors
 ok()   { print -P "  %F{green}✔%f $*"; }
@@ -73,8 +74,8 @@ for chunk in sys.stdin.read().split("-----END CERTIFICATE-----"):
 }
 
 build_lscli() {
-  if [[ ! -x "$LSCLI" || -n $(find "$ROOT/Packages/MotionKit/Sources" -newer "$LSCLI" -name '*.swift' 2>/dev/null | head -1) ]]; then
-    (cd "$ROOT/Packages/MotionKit" && swift build -c release --product lscli 2>&1 | grep -E "error|Compiling lscli|Build complete" | tail -3)
+  if [[ ! -x "$LSCLI" || -n $(find "$KIT/Sources" -newer "$LSCLI" -name '*.swift' 2>/dev/null | head -1) ]]; then
+    (cd "$KIT" && swift build -c release --product lscli 2>&1 | grep -E "error|Compiling lscli|Build complete" | tail -3)
   fi
   [[ -x "$LSCLI" ]]
 }

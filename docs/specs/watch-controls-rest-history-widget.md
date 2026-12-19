@@ -14,7 +14,7 @@
 3. **表端独立历史回看（离线可查）**：训练结束生成 `WorkoutRecap` 后原子持久化到手表受保护本地目录（最多保留最近 20 场），在开始页提供「训练历史」入口，支持离线浏览列表、复看完整图表总结（复用 `SummaryView` 同源图表组件）与单条删除（明确不影响 Apple 健康）。
 4. **表盘小组件（WidgetKit Complication：`lymma-watch-widget`）**：新增零特权（无需 App Groups）watchOS WidgetKit 扩展目标，提供圆形/角标/矩形/行内表盘小组件，以官方深色 Q 版 Lymma 小马矢量标志呈现，轻点通过 `lymma://` 自定义 URL Scheme 直达手表 App 开始页或力量训练。
 
-**不包含的工作**：改动 `apps/ios/` 或 `Watch/Packages/MotionKit`、向小组件跨进程共享实时心率/训练数据（需付费 App Groups）、iCloud 备份个人训练记录、修改或编辑历史记录次数。
+**不包含的工作**：改动 `apps/ios/` 或 `apps/watchos/Packages/MotionKit`、向小组件跨进程共享实时心率/训练数据（需付费 App Groups）、iCloud 备份个人训练记录、修改或编辑历史记录次数。
 
 ## 行为与异常
 

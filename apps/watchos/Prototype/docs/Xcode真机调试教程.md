@@ -5,7 +5,7 @@
 整个过程分两部分：
 
 - **第一次**：全程用 Xcode 的图形界面点几下。Xcode 会自动帮你处理证书、准备设备，最省心。
-- **以后每次**：直接用 `Watch/scripts/` 里的脚本，一条命令完成（下文的 `scripts/…` 命令都在 `Watch` 文件夹里运行）。
+- **以后每次**：直接用 `apps/watchos/Prototype/scripts/` 里的脚本，一条命令完成（下文的 `scripts/…` 命令都在 `apps/watchos/Prototype` 文件夹里运行）。
 
 第一次大约需要 **30~60 分钟**，大部分时间在等 Xcode 准备设备。请提前准备：
 

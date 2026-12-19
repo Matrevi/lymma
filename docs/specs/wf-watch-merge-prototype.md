@@ -9,7 +9,7 @@
 **已确定的原则（项目负责人决定）：**
 
 1. 合并由本方负责，直接推送到 `Watch` 分支，不另提 PR，不需要逐项等对方确认。
-2. **手表与 iPhone 的通信协议以我们的为准**：[LiveLink v1](../../Watch/docs/watch-api/README.md)（`MotionKit`）。
+2. **手表与 iPhone 的通信协议以我们的为准**：[LiveLink v1](../../apps/watchos/docs/watch-api/README.md)（`MotionKit`）。
 3. **技术栈以我们的为准**：`MotionKit` 算法包、`WorkoutManager` 的训练会话与采集、`LiveLinkSender`、`PhoneConnector`、黄橙配色界面与动效。
 4. **`apps/watchos` 里已有的 UI 设计和功能拓展可以并进来**：动作选择器、诊断页、App 图标、休息界面的设计、iPhone 端手表连接界面等，按我们的协议和数据重新接线。
 
@@ -36,7 +36,7 @@
 | 2 | 并入 `apps/watchos` 里的 UI 设计与功能：动作选择器、诊断页、App 图标、休息界面设计，接到我们的数据 | 同上，并截图核对 |
 | 3 | iPhone 端：`apps/ios` 接入 LiveLink 接收（`WatchConnector`、`LiveSessionStore` 等），把 `WatchLinkView` 的界面改接我们的数据 | `lymma` 编译通过 |
 | 4 | 联调：真机部署，核对实时数据、训练回传、跑步目标距离、图表总结 | 真机结果回填到执行记录 |
-| 5 | 退役 `Watch/`、`Mobile/`，把 `MotionKit` 移到 `packages/`，更新文档与脚本 | 另行确认后再做 |
+| 5 | 退役 `Watch/`、`Mobile/`，把 `MotionKit` 移到 `packages/`，更新文档与脚本 | 另行确认后再做。**其中“搬迁”部分已提前完成**：2026-12-19 起 `Watch/`、`Mobile/` 已并入 `apps/watchos`、`apps/ios`（见[原型目录并入规格](repo-prototype-relocation.md)），删除原型与 `MotionKit` 移到 `packages/` 仍待确认 |
 
 ### 工程与签名
 

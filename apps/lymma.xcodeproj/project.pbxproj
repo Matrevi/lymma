@@ -1119,7 +1119,7 @@
 		};
 		A1B2C3D4E5F60718293A4B5E /* MotionKit */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../Watch/Packages/MotionKit";
+			relativePath = "watchos/Packages/MotionKit";
 		};
 /* End XCLocalSwiftPackageReference section */
 

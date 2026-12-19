@@ -12,4 +12,4 @@
 | `route/<ID>.lsroute` / `.json` | 跑步路线（398 个点）与元数据 |
 | `route/<ID>.summary.json` | 期望路线统计：约 1239 m |
 
-重新生成：`cd Watch/Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures`（会覆盖本目录除 README 外的文件）。
+重新生成：`cd apps/watchos/Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures`（会覆盖本目录除 README 外的文件）。

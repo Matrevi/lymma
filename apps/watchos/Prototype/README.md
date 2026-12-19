@@ -2,7 +2,9 @@
 
 Apple Watch 负责采集，iPhone 负责分析与可视化。训练中不需要按任何按钮：自动分组、自动计次、结束后自动回传。
 
-本文件夹是**手表 App** 及其配套：算法包 MotionKit（手机端也依赖它）、手表 ↔ iPhone 接口文档、真机调试脚本。手机 App 在 [../Mobile](../Mobile)。
+本文件夹是**手表 App** 及其配套：算法包 MotionKit（手机端也依赖它）、手表 ↔ iPhone 接口文档、真机调试脚本。算法包和接口文档已移到上一级（`../Packages/MotionKit`、[../docs/watch-api](../docs/watch-api/README.md)）。手机 App 在 [../../ios/Prototype/README.md](../../ios/Prototype/README.md)。
+
+> 2026-12-19 起，这是**手表原型**，已被产品手表 App（`apps/watchos`，工程 `apps/lymma.xcodeproj`）取代；保留它是为了真机上能继续对照和部署旧版。
 
 ## 能力一览
 
@@ -13,7 +15,7 @@ Apple Watch 负责采集，iPhone 负责分析与可视化。训练中不需要�
 | 手部轨迹 | 世界系加速度对单次动作做双重积分，首尾零速约束（ZUPT）+ 回位约束抑制漂移 | `TrajectoryReconstructor` |
 | 行程 | 单次动作沿主运动轴（PCA）的最大位移，另算轨迹总长、全场手部总行程 | `SessionAnalyzer.analyzeRep` |
 | 爆发分析 | 峰值速度、向心均速、峰值加速度、爆发率（m/s³）、W/kg 峰值功率、0–100 爆发评分、组内速度损失（VBT） | 同上 |
-| 还原动作波形 | 原始帧全量存储（60 B/帧，LZFSE 压缩）；整场 LTTB 降采样曲线 + 单次动作全分辨率波形 | `MotionSampleCodec`、`Mobile/LymmaPhone/RepDetailView.swift` |
+| 还原动作波形 | 原始帧全量存储（60 B/帧，LZFSE 压缩）；整场 LTTB 降采样曲线 + 单次动作全分辨率波形 | `MotionSampleCodec`、`apps/ios/Prototype/LymmaPhone/RepDetailView.swift` |
 | 步数 / 公里 | 训练中用 `CMPedometer` + HealthKit 实时统计；全天步数和距离直接读 HealthKit（无需打开 App） | `WorkoutManager`、`HealthService` |
 
 ## 「无感」体现在哪里
@@ -30,24 +32,23 @@ Apple Watch 负责采集，iPhone 负责分析与可视化。训练中不需要�
 ## 目录结构
 
 ```
-Watch/
+apps/watchos/Prototype/
 ├── LymmaWatch.xcodeproj   只含手表 App 的工程（手表端日常开发用）
 ├── LymmaWatch/            watchOS App：训练会话、传感器采集、实时分析、表盘界面、回传
 ├── Config/                    手表的 Info.plist 与 entitlements
-├── Packages/MotionKit/        纯算法 Swift 包（iOS / watchOS / macOS 共用）+ Mac 命令行工具 lscli
-├── docs/
-│   ├── watch-api/             手表 ↔ iPhone 接口文档（协议 v1）与样例数据
-│   └── Xcode真机调试教程.md
+├── docs/Xcode真机调试教程.md
 └── scripts/                   真机部署、控制台、拉数据、分析脚本
 
-Mobile/LymmaMobile.xcodeproj     手机 App 工程，同时以 ../Watch 的源码编译并内嵌手表 App（装到真机时用它）
+apps/watchos/Packages/MotionKit/   纯算法 Swift 包（iOS / watchOS / macOS 共用）+ Mac 命令行工具 lscli
+apps/watchos/docs/watch-api/       手表 ↔ iPhone 接口文档（协议 v1）与样例数据
+apps/ios/Prototype/LymmaMobile.xcodeproj   手机 App 工程，同时以 ../../watchos/Prototype 的源码编译并内嵌手表 App（装到真机时用它）
 ```
 
-> 手表 App 必须内嵌在 iPhone App 里才能安装和与手机通信（Bundle ID：`com.luckystar.fitness` / `com.luckystar.fitness.watchkitapp`）。`LymmaWatch.xcodeproj` 适合手表端单独编译、改代码；要装到真机，用 `scripts/ls-deploy.sh` 或打开 `../Mobile/LymmaMobile.xcodeproj` 运行 `LymmaPhone` scheme。
+> 手表 App 必须内嵌在 iPhone App 里才能安装和与手机通信（Bundle ID：`com.luckystar.fitness` / `com.luckystar.fitness.watchkitapp`）。`LymmaWatch.xcodeproj` 适合手表端单独编译、改代码；要装到真机，用 `scripts/ls-deploy.sh` 或打开 `../../ios/Prototype/LymmaMobile.xcodeproj` 运行 `LymmaPhone` scheme。
 
 ## 运行
 
-1. 用 Xcode 打开 `../Mobile/LymmaMobile.xcodeproj`（手表端只改代码时也可以打开本目录的 `LymmaWatch.xcodeproj`）。
+1. 用 Xcode 打开 `../../ios/Prototype/LymmaMobile.xcodeproj`（手表端只改代码时也可以打开本目录的 `LymmaWatch.xcodeproj`）。
 2. 在两个 target 的 *Signing & Capabilities* 里选择你的开发团队；如果 `com.luckystar.fitness` 已被占用，改成你自己的 Bundle ID（手表的 ID 必须以 iPhone 的 ID 为前缀）。
 3. 选择 `LymmaPhone` scheme，运行到**真机 iPhone**，手表 App 会随之安装。**运动传感器必须在真机 Apple Watch 上测试**，模拟器没有陀螺仪数据。
 4. 没有手表时，可在 iPhone App 右上角菜单选「生成演示数据」，查看完整的分析和可视化效果。
@@ -55,7 +56,7 @@ Mobile/LymmaMobile.xcodeproj     手机 App 工程，同时以 ../Watch 的源�
 算法单元测试（只需 Mac）：
 
 ```bash
-cd Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+cd ../Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
 ## 真机无线调试
@@ -113,9 +114,9 @@ cd Packages/MotionKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Develope
 
 ## 对外接口文档（给 iPhone 端开发组）
 
-- [docs/watch-api/README.md](docs/watch-api/README.md)：手表 ↔ iPhone 接口（协议 v1）：消息目录、二进制格式、指令、时序与可靠性规则、接入模板。
-- [docs/watch-api/fixtures/](docs/watch-api/fixtures/)：样例数据（所有消息、实时数据块、健身 / 跑步完整文件及期望解析结果），没有手表也能开发和测试。重新生成：`cd Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures`
-- [../Mobile/docs/server-api.md](../Mobile/docs/server-api.md)：社区服务器 HTTP 接口。
+- [../docs/watch-api/README.md](../docs/watch-api/README.md)：手表 ↔ iPhone 接口（协议 v1）：消息目录、二进制格式、指令、时序与可靠性规则、接入模板。
+- [../docs/watch-api/fixtures/](../docs/watch-api/fixtures/)：样例数据（所有消息、实时数据块、健身 / 跑步完整文件及期望解析结果），没有手表也能开发和测试。重新生成：`cd ../Packages/MotionKit && swift run -c release lscli fixtures --out ../../docs/watch-api/fixtures`
+- [../../ios/Prototype/docs/server-api.md](../../ios/Prototype/docs/server-api.md)：社区服务器 HTTP 接口。
 
 ## 后续可做
 

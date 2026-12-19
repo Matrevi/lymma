@@ -56,10 +56,10 @@ fi
 
 if (( ! QUICK )); then
   head1 "4. 算法自测（Mac 上运行，约 10 秒）"
-  if (cd "$ROOT/Packages/MotionKit" && swift test 2>&1 | grep -qE "Executed [0-9]+ tests, with 0 failures"); then
+  if (cd "$KIT" && swift test 2>&1 | grep -qE "Executed [0-9]+ tests, with 0 failures"); then
     ok "MotionKit 单元测试通过（计次 / 分组 / 行程 / 速度 / 手腕角度 / 编解码）"
   else
-    bad "单元测试失败：cd Packages/MotionKit && swift test 查看详情"
+    bad "单元测试失败：cd apps/watchos/Packages/MotionKit && swift test 查看详情"
   fi
   head1 "5. Mac 分析工具"
   if build_lscli; then ok "lscli 已就绪：$LSCLI"; else bad "lscli 编译失败"; fi

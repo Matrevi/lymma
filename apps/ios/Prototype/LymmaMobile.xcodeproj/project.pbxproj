@@ -50,7 +50,7 @@
 		0A0000000000000000000005 /* LymmaWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			name = LymmaWatch;
-			path = ../Watch/LymmaWatch;
+			path = ../../watchos/Prototype/LymmaWatch;
 			sourceTree = "<group>";
 		};
 		0A000000000000000000002B /* Config */ = {
@@ -61,7 +61,7 @@
 		0A000000000000000000002C /* WatchConfig */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			name = WatchConfig;
-			path = ../Watch/Config;
+			path = ../../watchos/Prototype/Config;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -186,7 +186,7 @@
 			mainGroup = 0A0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				0A000000000000000000001E /* XCLocalSwiftPackageReference "../Watch/Packages/MotionKit" */,
+				0A000000000000000000001E /* XCLocalSwiftPackageReference "../../watchos/Packages/MotionKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0A0000000000000000000003 /* Products */;
@@ -287,6 +287,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
@@ -325,6 +326,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
@@ -359,12 +361,12 @@
 		0A0000000000000000000028 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LymmaWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ../../watchos/Prototype/Config/LymmaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "../Watch/Config/Watch-Info.plist";
+				INFOPLIST_FILE = "../../watchos/Prototype/Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
@@ -391,12 +393,12 @@
 		0A0000000000000000000029 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ../Watch/Config/LymmaWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = ../../watchos/Prototype/Config/LymmaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2A22GR8243;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "../Watch/Config/Watch-Info.plist";
+				INFOPLIST_FILE = "../../watchos/Prototype/Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 需要读取心率、活动能量、步数和步行距离，用于在训练过程中实时显示心率与消耗，并统计你的步数和公里数。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 会把你在 Apple Watch 上完成的力量训练记录（训练时长、活动能量、心率）保存到“健康” App，方便你在健康和健身中查看历史训练。";
@@ -453,21 +455,21 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		0A000000000000000000001E /* XCLocalSwiftPackageReference "../Watch/Packages/MotionKit" */ = {
+		0A000000000000000000001E /* XCLocalSwiftPackageReference "../../watchos/Packages/MotionKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../Watch/Packages/MotionKit;
+			relativePath = ../../watchos/Packages/MotionKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		0A000000000000000000001F /* MotionKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "../Watch/Packages/MotionKit" */;
+			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "../../watchos/Packages/MotionKit" */;
 			productName = MotionKit;
 		};
 		0A0000000000000000000020 /* MotionKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "../Watch/Packages/MotionKit" */;
+			package = 0A000000000000000000001E /* XCLocalSwiftPackageReference "../../watchos/Packages/MotionKit" */;
 			productName = MotionKit;
 		};
 /* End XCSwiftPackageProductDependency section */

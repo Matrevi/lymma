@@ -11,7 +11,7 @@ Apple Watch 力量 / 功能 / 自由运动训练时，在指标页显示：
 
 不包含：
 
-- 手表 ↔ iPhone 接口（`LiveLink.Stats`、`LivePacket`）不变，`Watch/docs/watch-api` 不需要升版。
+- 手表 ↔ iPhone 接口（`LiveLink.Stats`、`LivePacket`）不变，`apps/watchos/docs/watch-api` 不需要升版。
 - 跑步 / 步行页面不显示组次。
 - 休息倒计时、休息结束提醒、休息时长写入回传文件或 iPhone 端展示。
 - 改动手表上的采集、实时推送和回传，这些数据照常产生。
@@ -19,7 +19,7 @@ Apple Watch 力量 / 功能 / 自由运动训练时，在指标页显示：
 
 ## 行为与异常
 
-`LiveSnapshot`（`Watch/Packages/MotionKit/Sources/MotionKit/LiveMotionAnalyzer.swift`）新增只读字段：
+`LiveSnapshot`（`apps/watchos/Packages/MotionKit/Sources/MotionKit/LiveMotionAnalyzer.swift`）新增只读字段：
 
 | 字段 | 含义 |
 |---|---|
@@ -27,7 +27,7 @@ Apple Watch 力量 / 功能 / 自由运动训练时，在指标页显示：
 | `lastSetReps` | 最近一个已结束组的次数；还没有已结束的组时为 0 |
 | `restSeconds` | 组间休息秒数。组结束后开始累计，新组的第一次动作被计到时清零；训练刚开始（还没有完成过组）为 0 |
 
-界面（`Watch/LymmaWatch/Views.swift`）。力量 / 功能 / 自由运动（`kind == .motion`）训练中只保留以下内容，其余数据一律不在手表上显示：
+界面（`apps/watchos/Prototype/LymmaWatch/Views.swift`）。力量 / 功能 / 自由运动（`kind == .motion`）训练中只保留以下内容，其余数据一律不在手表上显示：
 
 - 组内：状态 `训练中`、心率、`第N组`、`第M次`（N 为已结束组数加 1，M 为 `repsInSet`），次数用大字号。
 - 组间（已有已结束的组且当前不在组内）：状态 `休息中`、心率、休息时间 `mm:ss`（超过 60 分钟按 `h:mm:ss`）。不显示上组次数。
@@ -84,8 +84,8 @@ Apple Watch 力量 / 功能 / 自由运动训练时，在指标页显示：
 3. `finish()` 后 `restSeconds` 为 0，`setCount` 包含最后一组。
 4. 手腕仍在小幅晃动（强度高于结束阈值）的合成数据：最后一次计次后 6 秒内不结束，超过 6 秒后结束该组并开始休息计时，休息起点为最后一次计次的时刻。
 5. 休息计时不依赖传感器刷新：用 UI 层的日期计算，传感器数据停止后界面计时仍每秒增加。
-6. `swift test`（`Watch/Packages/MotionKit`）全部通过，包含新增用例，原有 16 项不退化。
-7. `xcodebuild -project Watch/LymmaWatch.xcodeproj -scheme LymmaWatch -destination generic/platform=watchOS CODE_SIGNING_ALLOWED=NO build` 成功。
+6. `swift test`（`apps/watchos/Packages/MotionKit`）全部通过，包含新增用例，原有 16 项不退化。
+7. `xcodebuild -project apps/watchos/Prototype/LymmaWatch.xcodeproj -scheme LymmaWatch -destination generic/platform=watchOS CODE_SIGNING_ALLOWED=NO build` 成功。
 8. 真机：力量训练只有控制页和一个指标页；组内显示状态、心率与 `第N组`、`第M次`，停手约 3 秒后变为 `休息中`、心率与休息计时，下一组开始后切回；暂停时写 `已暂停`；指标页上没有加速度、步数、距离、总用时。
 9. 手表训练总结页、传感器自检页，iPhone 训练详情与实时监控页中，都找不到「采样」字样。
 10. 动画：每计一次次数数字滚动、哑铃图标弹跳；一组结束弹出完成图标并自动消失；开启减弱动态效果或进入 Always-On 时无动画。
@@ -93,8 +93,8 @@ Apple Watch 力量 / 功能 / 自由运动训练时，在指标页显示：
 
 ## 执行记录
 
-- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`Watch/Packages/MotionKit`）17 项通过，其中新增 `testLiveAnalyzerTracksRepInSetAndRest` 覆盖验收 1、2、3。默认的命令行工具链缺少 XCTest，需指定 Xcode 的 `DEVELOPER_DIR`。
-- `xcodebuild -project Watch/LymmaWatch.xcodeproj -scheme LymmaWatch -destination generic/platform=watchOS CODE_SIGNING_ALLOWED=NO build` 成功。
+- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`apps/watchos/Packages/MotionKit`）17 项通过，其中新增 `testLiveAnalyzerTracksRepInSetAndRest` 覆盖验收 1、2、3。默认的命令行工具链缺少 XCTest，需指定 Xcode 的 `DEVELOPER_DIR`。
+- `xcodebuild -project apps/watchos/Prototype/LymmaWatch.xcodeproj -scheme LymmaWatch -destination generic/platform=watchOS CODE_SIGNING_ALLOWED=NO build` 成功。
 - 未验证：验收 6 真机表现（含表盘排版是否放得下新增的一行）；`make check`、`make ci` 未运行；Mobile 工程未重新编译（`LiveSnapshot` 仅新增字段，未改接口）。
 - 同日按新需求精简健身界面（只留心率、组次、休息计时，去掉波形页与手腕页）后，手表工程无签名编译再次成功。`WaveformPage`、`WristPage` 代码保留未删，目前不再被引用。真机显示未验证。
 - 同日按训练色卡优化手表界面（黑底、日光黄主按钮与蜜橙按下态、心率 `#FF6B86`、休息 `#78B5FF`、状态文字、暂停写「已暂停」、心率缺测显示「—」与「暂无读数」、开始页与总结页改按钮样式）后，手表工程无签名编译成功。色值取自 warm-palette.md 的黑底列，未重新计算对比度。真机显示、文字是否放得下、辅助功能（大字号、减弱动态效果）未验证。

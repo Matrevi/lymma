@@ -66,7 +66,7 @@
 
 ## 验收条件
 
-1. `swift test`（`Watch/Packages/MotionKit`）通过，新增用例覆盖：分段配速丢弃不足 200 米的尾段与无效配速；心率序列去掉 0 与负数；抽样后不超过上限、保留首尾、顺序不变；少于上限时原样返回；`hasChart` 在力量无组、跑步无分段无心率时为 false。已有用例不退化。
+1. `swift test`（`apps/watchos/Packages/MotionKit`）通过，新增用例覆盖：分段配速丢弃不足 200 米的尾段与无效配速；心率序列去掉 0 与负数；抽样后不超过上限、保留首尾、顺序不变；少于上限时原样返回；`hasChart` 在力量无组、跑步无分段无心率时为 false。已有用例不退化。
 2. 力量训练结束：总结页出现每组次数柱状图，柱子依次长出；轻点屏幕任意位置回到开始页，没有「完成」按钮。
 3. 跑步训练结束：出现每公里速度柱状图（不足 200 米时为心率折线或提示文字），有目标时显示达成状态。
 4. 没有心率读数时，页面显示 `—`，不显示 0，不画心率折线。
@@ -78,7 +78,7 @@
 
 ## 执行记录
 
-- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`Watch/Packages/MotionKit`）25 项通过，新增 `WorkoutRecapTests` 4 项，覆盖分段配速、心率去缺测、抽样、`hasChart`（验收 1）。
+- 2026-12-18，macOS + Xcode：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`（`apps/watchos/Packages/MotionKit`）25 项通过，新增 `WorkoutRecapTests` 4 项，覆盖分段配速、心率去缺测、抽样、`hasChart`（验收 1）。
 - 手表工程（`LymmaWatch`，`generic/platform=watchOS`）与 iPhone 工程（`LymmaPhone`，`generic/platform=iOS`），均 `CODE_SIGNING_ALLOWED=NO` 编译成功（验收 8）。`grep` 检查 `Views.swift`，除 `LymmaColor` 定义外没有色板外颜色（验收 7）。
 - 实现：`dismissSummary()` 只在总结页时生效，多次连点只退出一次（验收 5 的一半）。
 - 未验证：验收 2、3、4、6、9 的真机表现（图表动画、轻点任意位置退出的命中范围、小屏上是否需要滚动、无心率时的显示、减弱动态效果与 Always-On）；`Swift Charts` 在 watchOS 上的柱宽、柱顶数字与坐标轴观感；防误触 0.8 秒是经验值。跑步不足 1 公里的尾段（≥200 米）横轴也标为一个序号，没有标注“不足 1 公里”。没有 watchOS 模拟器运行时。
