@@ -410,6 +410,73 @@ import Testing
     #expect(unmeasured.scale == 1 && !unmeasured.scrolls)
 }
 
+/// 休息倒计时：剩余、超时、提醒线与目标时长的限制。
+@Test func restCountdownRemainingAndOvertime() {
+    let start = RestCountdown(elapsed: 0, target: 60)
+    #expect(start.remaining == 60 && !start.reached && start.progress == 1)
+
+    let mid = RestCountdown(elapsed: 23, target: 60)
+    #expect(mid.remaining == 37 && !mid.isOvertime && !mid.isWarning)
+
+    let warn = RestCountdown(elapsed: 52, target: 60)
+    #expect(warn.remaining == 8 && warn.isWarning && !warn.reached)
+
+    let exact = RestCountdown(elapsed: 60, target: 60)
+    #expect(exact.remaining == 0 && exact.reached && !exact.isOvertime)
+
+    let over = RestCountdown(elapsed: 72, target: 60)
+    #expect(over.remaining == 0 && over.overtime == 12 && over.isOvertime)
+
+    // 异常输入不出现负数
+    let weird = RestCountdown(elapsed: -5, target: nil)
+    #expect(weird.remaining == 60 && weird.overtime == 0)
+    #expect(RestCountdown(elapsed: .nan, target: 60).remaining == 60)
+}
+
+@Test func restTargetIsSanitized() {
+    #expect(RestCountdown.sanitizedTarget(nil) == 60)
+    #expect(RestCountdown.sanitizedTarget(0) == 60)
+    #expect(RestCountdown.sanitizedTarget(-30) == 60)
+    #expect(RestCountdown.sanitizedTarget(.nan) == 60)
+    #expect(RestCountdown.sanitizedTarget(5) == 10)
+    #expect(RestCountdown.sanitizedTarget(1000) == 600)
+    #expect(RestCountdown.sanitizedTarget(90) == 90)
+}
+
+/// 准备画面文案：轮换三句；暂停固定一句；不做动画时固定第一句；下标越界、负数都安全。
+@Test func readyCopyRotatesAndFallsBack() {
+    #expect(ReadyCopy.rotation.count == 3)
+    #expect(ReadyCopy.lines(index: 0, paused: false, animated: true) == ["准备好了", "就开练吧～"])
+    #expect(ReadyCopy.lines(index: 1, paused: false, animated: true) == ["深呼吸", "肩膀放松～"])
+    #expect(ReadyCopy.lines(index: 3, paused: false, animated: true) == ReadyCopy.rotation[0])
+    #expect(ReadyCopy.lines(index: -1, paused: false, animated: true) == ReadyCopy.rotation[2])
+    #expect(ReadyCopy.lines(index: 2, paused: false, animated: false) == ReadyCopy.rotation[0])
+    #expect(ReadyCopy.lines(index: 2, paused: true, animated: true) == ["先歇一会儿", "准备好再来～"])
+}
+
+/// 屏幕边缘倒计时线：路径从上方正中起笔，剩余的一段永远是 [1 - 剩余, 1]；剩余为 0 不画。
+@Test func perimeterLineSegment() {
+    let full = ScreenPerimeterLine.segment(progress: 1)
+    #expect(full?.from == 0 && full?.to == 1)
+    #expect(ScreenPerimeterLine.segment(progress: 0) == nil)
+    #expect(ScreenPerimeterLine.segment(progress: -3) == nil)
+    let half = ScreenPerimeterLine.segment(progress: 0.5)
+    #expect(half?.from == 0.5 && half?.to == 1)
+    #expect(ScreenPerimeterLine.segment(progress: 7)?.from == 0)   // 超过 1 按满圈
+}
+
+/// 圆角路径起点在上方正中，且完全落在给定矩形里（真机上不会伸出屏幕）。
+@Test func perimeterPathStaysInsideRect() {
+    let rect = CGRect(x: 0, y: 0, width: 208, height: 248)
+    let path = PerimeterPath(cornerRadius: 60).path(in: rect)
+    #expect(rect.insetBy(dx: -0.001, dy: -0.001).contains(path.boundingRect))
+    #expect(path.currentPoint != nil)
+    // 起点：上方正中
+    var first: CGPoint?
+    path.forEach { el in if first == nil, case .move(let pt) = el { first = pt } }
+    #expect(first == CGPoint(x: 104, y: 0))
+}
+
 @Test func finalizationRequiresCurrentSessionAndReportsIndependentSaveResults() {
     let first = NSObject(), second = NSObject()
     var gate = WorkoutFinishGate()

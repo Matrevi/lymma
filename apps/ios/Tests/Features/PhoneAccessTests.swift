@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 import Testing
 @testable import LymmaPhone
 
@@ -58,20 +59,22 @@ import Testing
 
     #if DEBUG
     @Test func builtInDemoOnlyAcceptsItsOwnLogin() async {
-        let account = PhoneAccount()
+        let fixture = LoginFixture()
+        let account = await fixture.open()
         var form = AccountDraft(email: " Jason ", password: "123450")
         #expect(await account.submit(form) == .credentials)
-        #expect(account.isGuest)
+        #expect(account.state == .signedOut)
         form.password = "123456"
         form.registering = true
         #expect(await account.submit(form) == .email)
         form.registering = false
         #expect(await account.submit(form) == nil)
-        #expect(account.identity == .demo && !account.showBanner)
-        account.signOut()
-        #expect(account.isGuest && account.showBanner)
+        #expect(account.identity == .demo)
+        await account.signOut()
+        #expect(account.state == .signedOut)
         form.email = "jason"
-        #expect(await PhoneAccount().submit(form) == nil)
+        #expect(await account.submit(form) == nil)
+        await account.signOut()
         form.email = "jason@example.org"
         #expect(await account.submit(form) == .credentials)
     }
@@ -82,6 +85,7 @@ import Testing
         let now = Date.now
         let demo = PhoneContent.demo(preferences: guest.preferences, now: now)
         let interval = DateInterval(start: .distantPast, end: now)
+        #expect(demo.runtime == nil)
         let history = try await demo.journal.sets(in: interval)
         let titles = Set(history.map { Exercise.recordTitle(for: $0.draft.exerciseID) })
         #expect(titles.count > 5 && !titles.contains("本机训练"))
@@ -99,39 +103,202 @@ import Testing
         #expect(try await reset.journal.sets(in: interval).count == history.count)
     }
 
-    @Test func guestRegistrationSignOutAndReentry() async {
-        let account = PhoneAccount()
-        #expect(account.showBanner)
-        var form = AccountDraft(registering: false, email: "runner@example.org", password: "TrailPass1")
+    #endif
+
+    @Test func registrationRelaunchSignOutAndReentry() async throws {
+        let fixture = LoginFixture()
+        var account = await fixture.open()
+        #expect(account.state == .signedOut)
+        var form = AccountDraft(email: "Runner@example.org", password: "TrailPass1")
         #expect(await account.submit(form) == .credentials)
-        #expect(account.isGuest)
         form.registering = true
         form.confirmation = form.password
         #expect(await account.submit(form) == nil)
-        #expect(account.identity == .email(form.address) && !account.showBanner)
-        account.signOut()
-        #expect(account.showBanner)
-        account.bannerDismissed = true
+        let session = try #require(account.session)
+        #expect(session.identity == .email(form.address))
+        #expect(fixture.vault.items.withLock { $0.data.values.allSatisfy { $0.range(of: Data(form.password.utf8)) == nil } })
+        account = await fixture.open()
+        #expect(account.session == session)
+        account.presenting = true
+        await account.signOut()
+        #expect(!account.presenting && account.state == .signedOut)
+        account = await fixture.open()
+        #expect(account.state == .signedOut)
         #expect(await account.submit(form) == .existing)
         form.registering = false
         form.password = "TrailPass2"
         #expect(await account.submit(form) == .credentials)
-        #expect(account.isGuest)
+        #expect(account.state == .signedOut)
         form.password = "TrailPass1"
         #expect(await account.submit(form) == nil)
-        account.signOut()
-        #expect(!account.showBanner)
-        #expect(await PhoneAccount().submit(form) == .credentials)
+        #expect(account.session?.accountID == session.accountID)
+        #expect(account.session?.id != session.id)
     }
 
     @Test func cancellationCannotCreateAnAccount() async {
-        let account = PhoneAccount()
+        let fixture = LoginFixture()
+        let account = await fixture.open()
         let form = AccountDraft(registering: true, email: "a@example.org", password: "TestRun9", confirmation: "TestRun9")
         let attempt = Task { await account.submit(form) }
         attempt.cancel()
         _ = await attempt.value
-        #expect(account.isGuest)
+        #expect(account.state == .signedOut)
         #expect(await account.submit(form) == nil)
     }
-    #endif
+
+    @Test func expiredOrFutureSessionsCannotOpenTheApp() async throws {
+        let fixture = LoginFixture()
+        let account = await fixture.open()
+        #expect(await account.submit(fixture.registration) == nil)
+        let session = try #require(account.session)
+        #expect(session.isValid(at: session.issued))
+        #expect(!session.isValid(at: session.issued.addingTimeInterval(-1)))
+        let before = await fixture.open(now: session.expires.addingTimeInterval(-1))
+        #expect(before.session == session)
+        await before.expireIfNeeded(now: session.expires)
+        #expect(before.state == .signedOut)
+        let expired = await fixture.open()
+        #expect(expired.state == .signedOut)
+        var form = fixture.registration
+        form.registering = false
+        #expect(await expired.submit(form) == nil)
+        let next = try #require(expired.session)
+        let late = await fixture.open(now: next.expires)
+        #expect(late.state == .signedOut)
+    }
+
+    @Test func lostMarkerOrCorruptRecordCannotRestore() async throws {
+        let fixture = LoginFixture()
+        let account = await fixture.open()
+        #expect(await account.submit(fixture.registration) == nil)
+        let session = try #require(account.session)
+        let reinstall = LoginFixture(vault: fixture.vault)
+        #expect(await reinstall.open().state == .signedOut)
+        let unrelated = PhoneSession(id: session.id, identity: session.identity, accountID: UUID(), issued: .now)
+        try fixture.vault.write(JSONEncoder().encode(unrelated), key: LocalSignIn.sessionKey, replacing: true)
+        #expect(await fixture.open().state == .signedOut)
+        await account.signOut()
+        var login = fixture.registration
+        login.registering = false
+        #expect(await account.submit(login) == nil)
+        try fixture.vault.write(Data("invalid".utf8), key: LocalSignIn.sessionKey, replacing: true)
+        #expect(await fixture.open().state == .signedOut)
+    }
+
+    @Test func keychainFailureDoesNotExposeOrReviveAnAccount() async throws {
+        let fixture = LoginFixture()
+        let account = await fixture.open()
+        fixture.vault.items.withLock { $0.failWrite = true }
+        #expect(await account.submit(fixture.registration) == .unavailable)
+        #expect(account.state == .signedOut)
+        fixture.vault.items.withLock { $0.failWrite = false }
+        #expect(await account.submit(fixture.registration) == nil)
+        fixture.vault.items.withLock { $0.failRead = true }
+        let locked = await fixture.open()
+        #expect(locked.state == .unavailable && locked.identity == nil)
+        fixture.vault.items.withLock { $0.failRead = false }
+        await locked.restore()
+        #expect(locked.identity == account.identity)
+        fixture.vault.items.withLock { $0.failDelete = true }
+        await locked.signOut()
+        #expect(try fixture.vault.read(LocalSignIn.sessionKey) != nil)
+        #expect(await fixture.open().state == .signedOut)
+    }
+
+    @Test func simultaneousRegistrationCommitsOnce() async {
+        let fixture = LoginFixture()
+        let account = await fixture.open()
+        let first = Task { await account.submit(fixture.registration) }
+        let second = Task { await account.submit(fixture.registration) }
+        let attempts = await [first.value, second.value]
+        #expect(attempts.filter { $0 == nil }.count == 1)
+        #expect(await fixture.open().identity == .email(fixture.registration.address))
+    }
+
+    @Test func differentAccountsHaveSeparateDeviceContent() async throws {
+        let fixture = LoginFixture()
+        let account = await fixture.open()
+        var form = fixture.registration
+        #expect(await account.submit(form) == nil)
+        let first = try #require(account.session)
+        defer { fixture.removeContent(first.accountID) }
+        let content = PhoneData.device.content(for: first)
+        let runtime = try #require(content.runtime)
+        #expect((content.journal as? LocalJournal) === runtime.journal)
+        #expect(PhoneData.isolated(UUID(), preview: true).content(for: first).runtime == nil)
+        #expect(PhoneData.review.content(for: first).runtime == nil)
+        try content.space.setSignature("第一位跑者")
+        content.session.preferences.startup = .health
+        let draft = try await content.journal.manualDraft(exerciseID: "bodyweight-squat")
+        _ = try await content.journal.confirm(draft, reps: 8, expectedRevision: 0)
+        await account.signOut()
+        form.email = "second@example.org"
+        #expect(await account.submit(form) == nil)
+        let second = try #require(account.session)
+        defer { fixture.removeContent(second.accountID) }
+        let separate = PhoneData.device.content(for: second)
+        let range = DateInterval(start: .distantPast, end: .distantFuture)
+        let other = try #require(separate.runtime)
+        #expect(other.journal !== runtime.journal)
+        #expect(other.watchStore !== runtime.watchStore)
+        #expect(try await other.journal.sets(in: range).isEmpty)
+        #expect(separate.space.signature.isEmpty && separate.session.preferences.startup == .home)
+        #expect(try await separate.journal.sets(in: range).isEmpty)
+        let restored = PhoneData.device.content(for: first)
+        #expect(restored.space.signature == "第一位跑者" && restored.session.preferences.startup == .health)
+        #expect(try await restored.journal.sets(in: range).count == 1)
+    }
+}
+
+private final class TestVault: AccountVault {
+    struct Storage {
+        var data = [String: Data]()
+        var failRead = false
+        var failWrite = false
+        var failDelete = false
+    }
+    let items = Mutex(Storage())
+
+    func read(_ key: String) throws -> Data? {
+        try items.withLock {
+            if $0.failRead { throw AccountIssue.unavailable }
+            return $0.data[key]
+        }
+    }
+
+    func write(_ data: Data, key: String, replacing: Bool) throws {
+        try items.withLock {
+            if $0.failWrite { throw AccountIssue.unavailable }
+            if !replacing && $0.data[key] != nil { throw AccountIssue.existing }
+            $0.data[key] = data
+        }
+    }
+
+    func remove(_ key: String) throws {
+        try items.withLock {
+            if $0.failDelete { throw AccountIssue.unavailable }
+            $0.data[key] = nil
+        }
+    }
+}
+
+@MainActor private final class LoginFixture {
+    let name = "lymma.session.tests." + UUID().uuidString
+    let registration = AccountDraft(registering: true, email: "one@example.org",
+                                    password: "Sample123", confirmation: "Sample123")
+    let vault: TestVault
+    init(vault: TestVault = TestVault()) { self.vault = vault }
+    deinit { UserDefaults.standard.removePersistentDomain(forName: name) }
+
+    func open(now: Date = .now) async -> PhoneAccount {
+        let account = PhoneAccount(vault: vault, defaults: UserDefaults(suiteName: name)!)
+        await account.restore(now: now)
+        return account
+    }
+
+    func removeContent(_ id: UUID) {
+        let folder = URL.applicationSupportDirectory.appending(path: "Accounts").appending(path: id.uuidString)
+        try? FileManager.default.removeItem(at: folder)
+        UserDefaults.standard.removePersistentDomain(forName: "lymma.account." + id.uuidString)
+    }
 }

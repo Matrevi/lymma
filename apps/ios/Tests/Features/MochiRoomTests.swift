@@ -3,25 +3,26 @@ import SwiftUI
 @testable import LymmaPhone
 
 @Test func roomUsesLocalTimeOnlyWhenThereIsNoSceneInput() {
-    let cases: [(Int, RoomLight, RoomActivity)] = [
-        (0, .night, .sleep), (6, .night, .sleep), (7, .day, .stretch),
-        (8, .day, .mat), (11, .day, .mat), (12, .day, .game), (13, .day, .game),
-        (14, .day, .mat), (16, .day, .mat), (17, .sunset, .weights),
-        (18, .sunset, .weights), (19, .sunset, .window), (20, .night, .window),
-        (21, .night, .game), (22, .night, .sleep), (23, .night, .sleep)
+    let expected: [RoomActivity] = [
+        .sleep, .sleep, .sleep, .sleep, .sleep, .sleep, .sleep, .stretch,
+        .mat, .mat, .mat, .mat, .game, .game, .mat, .mat,
+        .mat, .weights, .weights, .window, .window, .game, .sleep, .sleep
     ]
     let override = MochiRoomMoment(light: .night, activity: .weights)
-    for (hour, light, activity) in cases {
-        #expect(MochiRoomMoment.resolve(hour: hour) == .init(light: light, activity: activity))
-        #expect(MochiRoomMoment.resolve(hour: hour, input: override) == override)
+    let midnight = Date(timeIntervalSince1970: 0)
+    for (hour, activity) in expected.enumerated() {
+        let date = midnight.addingTimeInterval(Double(hour * 3600))
+        #expect(MochiRoomMoment.local(at: date, timeZone: .gmt).activity == activity)
+        #expect(MochiRoomMoment.current(at: date, input: override) == override)
     }
+    #expect(override.sky.progress == nil)
 }
 
 @Test func roomFramingAndHitRegionsShareTheSameCamera() {
     for size in [CGSize(width: 358, height: 330), CGSize(width: 398, height: 459),
                  CGSize(width: 408, height: 406), CGSize(width: 358, height: 383)] {
         let lens = RoomProjection(size: size)
-        #expect((0.44...0.51).contains(lens.standing / size.height))
+        #expect((0.39...0.43).contains(lens.standing / size.height))
         #expect(lens.background.contains(CGRect(origin: .zero, size: size)))
         for (x, y, target) in [(0.25, 0.23, RoomActivity.window), (0.3, 0.45, .sleep),
                                (0.16, 0.68, .game), (0.76, 0.50, .weights), (0.51, 0.81, .mat),
@@ -220,4 +221,54 @@ import SwiftUI
     voice.cancelPreparation()
     #expect(!voice.preparing && voice.opening() == 0)
     input.finish()
+}
+
+@Test func everyApproachUsesAlternatingFeet() {
+    // 沿八个方向向垫心走，在直线段排除收步站姿。
+    let destination = RoomActivity.mat.anchor
+    for direction in 0..<8 {
+        let angle = Double(direction) * .pi / 4
+        let start = CGPoint(x: destination.x - 0.14 * sin(angle),
+                            y: destination.y - 0.07 * cos(angle))
+        let path = RoomWalk(from: start, lift: 0, to: .mat)
+        let samples = (1...90).map { path.sample(time: path.duration * Double($0) / 100).pose }
+        let walking = samples.filter { !MochiFrame.directions.contains($0) }
+        let gait = MochiFrame.gait[direction]
+        #expect(Set(walking) == [gait.step, gait.stride], "方向 \(direction) 缺少对侧迈步")
+        #expect(walking.count > samples.count / 2)
+    }
+}
+
+@Test func bothLegsMoveOnTheWayToBedAndBack() {
+    for (from, to) in [(RoomActivity.mat, RoomActivity.sleep), (.sleep, .mat),
+                       (.mat, .window), (.window, .mat), (.mat, .game), (.game, .mat)] {
+        let walk = RoomWalk(from: from.anchor, lift: from.bedHeight, to: to)
+        let samples = (1..<80).map { walk.sample(time: walk.duration * Double($0) / 80) }
+        #expect(samples.filter { !MochiFrame.directions.contains($0.pose) }.count > 40)
+        #expect(walk.sample(time: 0).ground == from.anchor)
+        #expect(walk.sample(time: walk.duration).ground == to.anchor)
+    }
+}
+
+@MainActor @Test func redirectionKeepsThePlantedFootAndMotionPhase() throws {
+    let route = RoomWalk(from: RoomActivity.mat.anchor, lift: 0, to: .sleep)
+    let step = route.sample(time: route.duration * 0.36)
+    let changed = RoomWalk(from: step.ground, lift: step.lift, to: .game, phase: step.phase)
+    let resume = changed.sample(time: 0)
+    #expect(resume.phase == step.phase)
+    #expect(resume.ground == step.ground)
+    #expect(abs(resume.lift - step.lift) < 0.00001)
+    let fallback = UIImage()
+    for frames in MochiFrame.gait {
+        for pose in [frames.step, frames.stride] {
+            #expect(pose.picture { $0 == frames.facing ? fallback : nil } === fallback)
+        }
+    }
+    let room = try MochiRoom(moment: .init(light: .day, activity: .mat))
+    room.start(yaw: 0, reduced: false, voiceOver: true)
+    defer { room.hide() }
+    let start = room.position
+    room.choose(.weights)
+    #expect(!room.walking && room.figure.frame == .lower)
+    #expect(room.position == start)
 }

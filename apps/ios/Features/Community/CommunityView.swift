@@ -3,11 +3,10 @@ import SwiftUI
 struct CommunityView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
-    @State var scope: CommunityScope = .recommended
+    @Binding var scope: CommunityScope
     @State private var composing: ComposeStart?
     @State private var chatting = false
-    @State private var showingMine = false
-    @State private var joinedOnly = false
+    @Binding var joinedOnly: Bool
     @Environment(\.colorScheme) private var colors
 
     var body: some View {
@@ -27,27 +26,13 @@ struct CommunityView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $chatting) { CommunityChatEntry() }
-        .navigationDestination(isPresented: $showingMine) {
-            MyPostsView().toolbar(.visible, for: .navigationBar)
-        }
         .onChange(of: session.preferences.community) {
             scope = session.preferences.community
-        }
-        .navigationDestination(for: TrainingCircle.self) { circle in
-            CircleDetail(circle: circle)
-                .toolbar(.visible, for: .navigationBar)
-        }
-        .navigationDestination(for: String.self) { id in
-            // 取消关注或收藏后仍可读完详情，返回时再看到筛选结果。
-            if let post = session.posts.first(where: { $0.id == id }) {
-                CommunityDetail(post: post)
-                    .toolbar(.visible, for: .navigationBar)
-            }
         }
     }
 
     private var feedControls: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Picker("内容范围", selection: $scope) {
                 ForEach(CommunityScope.allCases, id: \.self) { item in
                     Text(item.rawValue).tag(item)
@@ -56,15 +41,13 @@ struct CommunityView: View {
             .adaptiveSegments(size)
             .controlSize(.large)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .reservesHorizontalDrag()
 
             if scope == .circles {
                 Button { joinedOnly.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: joinedOnly ? "person.2.fill" : "person.2")
-                        if size < .xxLarge { Text("已加入").font(.subheadline.weight(.medium)) }
-                    }
-                    .frame(width: 100, height: 44)
-                    .contentShape(Capsule())
+                    Image(systemName: joinedOnly ? "person.2.fill" : "person.2")
+                        .frame(width: 52, height: 44)
+                        .contentShape(Capsule())
                 }
                 .accessibilityIdentifier("joinedOnly")
                 .accessibilityLabel("只看已加入的圈子")
@@ -73,31 +56,28 @@ struct CommunityView: View {
                 .actionSurface(tint: joinedOnly ? Palette.sun : nil, interactive: true)
                 .foregroundStyle(joinedOnly ? Palette.ink : (colors == .dark ? Palette.sun : Palette.amber))
             } else {
-                ChatEntryButton(chatting: $chatting) { showingMine = true }
+                ChatEntryButton(chatting: $chatting)
             }
+            NavigationLink(value: PhoneRoute.profile) {
+                ProfileAvatar(size: 40)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("个人中心")
+            .accessibilityIdentifier("socialProfile")
         }
         .padding(.horizontal, 16)
         .padding(.top, 8).padding(.bottom, 12)
     }
 }
 
-/// 右上角的操作：可选的「我的帖子」入口加上聊天入口。
+/// 动态列表和圈子详情共享聊天入口。
 struct ChatEntryButton: View {
     @Binding var chatting: Bool
-    var openMine: (() -> Void)?
     @Environment(CommunityChatStore.self) private var store
 
     var body: some View {
         HStack(spacing: 0) {
-            if let openMine {
-                Button(action: openMine) {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.title3)
-                        .frame(width: 48, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("我的帖子")
-                .accessibilityIdentifier("myPosts")
-            }
             Button { chatting = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right")
                     .font(.title3)
@@ -145,6 +125,7 @@ struct CommunityFeedView: View {
     @Environment(\.dynamicTypeSize) private var size
     @State private var position = ScrollPosition(edge: .top)
     @State private var readingOffset: CGFloat = 0
+    @Environment(\.tabPreviewY) private var previewY
 
     var body: some View {
         ScrollView {
@@ -170,7 +151,7 @@ struct CommunityFeedView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 96)
         }
-        .scrollPosition($position)
+        .scrollPosition(previewY.map { .constant(ScrollPosition(y: $0)) } ?? $position)
         // 详情会收起底栏。只记录停下时的阅读位置，避免把转场引起的滚动当成手势。
         .onScrollPhaseChange { _, phase, context in
             if phase == .idle { readingOffset = max(0, context.geometry.visibleRect.minY) }
@@ -201,7 +182,7 @@ struct CommunityCard: View {
     @ScaledMetric(relativeTo: .subheadline) private var reactionSpace = 66.0
 
     var body: some View {
-        NavigationLink(value: post.id) {
+        NavigationLink(value: PhoneRoute.post(post.id)) {
             VStack(alignment: .leading, spacing: 0) {
                 PostMedia(post: post)
                 Text(post.headline)

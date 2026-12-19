@@ -30,6 +30,7 @@ protocol PhoneWatchTransport: Sendable {
 
     func setEventHandler(_ handler: (@Sendable (PhoneWatchTransportEvent) -> Void)?)
     func activate()
+    func deactivate()
     func outstandingEventIDs() -> Set<UUID>
     func transferUserInfo(_ userInfo: [String: Data])
     func sendMessage(
@@ -153,6 +154,13 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
         session.activate()
     }
 
+    func deactivate() {
+        setEventHandler(nil)
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        if session.delegate === self { session.delegate = nil }
+    }
+
     func outstandingEventIDs() -> Set<UUID> {
         guard WCSession.isSupported() else { return [] }
         let session = WCSession.default
@@ -237,7 +245,8 @@ final class SystemPhoneWatchTransport: NSObject, WCSessionDelegate, PhoneWatchTr
 
     func sessionDidDeactivate(_ session: WCSession) {
         // 切换配对 Apple Watch 后按 Apple 规范重新激活默认会话。
-        WCSession.default.activate()
+        guard session.delegate === self else { return }
+        session.activate()
         liveLink?.notifyStateChange()
         emit(.watchStateChanged)
     }
@@ -601,6 +610,8 @@ private final class OneShotMessageReplyGate: @unchecked Sendable {
 /// - Plane 2 (`startWatchApp` / `updateApplicationContext` / `sendMessage` 5 s 超时 / 前台门控 50 Hz `LWM1` 遥测)。
 actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     private let journal: LocalJournal?
+    private let sessionIssued: Date
+    private var closed = false
 
     private let outboxStore: PhoneOutboxStore
     private let transport: any PhoneWatchTransport
@@ -653,8 +664,10 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         transport: any PhoneWatchTransport = SystemPhoneWatchTransport(),
         launcher: any WatchAppLaunching = HealthKitWatchAppLauncher(),
         clock: @escaping @Sendable () -> Date = Date.init,
-        journal: LocalJournal? = nil
+        journal: LocalJournal? = nil,
+        sessionIssued: Date = .distantPast
     ) {
+        self.sessionIssued = sessionIssued
         self.journal = journal
         self.outboxStore = outboxStore
         self.transport = transport
@@ -672,7 +685,24 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
 
     // MARK: - Lifecycle & Streams
 
+    /// 退出后此实例不可复用。加载日记期间退出也不能重新抢占新会话的委托。
+    func shutdown() {
+        guard !closed else { return }
+        closed = true
+        updateForegroundGateImmediately(false)
+        activationTask?.cancel()
+        transport.deactivate()
+        cancelRetryTask()
+        controlEventContinuation?.finish()
+        telemetryEventContinuation?.finish()
+        controlLoopTask?.cancel()
+        telemetryLoopTask?.cancel()
+        for observer in stateObservers.values { observer.finish() }
+        for observer in telemetryObservers.values { observer.finish() }
+    }
+
     func activate() async {
+        guard !closed else { return }
         if let existing = activationTask {
             await existing.value
             return
@@ -1072,7 +1102,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
 
     /// 按 `maxInFlight` 与系统 `outstandingEventIDs` 合并派发到期出站事件。
     func pumpOutbox() async {
-        guard transport.isSupported,
+        guard !closed, transport.isSupported,
               transport.isActivated,
               transport.isPaired,
               transport.isWatchAppInstalled,
@@ -1097,6 +1127,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             self.scheduleNextRetryIfNeeded(now: now)
         }
 
+        guard !closed else { return }
         for item in dispatched {
             transport.transferUserInfo([ConnectivityKeys.eventUserInfoKey: item.rawData])
         }
@@ -1131,6 +1162,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         do { try await recoverJournalEvents() }
         catch { lastErrorMessage = "本机记录已保留，手表同步待重试。" }
 
+        guard !closed else { return }
         // 2. 启动独立的控制面（FIFO 无损）与遥测面（前台门控有界）事件消费循环。
         startEventLoopsIfNeeded()
 
@@ -1166,7 +1198,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             controlEventContinuation = continuation
             controlLoopTask = Task { [weak self] in
                 for await event in stream {
-                    guard let self else { break }
+                    guard let self, !Task.isCancelled else { break }
                     await self.handleControlEvent(event)
                 }
             }
@@ -1179,7 +1211,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
             telemetryEventContinuation = continuation
             telemetryLoopTask = Task { [weak self] in
                 for await data in stream {
-                    guard let self else { break }
+                    guard let self, !Task.isCancelled else { break }
                     await self.handleReceivedMessageData(data)
                 }
             }
@@ -1187,6 +1219,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     }
 
     private func handleControlEvent(_ event: PhoneWatchTransportEvent) async {
+        guard !closed else { return }
         switch event {
         case .activationCompleted(let activated, let errorDescription):
             if activated {
@@ -1443,6 +1476,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     private func applyContextMirror(_ context: [String: Data]) {
         guard let raw = context[ConnectivityKeys.contextMirrorKey] else { return }
         guard let snapshot = try? WatchContextSnapshot.decode(raw) else { return }
+        guard snapshot.updatedAtUTC >= sessionIssued else { return }
         guard snapshot.schema == 1 else {
             requiresUpgrade = true
             lastErrorMessage = "手表端状态镜像版本较新，请升级 iPhone 端应用。"
@@ -1459,6 +1493,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
         guard let summary = try? MotionSegmentSummary.decode(data) else {
             return
         }
+        guard summary.recordedAtUTC >= sessionIssued else { return }
         guard seenCandidateSegmentEventIDs.insert(summary.eventID).inserted else {
             return
         }
@@ -1627,6 +1662,7 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
     }
 
     private func scheduleNextRetryIfNeeded(now: Date) {
+        guard !closed else { return }
         guard let linkedSessionID = outbox.linkedSessionID else {
             cancelRetryTask()
             return

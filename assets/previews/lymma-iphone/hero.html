@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lymma · 仓库首页</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --sky: #fff5dc;
+    --sun: #ffcc48;
+    --haze: #ffaf7b;
+    --lane: #fff9e799;
+    --shadow: #7034073b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --sky: #19131f;
+      --sun: #9a4829;
+      --haze: #512949;
+      --lane: #ffd99b35;
+      --shadow: #06000999;
+    }
+  }
+  body { margin: 0; }
+  main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100vw;
+    height: 50vw;
+    overflow: hidden;
+    position: relative;
+    background:
+      radial-gradient(ellipse at 16% 115%, var(--sun) 5%, transparent 65%),
+      radial-gradient(ellipse at 98% 90%, var(--haze), transparent 70%),
+      var(--sky);
+  }
+  /* 跑道从下方穿过五块屏幕。 */
+  main::before {
+    content: "";
+    position: absolute;
+    inset: -50%;
+    transform: rotate(-17deg);
+    background: repeating-radial-gradient(ellipse 95vw 49vw at 50% 100%,
+      transparent 0 calc(5.6% - .18vw), var(--lane) 5.6% 5.7%);
+    mask-image: radial-gradient(ellipse 95vw 49vw at 50% 100%, #000 91%, transparent 113%);
+  }
+  picture {
+    position: absolute;
+    width: 20vw;
+    border-radius: 12% / 5.55%;
+    box-shadow: 0 0 0 .2vw #17151a, 0 0 0 .31vw #89838a, 0 0 0 .39vw #251e26,
+                0 .7vw 1.1vw #23102326, 0 2vw 3vw var(--shadow);
+  }
+  .left { --side: -1; }
+  .right { --side: 1; }
+  .outer {
+    width: 13.7vw;
+    transform: translate(calc(var(--side) * 38.5vw), 1.2vw) rotate(calc(var(--side) * 9.5deg));
+  }
+  .inner {
+    z-index: 1;
+    width: 16.3vw;
+    transform: translate(calc(var(--side) * 20.9vw), .4vw) rotate(calc(var(--side) * 4.5deg));
+  }
+  .home { z-index: 2; }
+  img { display: block; width: 100%; border-radius: inherit; }
+  @media (max-width: 640px) {
+    /* 两侧各排两页，首页保持居中。 */
+    main { height: 108vw; }
+    main::before { bottom: -25%; }
+    .home { width: 36vw; }
+    .inner, .outer {
+      width: 21.5vw;
+      transform: translate(calc(var(--side) * 34.5vw), var(--row)) rotate(calc(var(--side) * var(--tilt)));
+    }
+    .inner { --row: -26vw; --tilt: 6deg; }
+    .outer { --row: 26vw; --tilt: -6deg; }
+  }
+</style>
+<main>
+  <picture class="left outer">
+    <source media="(prefers-color-scheme: dark)" srcset="lymma-library-dark.png">
+    <img src="lymma-library.png" alt="运动项目、动作库与训练计划车">
+  </picture>
+  <picture class="left inner">
+    <source media="(prefers-color-scheme: dark)" srcset="lymma-community-dark.png">
+    <img src="lymma-community.png" alt="社群里的训练故事">
+  </picture>
+  <picture class="home">
+    <source media="(prefers-color-scheme: dark)" srcset="lymma-home-dark.png">
+    <img src="lymma-home-light.png" alt="Lymma 首页的今日计划、消耗与本周进度">
+  </picture>
+  <picture class="right inner">
+    <source media="(prefers-color-scheme: dark)" srcset="lymma-nutrition-dark.png">
+    <img src="lymma-nutrition.png" alt="今日摄入、饮水和晚餐推荐">
+  </picture>
+  <picture class="right outer">
+    <source media="(prefers-color-scheme: dark)" srcset="lymma-profile-dark.png">
+    <img src="lymma-profile.png" alt="我的徽章与训练记录">
+  </picture>
+</main>
+</html>

@@ -2,7 +2,7 @@
 
 涉及范围 `apps`
 
-当前以 [V3 合并验收](#v3-合并验收)及[社群操作区、发帖、聊天与我的帖子](#社群操作区发帖聊天与我的帖子)为准。旧版交互保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
+[V3 三栏](pf-v3-health-social.md)中，底栏「社交」右上角头像进入个人中心，「我的帖子」移到「我的空间」下方。其余交互见 [V3 合并验收](#v3-合并验收)及[社群操作区、发帖、聊天与我的帖子](#社群操作区发帖聊天与我的帖子)。旧版交互保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
 
 ## V3 合并验收
 
@@ -179,3 +179,11 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 2026-12-19，分支 `Community_Function`。已用 `xcodebuild -scheme lymma -configuration Debug` 对真机和 `generic/platform=iOS` 构建通过，并安装到 iPhone 17 Pro Max 做了手动查看。
 
 未验证项：未运行单元测试和界面测试。`apps/ios/UITests/FrontendTests.swift` 仍引用已移除的 `bookmarksOnly` 按钮，相关用例会失败，需要负责该文件的人更新。`CommunityTests.swift` 未改动。`Phone-Info.plist` 的相机用途说明仍写「头像和餐食」，未补充发帖与聊天拍摄。VoiceOver、降低透明度、减弱动态效果、iOS 18 运行和真机触控回归待人工复核。
+
+### 主线圈子隔离回归
+
+合成的骑行帖发布后，目录可以展示骑行圈的最新标题。进入夜跑圈后，先核实目标圈的 `post.jog` 已显示，再验证原帖标识和正文均不存在。切换关注和推荐后也必须核实目标分区已选中，原帖仍不可见。测试不以尚在转场的目录标题推断跨圈显示。
+
+- 2026-12-19，首次整合时 `testShareInOneCircle` 通过，第二轮在第 385 行失败。检查回放确认 67 秒时目录仍显示骑行摘要，68 秒时夜跑列表完成显示，未含原帖。核对 `CommunityCircles` 使用最新标题做摘要，`posts(in:)` 仍按目标圈筛选。只调整界面测试的定位和判定时机。
+- `6c81cb3` 上用 iPhone 18 Pro Max 模拟器重跑 `PhoneTests`、`testCircleMembershipAndStories` 和 `testShareInOneCircle`，Xcode 在测试运行前返回 `TEST INTERRUPTED`。随后 `xcrun simctl list runtimes` 与设备清单均为空。用 iOS Simulator SDK 对 `apps/ios/UITests/*.swift` 执行 Swift 6 严格并发类型检查通过。修订后的圈子断言尚未在模拟器重新执行。
+- 后续按本机真机规则核对 iPhone 15 Pro Max（iOS 27.4）。既有签名缺少 PhoneUITests 运行器描述文件，真机未执行。跟进 `18599a0` 后，通用 iOS 目标 `build-for-testing` 未签名编译、测试包与 Watch 嵌入验证通过。运行结果仍待真机或 CI 节点补齐。

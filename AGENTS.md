@@ -22,11 +22,18 @@
 - 训练视频留在本机。识图、备份和社区发布分别授权，按各自契约传输。缺测值不得填零，估算结果不得用作诊断。
 - 测试使用合成数据。不得提交个人健康记录、可识别影像、密钥或签名材料。
 
+## 本地真机测试
+
+- 本地应用测试直接使用已连接的 iPhone 和与其配对的 Apple Watch。本机已卸载 iOS 和 watchOS 模拟器。除非用户明确要求，否则不下载、安装或启动模拟器，也不把模拟器运行时或 ID 作为本地测试前提。
+- 在 `apps/lymma.xcodeproj` 中按改动范围选择真机。手机使用 `lymma` 方案，手表使用 `lymma-watch` 方案，跨端通信使用同一对设备联测。命令行先用 `xcodebuild -showdestinations` 核对对应方案的可用目标，再用实际设备 ID 指定 `-destination`。沿用本机签名配置。
+- 设备离线、锁定、未配对或签名受阻时，继续执行可独立完成的检查。在对应规格中记录机型、系统版本、实测结果、受阻原因及未验证项。构建成功不能代替真机运行结果。
+
 ## 变更与验证
 
+- 日常开发直接使用跟踪 `origin/main` 的 `main`。开始工作和推送前核对远端更新，保留并行提交。见[主线与真机交接](docs/specs/main-device-handoff.md)。
 - 四人并行开发按[目录分工与交接规则](docs/specs/team-collaboration.md)认领，遵循[双端接口规格](docs/specs/training-interfaces-v1.md)。Xcode 工程、共享规则和跨端协议分别指定主写人。提审前用 `make overlap` 核对重叠路径。
 - 改动协议或动作规则时，同步检查数据来源、调用方、旧版本兼容性和[验收用例](docs/verification.md)。涉及传感器、配对或后台行为时记录真机结果。
-- Issue 和 PR 按[协作规则](CONTRIBUTING.md)关联规格、验收结果与风险。提交前执行 `make check`，完整变更用 `make ci BASE=origin/main` 核对。
+- Issue 和 PR 按[协作规则](CONTRIBUTING.md)关联规格、验收结果与风险。提交前执行 `make check`，用 `make plan BASE=origin/main` 确认检查范围。本地按上文执行真机测试及其他适用检查。完整的 `make ci BASE=origin/main` 在具备所需环境的 CI 节点执行，模拟器检查单独记录。
 - 开发文档使用简体中文，保留 API 与字段原名。修改本文件时同步 [CLAUDE.md](CLAUDE.md)，两份内容保持一致。
 
 ## Git 提交摘要

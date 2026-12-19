@@ -1,12 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="94" height="22" viewBox="0 0 94 22" role="img" aria-label="watchOS 11+">
+<svg xmlns="http://www.w3.org/2000/svg" width="111" height="26" viewBox="0 0 111 26" role="img" aria-label="watchOS 11+">
   <title>watchOS 11+</title>
-  <clipPath id="corner"><rect width="94" height="22" rx="4"/></clipPath>
-  <g clip-path="url(#corner)">
-    <rect width="94" height="22" fill="#34434b"/>
-    <rect x="61" width="33" height="22" fill="#116958"/>
+  <rect x=".5" y=".5" width="110" height="25" rx="7" fill="#302733" stroke="#564859"/>
+  <g fill="none" color="#ffcf54" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="10" y="7" width="12" height="12" rx="3.5"/>
+    <path d="M13 7V4.5h6V7m-6 12v2.5h6V19m-3-9v3l2 1m6-3v2"/>
   </g>
-  <g font-family="Verdana,Arial,sans-serif" font-size="11" fill="#fff" text-anchor="middle">
-    <text x="30.5" y="15">watchOS</text>
-    <text x="77.5" y="15" font-weight="bold">11+</text>
-  </g>
+  <text x="30" y="17.5" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#fff">watchOS 11+</text>
 </svg>

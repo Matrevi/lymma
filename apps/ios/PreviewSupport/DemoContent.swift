@@ -10,7 +10,6 @@ extension PhoneContent {
         session.joinedCircles = [.running, .strength]
         let space = PersonalSpace()
         try? space.setSignature("跑步看风景，力量训练看进步。")
-        try? space.replace(.avatar, with: UIImage(named: "lymma-mochi-portrait")?.pngData())
         let journal = JournalStub(records: trainingSamples(now), failFirstSave: false)
         return PhoneContent(journal: journal, session: session, space: space)
     }

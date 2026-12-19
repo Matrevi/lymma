@@ -187,10 +187,18 @@ class ScopeTests(Sandbox):
             with self.subTest(project=project), patch.dict(os.environ, {**devices, **env}, clear=True):
                 put(Path(project) / 'project.pbxproj', '')
                 tests.reset_mock()
+                build.reset_mock()
                 jobs.apple()
                 commands = [call.args[0] for call in tests.call_args_list]
                 self.assertEqual([cmd[cmd.index('-project') + 1] for cmd in commands], [project] * 2)
                 self.assertEqual([cmd[cmd.index('-scheme') + 1] for cmd in commands], schemes)
+                builds = [call.args[0] for call in build.call_args_list]
+                self.assertEqual(len(builds), 2)
+                for option in ('CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO'):
+                    for cmd in commands:
+                        self.assertNotIn(option, cmd)
+                    for cmd in builds:
+                        self.assertIn(option, cmd)
 
     @patch('builtins.print')
     def test_swift_zero_tests(self, _print):
@@ -314,8 +322,19 @@ class RuleTests(unittest.TestCase):
         home = 'docs/i18n/README.zh-CN.md'
         self.assertEqual(list(checks.markdown(home, link, names)), [])
         self.assertTrue(list(checks.markdown(home, '', names)))
-        repeated = link + '\n<img src="../../assets/badges/badge-ios.svg" alt="iOS">'
-        self.assertTrue(list(checks.markdown(home, repeated, names)))
+
+    def test_badges_on_homepages(self):
+        names = {'assets/badges/README.md', 'assets/badges/badge-ios.svg'}
+        for home in checks.HOMEPAGES:
+            prefix = '' if home == 'README.md' else '../../'
+            link = f'[徽章]({prefix}assets/badges/README.md)'
+            image = f'<img src="{prefix}assets/badges/badge-ios.svg" alt="iOS">'
+            with self.subTest(home=home):
+                self.assertEqual(list(checks.markdown(home, link + '\n' + image, names)), [])
+                self.assertTrue(list(checks.markdown(home, image, names)))
+        errors = list(checks.markdown('docs/guide.md', '![iOS](../assets/badges/badge-ios.svg)', names))
+        self.assertEqual(len(errors), 1)
+        self.assertIn('徽章', errors[0])
 
     def test_forbidden_files(self):
         for name in ['.env.local', 'secret.p12', 'private-data/data.md', 'a.xcresult/info.json',

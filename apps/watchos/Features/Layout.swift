@@ -34,6 +34,8 @@ struct FitCenter<Content: View>: View {
                 if !plan.scrolls {
                     measured
                         .scaleEffect(scale, anchor: .center)
+                        // 缩放比例随内容高度变化时直接到位，不做动画（否则倒计时刷新、按钮出现消失时会忽大忽小）
+                        .transaction(value: scale) { $0.animation = nil }
                         .frame(width: geo.size.width, height: available, alignment: .center)
                         .padding(.top, top)
                         .padding(.bottom, bottom)

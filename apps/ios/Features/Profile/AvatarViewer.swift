@@ -5,12 +5,14 @@ struct AvatarViewer: View {
     let camera: () -> Void
     let library: () -> Void
     let reset: () -> Void
+    let pickerScheme: ColorScheme
     @Environment(PersonalSpace.self) private var space
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
     @State private var saved = false
     @State private var failed = false
     @State private var denied = false
+    @State private var choosingPreset = false
 
     var body: some View {
         NavigationStack {
@@ -18,14 +20,17 @@ struct AvatarViewer: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         Spacer(minLength: 28)
-                        ProfileAvatar(size: max(1, min(proxy.size.width - 40, 500)))
+                        ProfileAvatar(size: max(1, min(proxy.size.width - 48, proxy.size.height * 0.53, 500)))
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("当前头像")
                         Spacer(minLength: 32)
                         VStack(spacing: 0) {
-                            option("拍照", symbol: "camera", action: camera)
+                            option("内置头像", symbol: "person.crop.circle") { choosingPreset = true }
+                                .accessibilityIdentifier("choosePresetAvatar")
                             Divider()
                             option("从相册选择", symbol: "photo", action: library)
+                            Divider()
+                            option("拍照", symbol: "camera", action: camera)
                             Divider()
                             option(saved ? "已保存到相册" : "保存头像", symbol: saved ? "checkmark" : "square.and.arrow.down") {
                                 Task { await save() }
@@ -59,6 +64,11 @@ struct AvatarViewer: View {
                 }
             }
             .tint(.white)
+            .sheet(isPresented: $choosingPreset) {
+                PresetAvatarPicker(current: space.avatar)
+                    .preferredColorScheme(pickerScheme)
+            }
+            .onChange(of: space.avatar) { saved = false }
             .alert("未能保存头像", isPresented: $failed) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -83,8 +93,7 @@ struct AvatarViewer: View {
 
     @MainActor static func exportImage(_ avatar: UIImage?) -> Data? {
         if let avatar { return avatar.jpegData(compressionQuality: 0.95) }
-        let portrait = DefaultProfileImage().frame(width: 720, height: 720)
-            .background(Color(uiColor: .systemBackground))
+        let portrait = AvatarPortrait(item: .mochi).frame(width: 720, height: 720)
         return ImageRenderer(content: portrait).uiImage?.jpegData(compressionQuality: 0.95)
     }
 

@@ -2,6 +2,8 @@
 
 涉及范围 `repo`、`apps`、`packages/training-core`
 
+后续的本地 V3 登录、三页导航和按账号隔离手表数据见[补充合并记录](v3-local-main-integration.md)。下文记录远端分支首次合并时的状态。
+
 ## 需求与边界
 
 按本次明确指定的远端范围将手机后端和 V3 前端依次合入已含 Watch 的 main，保留原始提交与作者。只清理这两条已合并的远端分支。进行缺陷排查、调用契约核对、双端协作验证和可靠性优化，按[协作规则](team-collaboration.md)、[接口](training-interfaces-v1.md)和[生产验收](production-readiness-v1.md)记录证据。当前工作区正在进行的 V3 编辑、其他分支、个人配置、签名材料和线上部署均不在范围内。

@@ -2,16 +2,16 @@ import XCTest
 
 final class LaunchTests: XCTestCase {
     @MainActor private func openHistory(_ app: XCUIApplication) {
-        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["我的"].tap()
+        XCTAssertTrue(app.tabBars.buttons["社交"].waitForExistence(timeout: 10))
+        app.openProfile()
         let history = app.buttons["profileHistory"]
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         history.tap()
     }
 
     @MainActor private func openManual(_ app: XCUIApplication, item: String = "manual.curl") {
-        XCTAssertTrue(app.tabBars.buttons["运动"].waitForExistence(timeout: 12))
-        app.tabBars.buttons["运动"].tap()
+        XCTAssertTrue(app.tabBars.buttons["健康"].waitForExistence(timeout: 12))
+        app.openHealthTools()
         app.buttons["startManual"].tap()
         app.buttons[item].tap()
         XCTAssertTrue(app.textFields["reps"].waitForExistence(timeout: 5))
@@ -19,14 +19,14 @@ final class LaunchTests: XCTestCase {
 
     @MainActor func testPreviewDoesNotWriteAfterRelaunch() {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
         app.launch()
         openManual(app)
         XCTAssertTrue(app.staticTexts["哑铃弯举"].exists)
         XCTAssertFalse(app.buttons["saveSet"].exists)
         app.buttons["finishPreview"].tap()
         XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].label.contains("已训练0天"))
         app.terminate()
@@ -39,7 +39,7 @@ final class LaunchTests: XCTestCase {
 
     @MainActor func testManualSetSurvivesRelaunch() {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
         app.launch()
         openManual(app, item: "manual.journal")
         app.buttons["saveSet"].tap()
@@ -65,7 +65,8 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(record.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["profileHistory"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["首页"].tap()
+        app.closeProfile()
+        app.tabBars.buttons["运动"].tap()
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
         XCTAssertTrue(week.label.contains("已训练0天"))
@@ -78,7 +79,7 @@ final class LaunchTests: XCTestCase {
 
     @MainActor func testZeroAndDiscardDoNotSave() {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
         app.launch()
         openManual(app, item: "manual.jack")
         let field = app.textFields["reps"]
@@ -93,7 +94,7 @@ final class LaunchTests: XCTestCase {
 
     @MainActor func testFailedSaveRetainsCorrection() {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-review"]
+        app.launchArguments = ["-test-review", "-test-signed-in"]
         app.launch()
         openManual(app, item: "manual.journal")
         app.buttons["increment"].tap()

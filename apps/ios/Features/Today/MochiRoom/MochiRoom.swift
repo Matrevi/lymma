@@ -83,7 +83,9 @@ final class MochiRoom {
         guard next != activity else { return }
         let distance = hypot(position.x - next.anchor.x, position.y - next.anchor.y)
         let elevation = walking ? lift : activity.bedHeight + lift
-        movement = !reduced && distance > 0.01 ? RoomWalk(from: position, lift: elevation, to: next) : nil
+        let phase = movement?.sample(time: time).phase ?? 0
+        movement = !reduced && distance > 0.01
+            ? RoomWalk(from: position, lift: elevation, to: next, phase: phase) : nil
         walking = movement != nil
         activity = next
         twitchUntil = 0

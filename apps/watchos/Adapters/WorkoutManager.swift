@@ -199,6 +199,14 @@ final class WorkoutManager: NSObject, ObservableObject {
         return max(0, date.timeIntervalSince(start) - pausedAccum - pausedNow)
     }
 
+    private static let restTargetDefaultsKey = "lymma.restTargetSeconds"
+
+    /// 组间休息倒计时的目标时长（秒），默认 60；存储值不合法时回到默认。
+    var restTargetSeconds: Double {
+        let stored = UserDefaults.standard.object(forKey: Self.restTargetDefaultsKey) as? Double
+        return RestCountdown.sanitizedTarget(stored)
+    }
+
     /// 当前组间休息时长，不含暂停。
     func restElapsed(at date: Date) -> TimeInterval {
         restTracker.restElapsed(at: date)

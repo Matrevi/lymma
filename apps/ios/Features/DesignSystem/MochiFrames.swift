@@ -8,7 +8,21 @@ enum MochiFrame: String, CaseIterable {
     case stepLeft = "step-l", strideLeft = "stride-l"
     case stepRight = "step-r", strideRight = "stride-r"
 
-    static let directions: [Self] = [.front, .right45, .right, .right135, .back, .left135, .left, .left45]
+    case stepFront = "step-front", strideFront = "stride-front"
+    case stepBack = "step-back", strideBack = "stride-back"
+    case stepLeft45 = "step-l45", strideLeft45 = "stride-l45"
+    case stepLeft135 = "step-l135", strideLeft135 = "stride-l135"
+    case stepRight45 = "step-r45", strideRight45 = "stride-r45"
+    case stepRight135 = "step-r135", strideRight135 = "stride-r135"
+
+    /// 以每 45° 为一组，转身与行走复用同一朝向。两侧触地之间穿插收腿帧。
+    static let gait: [(facing: Self, step: Self, stride: Self)] = [
+        (.front, .stepFront, .strideFront), (.right45, .stepRight45, .strideRight45),
+        (.right, .stepRight, .strideRight), (.right135, .stepRight135, .strideRight135),
+        (.back, .stepBack, .strideBack), (.left135, .stepLeft135, .strideLeft135),
+        (.left, .stepLeft, .strideLeft), (.left45, .stepLeft45, .strideLeft45)
+    ]
+    static let directions = gait.map(\.facing)
     static let greeting: [Self] = [.lift, .wave, .waveOut]
     static let interval = Float.pi / 4
     var name: String { "lymma-mochi-" + rawValue }
@@ -16,13 +30,25 @@ enum MochiFrame: String, CaseIterable {
     func picture(load: (MochiFrame) -> UIImage?) -> UIImage? {
         if let image = load(self) { return image }
         if self == .esports, let rear = load(.back) { return rear }
+        if let pair = Self.gait.first(where: { $0.step == self || $0.stride == self }),
+           let standing = load(pair.facing) { return standing }
         return load(.front)
     }
 
-    static func view(_ yaw: Float) -> Self {
-        guard yaw.isFinite else { return .front }
+    private static func directionIndex(_ yaw: Float) -> Int {
+        guard yaw.isFinite else { return 0 }
         let index = Int((yaw.remainder(dividingBy: 2 * .pi) / interval).rounded())
-        return directions[(index + directions.count) % directions.count]
+        return (index + directions.count) % directions.count
+    }
+
+    static func view(_ yaw: Float) -> Self {
+        directions[directionIndex(yaw)]
+    }
+
+    static func walk(yaw: Float, swing: CGFloat) -> Self {
+        let frames = gait[directionIndex(yaw)]
+        if abs(swing) < 0.34 { return frames.facing }
+        return swing > 0 ? frames.step : frames.stride
     }
 
     var direction: String {

@@ -2,6 +2,27 @@ import Testing
 import UIKit
 @testable import LymmaPhone
 
+@MainActor @Test func builtInAvatarsRemainSeparateFromTheRoomCharacterAndCustomPhoto() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let space = PersonalSpace(directory: folder)
+    #expect(PresetAvatar.choices.map(\.id) == Array(0...12))
+    #expect(PresetAvatar.current(space.avatar) == .mochi)
+    #expect(PresetAvatar.imageName(.mochi) == "avatar-mochi")
+    #expect(UIImage(named: PresetAvatar.imageName(.mochi)) != nil)
+    for item in PresetAvatar.choices.reversed() {
+        try PresetAvatar.apply(item, to: space)
+        let stored = PersonalSpace(directory: folder)
+        #expect(PresetAvatar.current(stored.avatar) == item)
+    }
+    #expect(space.avatar == nil)
+    let photo = try #require(UIImage(named: "lymma-space-cover"))
+    try space.replace(.avatar, with: ProfileCrop(kind: .avatar, size: photo.size).jpeg(from: photo))
+    #expect(PresetAvatar.current(space.avatar) == nil)
+    try space.replace(.avatar, with: nil)
+    #expect(PersonalSpace(directory: folder).avatar == nil)
+}
+
 @MainActor @Test func avatarExportsOneSquareWithoutInterfaceChrome() throws {
     let data = try #require(AvatarViewer.exportImage(nil))
     let image = try #require(UIImage(data: data))

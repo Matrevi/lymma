@@ -103,54 +103,75 @@ final class PhoneWatchRuntime: Sendable {
         self.legacyConnectivity = legacyConnectivity
     }
 
-    /// 按账号命名空间在指定根目录下构建隔离存储套件（同时支持生产与测试注入可替换传输/数据源）。
-    static func makeIsolated(
-        namespace: AccountNamespace,
-        baseFolder: URL,
-        watchTransport: any WatchLiveLinkTransport,
-        watchLauncher: any WatchWorkoutLauncher,
-        poseSource: any PoseFrameSource,
-        speechOutput: any SpeechOutputPort,
-        healthDataSource: any HealthWorkoutDataSource,
-        extendedHealthSource: (any HealthExtendedMetricsDataSource)? = nil,
-        weatherSource: any WeatherSnapshotSource = UnavailableWeatherSource(),
-        hydrationScheduler: (any PhoneHydrationReminderScheduler)? = nil,
-        authTransport: any AuthHTTPTransport = UnavailableAuthTransport(),
-        sessionStorage: any SecureSessionStorage = InMemorySessionStore(),
-        communityTransport: any CommunityRemoteTransport = OfflineCommunityTransport(),
-        chatTransport: any CommunityChatRemoteTransport = OfflineCommunityChatTransport(),
-        inferenceTransport: any InferenceRemoteTransport = OfflineInferenceTransport(),
-        phoneLink: PhoneConnectivityAdapter? = nil,
-        legacyConnectivity: JournalSyncAdapter? = nil
+    #if canImport(WatchConnectivity) && canImport(HealthKit) && canImport(AVFoundation) && canImport(Vision) && os(iOS)
+    /// 生产环境默认装配入口：所有本地存储落盘于受保护的 `Application Support` 目录并自动排除 iCloud 备份。
+    static func live(
+        folder: URL,
+        issued: Date,
+        cloud: PhoneCloudConfiguration = .offline
     ) -> PhoneWatchRuntime {
-        let root = namespace.resolvedRoot(under: baseFolder)
-        let journal = LocalJournal(folder: root.appending(path: "Journal"))
-        let watchStore = WatchSessionStore(folder: root.appending(path: "WatchSessions"))
-        let watchBridge = WatchLiveLinkAdapter(transport: watchTransport, launcher: watchLauncher, store: watchStore)
-        let counter = VisionPhoneCounter(source: poseSource)
-        let speaker = SpeechCueSpeaker(output: speechOutput)
-        let healthHistory = HealthKitHistory(source: healthDataSource, extendedSource: extendedHealthSource)
-        let bodyMetricsStore = LocalBodyMetricsStore(folder: root.appending(path: "BodyMetrics"))
-        let planStore = LocalPlanStore(folder: root.appending(path: "Plans"))
-        let nutritionStore = LocalNutritionStore(folder: root.appending(path: "Nutrition"))
-        let achievementStore = LocalAchievementStore(folder: root.appending(path: "Achievements"))
-        let profileStore = LocalProfileStore(folder: root.appending(path: "Profile"))
-        let weatherProvider = WeatherAdapter(source: weatherSource)
-        let authService = AuthAdapter(transport: authTransport, tokenStore: sessionStorage)
+        let journal = LocalJournal(folder: folder.appending(path: "Journal"))
+        let watchStore = WatchSessionStore(folder: folder.appending(path: "WatchSessions"))
+        let training = folder.appending(path: "training")
+        let receiver = SystemWatchLiveLinkTransport(
+            usesSharedDelegate: true,
+            stagingFolder: URL.temporaryDirectory.appending(path: "WatchLiveLinkStaging")
+                .appending(path: folder.lastPathComponent)
+        )
+        let watchBridge = WatchLiveLinkAdapter(transport: receiver, launcher: SystemWatchWorkoutLauncher(),
+                                               store: watchStore, sessionIssued: issued)
+        let transport = SystemPhoneWatchTransport(liveLink: receiver,
+                                                  receivedFilesFolder: training.appending(path: "received"))
+        let phoneLink = PhoneConnectivityAdapter(outboxStore: PhoneOutboxStore(folder: training),
+                                                 transport: transport, journal: journal, sessionIssued: issued)
+        let counter = VisionPhoneCounter()
+        let speaker = SpeechCueSpeaker()
+        let healthHistory = HealthKitHistory()
+        let bodyMetricsStore = LocalBodyMetricsStore(folder: folder.appending(path: "BodyMetrics"))
+        let planStore = LocalPlanStore(folder: folder.appending(path: "Plans"))
+        let nutritionStore = LocalNutritionStore(folder: folder.appending(path: "Nutrition"))
+        let achievementStore = LocalAchievementStore(folder: folder.appending(path: "Achievements"))
+        let profileStore = LocalProfileStore(folder: folder.appending(path: "Profile"))
+        let weatherProvider = WeatherAdapter()
+
+        let authTransport: any AuthHTTPTransport = cloud.communityBaseURL.map { URLSessionAuthTransport(baseURL: $0) }
+            ?? UnavailableAuthTransport()
+        let authService = AuthAdapter(transport: authTransport)
+        let tokenProvider: BearerTokenProvider = {
+            await authService.currentSession()?.tokens.accessToken
+        }
+
+        let communityTransport: any CommunityRemoteTransport = cloud.communityBaseURL.map {
+            URLSessionCommunityTransport(baseURL: $0, tokenProvider: tokenProvider)
+        } ?? OfflineCommunityTransport()
         let communityService = CommunityAdapter(
-            folder: root.appending(path: "Community"),
+            folder: folder.appending(path: "Community"),
             transport: communityTransport
         )
+
+        let chatTransport: any CommunityChatRemoteTransport = cloud.communityBaseURL.map {
+            URLSessionCommunityChatTransport(baseURL: $0, tokenProvider: tokenProvider)
+        } ?? OfflineCommunityChatTransport()
         let communityChatService = CommunityChatAdapter(
-            folder: root.appending(path: "CommunityChat"),
+            folder: folder.appending(path: "CommunityChat"),
             transport: chatTransport
         )
+
+        let inferenceTransport: any InferenceRemoteTransport = cloud.inferenceBaseURL.map {
+            URLSessionInferenceTransport(baseURL: $0, clientID: cloud.clientID)
+        } ?? OfflineInferenceTransport()
         let inferenceClient = InferenceClient(
-            folder: root.appending(path: "Inference"),
+            folder: folder.appending(path: "Inference"),
             transport: inferenceTransport
         )
+
+        #if canImport(UserNotifications)
+        let hydrationScheduler: (any PhoneHydrationReminderScheduler)? = HydrationReminderScheduler()
+        #else
+        let hydrationScheduler: (any PhoneHydrationReminderScheduler)? = nil
+        #endif
+
         return PhoneWatchRuntime(
-            namespace: namespace,
             journal: journal,
             watchStore: watchStore,
             watchBridge: watchBridge,
@@ -168,12 +189,10 @@ final class PhoneWatchRuntime: Sendable {
             communityService: communityService,
             communityChatService: communityChatService,
             inferenceClient: inferenceClient,
-            phoneLink: phoneLink,
-            legacyConnectivity: legacyConnectivity
+            phoneLink: phoneLink
         )
     }
 
-    #if canImport(WatchConnectivity) && canImport(HealthKit) && canImport(AVFoundation) && canImport(Vision) && os(iOS)
     /// 生产环境默认装配入口（访客态，保留原有 `Application Support` 目录布局与共享 Watch 通道）。
     static func live() -> PhoneWatchRuntime {
         live(for: .guest)
@@ -269,13 +288,18 @@ final class PhoneWatchRuntime: Sendable {
     }
     #endif
 
-    /// 在 `PhoneApp` 启动或切换账号命名空间时调用：绑定各适配器并激活 `WCSession`。
+    /// 每次正式登录后调用一次：绑定各适配器并激活 `WCSession`。
     func start() async {
         await watchBridge.attachJournal(journal)
         await watchBridge.attachCounter(counter)
         await watchBridge.attachLegacyConnectivity(legacyConnectivity)
         await watchBridge.activate()
         await phoneLink?.activate()
+    }
+
+    func stop() async {
+        await phoneLink?.shutdown()
+        await watchBridge.shutdown()
     }
 
     /// 将 Watch 训练会话时长与手机日记已确认动作样本合并，评估并原子更新 13 枚运动成就。

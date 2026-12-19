@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="26" viewBox="0 0 80 26" role="img" aria-label="Swift 6">
+  <title>Swift 6</title>
+  <rect x=".5" y=".5" width="79" height="25" rx="7" fill="#302733" stroke="#564859"/>
+  <g fill="none" color="#ff9364" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m12 8-5 5 5 5m10-10 5 5-5 5M19 6l-4 14"/>
+  </g>
+  <text x="32" y="17.5" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#fff">Swift 6</text>
+</svg>

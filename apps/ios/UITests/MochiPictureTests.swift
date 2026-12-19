@@ -3,11 +3,11 @@ import XCTest
 final class MochiPictureTests: XCTestCase {
     @MainActor func testMochiPreviewShowsBothObliquesWithoutChangingAvatar() {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
-        let profile = app.tabBars.buttons["我的"]
+        let profile = app.tabBars.buttons["社交"]
         XCTAssertTrue(profile.waitForExistence(timeout: 15))
-        profile.tap()
+        app.openProfile()
         let slot = app.buttons["profileAvatarSlot"]
         XCTAssertTrue(slot.waitForExistence(timeout: 8))
         slot.tap()

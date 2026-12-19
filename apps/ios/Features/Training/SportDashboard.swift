@@ -19,7 +19,7 @@ struct SportDashboard: View {
             content(width: geometry.size.width, compact: geometry.size.width < 410 || geometry.size.height < 748)
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("训练")
         .sheet(isPresented: $editing) { DayPlanEditor(date: today, original: plan) }
     }
 
