@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .deploy import WORKSPACE, cli, require
+from .deploy import WORKSPACE, cli, require, workspace
 
 APP = 'lymmanativeqa'
 TARGET = ('-w', WORKSPACE, '-a', APP)
@@ -24,11 +24,9 @@ LABEL = 'org.lymma.nativeqa.manual'
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def inspect():
-    require(cli('whoami', '--no-upgrade')['base_url'] == 'https://atomhouse.cn', '平台不符')
-    workspace = cli('workspace', 'info', *TARGET[:2], '--no-upgrade')
-    require(workspace['workspace']['role'] == 'owner' and not workspace['workspace']['read_only'], '工作区不符')
-    return next((a for a in workspace['apps'] if a['app'] == APP), None)
+def inspect(owner_only=False):
+    info = workspace(owner_only)
+    return next((a for a in info['apps'] if a['app'] == APP and a['workspace'] == WORKSPACE), None)
 
 
 def verify():
@@ -48,7 +46,7 @@ def verify():
 
 
 def provision():
-    if inspect():
+    if inspect(owner_only=True):
         verify()
         return
     require(not (HOME / 'service.token').exists(), '已有服务端配置')

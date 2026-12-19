@@ -1,5 +1,7 @@
 # Lymma 在 AtomHouse 上的部署与上线规则
 
+同事在各自 Mac 上使用本人的官方 CLI 账号。参见[团队跨网络联测和五应用统一发布](network-qa.md)。
+
 2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
 
 [生产路线图](README.md) · [本次规格与验收](../specs/atomhouse-deployment.md) · [服务契约](services.md) · [预发布工具](../../tools/atomhouse/deploy.py)

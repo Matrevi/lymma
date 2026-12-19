@@ -1,5 +1,7 @@
 # iPhone · 页面与操作
 
+跨网络联测使用独立 Debug 方案 `lymma-link`，可在系统浏览器打开私有联测站点，或自愿接收配对手表生成的合成样本。[配置和验收步骤](../../docs/production/network-qa.md)适用于各自网络和签名，普通启动保持原样。
+
 **主干可运行范围**见[手机前端规格](../../docs/specs/pf-iphone-frontend.md)和[双端启动说明](../README.md)。底栏从左到右为[运动、健康、社交](../../docs/specs/pf-v3-health-social.md)。原首页沿用运动入口，个人中心从社交右上角的头像进入。相机结果经本人核对后离线写入，支持历史与删除。「我的」年度点阵以已确认的本机记录为准，Debug 内置 Jason 另有仅供个人页使用的历史点阵。
 
 健康 → 运动详情保留[手表控制台](Features/WatchLink/WatchLinkView.swift)和已关联会话的候选核对。本机账号登录后通过 [PhoneWatchRuntime](Adapters/Connectivity/PhoneWatchRuntime.swift) 使用账号独立日记和队列，共用一个 WCSession 委托，分流当前 Watch 的 LiveLink 与旧组协议。测试参数使用替身或临时目录。LiveLink 接收训练与文件不等于旧组握手成功。前置相机可独立计次，手表会话与日记组仍通过原关联规则同步。见[合并记录](../../docs/specs/v3-local-main-integration.md)和[实现边界](../../docs/production/client.md)。

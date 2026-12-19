@@ -22,11 +22,24 @@ struct PairedReplay: Codable, Equatable, Sendable {
         return replay
     }
 
-    func address(state: UUID) throws -> URL {
+    enum Site: Sendable {
+        case device, link
+
+        var host: String {
+            switch self {
+            case .device: "hbi2cm7g-lymmadevice.web.atomhouse.cn"
+            case .link: "hbi2cm7g-lymmalink.web.atomhouse.cn"
+            }
+        }
+
+        var receiptVersion: String { self == .link ? "link1" : "5" }
+    }
+
+    func address(state: UUID, site: Site = .device) throws -> URL {
         guard valid else { throw URLError(.badURL) }
         var parts = URLComponents()
         parts.scheme = "https"
-        parts.host = "hbi2cm7g-lymmadevice.web.atomhouse.cn"
+        parts.host = site.host
         parts.path = "/"
         let payload = try JSONEncoder().encode(self).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
@@ -43,14 +56,14 @@ struct PairedReplay: Codable, Equatable, Sendable {
         return url
     }
 
-    func accepts(_ url: URL, state: UUID) -> Bool {
+    func accepts(_ url: URL, state: UUID, site: Site = .device) -> Bool {
         guard valid, url.scheme == "lymma-qa", url.host == "receipt", url.path.isEmpty,
               url.fragment == nil, url.user == nil, url.password == nil, url.port == nil,
               let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               fields.count == 3 else { return false }
         return fields.contains(URLQueryItem(name: "run", value: run)) &&
             fields.contains(URLQueryItem(name: "state", value: state.uuidString)) &&
-            fields.contains(URLQueryItem(name: "version", value: "5"))
+            fields.contains(URLQueryItem(name: "version", value: site.receiptVersion))
     }
 }
 
@@ -97,14 +110,14 @@ final class PairedCloudRehearsal: NSObject, ASWebAuthenticationPresentationConte
         }
     }
 
-    // 独立的旧版网页回归测试，不能用作原生请求的自动降级。
-    func send() async throws -> TrainingBackupQueue.State {
+    // 独立的网页回归测试，不能用作原生请求的自动降级。
+    func send(to site: PairedReplay.Site = .device) async throws -> TrainingBackupQueue.State {
         guard let replay, let queue else { throw URLError(.badURL) }
         return try await queue.flush { [self] command in
             guard replay.command == command else { return .init(code: 409) }
             let state = UUID()
-            let response = try await present(replay.address(state: state))
-            return .init(code: replay.accepts(response, state: state) ? 201 : 409)
+            let response = try await present(replay.address(state: state, site: site))
+            return .init(code: replay.accepts(response, state: state, site: site) ? 201 : 409)
         }
     }
 

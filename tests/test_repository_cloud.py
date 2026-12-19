@@ -123,16 +123,20 @@ assert.equal(send({operation_id:'sample-001',command:{action:'enroll',owner_id:'
     def test_all_preflight_before_apply(self):
         from tools.atomhouse import release as bundle
         actions = []
-        with patch.object(bundle.subprocess, 'run'), patch.object(bundle.shutil, 'which', return_value=True), \
+        with patch.object(bundle, 'check_access'), patch.object(bundle.subprocess, 'run'), patch.object(bundle.shutil, 'which', return_value=True), \
                 patch.object(bundle.deploy, 'run', side_effect=lambda a: actions.append(('content', a))), \
                 patch.object(bundle.showcase, 'release', side_effect=lambda a: actions.append(('showcase', a))), \
+                patch.object(bundle.network, 'release', side_effect=lambda a: actions.append(('network', a))), \
+                patch.object(bundle.phone_catalogue, 'run', side_effect=lambda a: actions.append(('phone', a))), \
                 patch.object(bundle.native_stage, 'verify', side_effect=lambda: actions.append(('native', 'verify'))), \
                 patch.object(bundle.device_site, 'publish', side_effect=lambda a: actions.append(('site', a))), \
                 patch.object(bundle.core_release, 'release', side_effect=lambda a: actions.append(('core', a))):
             bundle.run('apply')
             self.assertEqual(actions, [('content', 'check'), ('core', 'check'), ('site', 'check'),
-                                       ('showcase','check'), ('native','verify'), ('core', 'apply'),
-                                       ('content', 'apply'), ('site', 'apply'), ('showcase','apply')])
+                                       ('showcase','check'), ('native','verify'), ('phone','check'),
+                                       ('network','check'), ('core', 'apply'),
+                                       ('content', 'apply'), ('site', 'apply'), ('showcase','apply'),
+                                       ('phone','apply'), ('network','apply')])
             actions.clear()
             with patch.object(bundle.core_release, 'release', side_effect=ValueError), \
                     self.assertRaises(ValueError):

@@ -54,19 +54,49 @@ def build():
     return cards, revision, source
 
 
+ORIGIN = 'https://atomhouse.cn'
+
+
+def command(*args):
+    # 官方 CLI 的环境令牌优先于命名账号，混用会把操作归到另一身份。
+    require(not os.environ.get('ATOMHOUSE_TOKEN'), '请取消 ATOMHOUSE_TOKEN 并使用个人 CLI 登录')
+    require(os.environ.get('ATOMHOUSE_BASE_URL', ORIGIN).rstrip('/') == ORIGIN, '平台地址不符')
+    profile = os.environ.get('LYMMA_ATOMHOUSE_ACCOUNT', 'default')
+    if '--account' in args:  # 既有隔离测试可显式选择临时配置
+        index = args.index('--account')
+        profile = args[index + 1]
+        args = args[:index] + args[index + 2:]
+    require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', profile), '本机账号配置名无效')
+    return ['node', str(CLI), *args, '--base-url', ORIGIN, '--account', profile]
+
+
+def execute(*args):
+    return subprocess.run(command(*args), capture_output=True, timeout=35,
+                          env={**os.environ, 'ATOMHOUSE_NO_AUTO_UPGRADE': '1'})
+
+
 def cli(*args):
-    result = subprocess.run(['node', str(CLI), *args], capture_output=True, timeout=35,
-                            env={**os.environ, 'ATOMHOUSE_NO_AUTO_UPGRADE': '1'})
+    result = execute(*args)
     require(result.returncode == 0, 'CLI 执行失败，请检查登录、网络与权限 ' + ' '.join(args[:2]))
     return json.loads(result.stdout)
 
 
-def check_target():
-    require(cli('whoami', '--no-upgrade')['base_url'] == 'https://atomhouse.cn', '平台地址不符')
+def workspace(owner_only=False):
+    login = cli('whoami', '--no-upgrade')
+    require(login['base_url'] == ORIGIN, '平台地址不符')
+    expected = os.environ.get('LYMMA_ATOMHOUSE_EXPECT')
+    if expected is not None:
+        require(expected and login.get('account', {}).get('atom_id') == expected, '当前原子 ID 与预期不符')
     info = cli('workspace', 'info', '-w', WORKSPACE, '--no-upgrade')
     ws = info['workspace']
-    require(ws['slug'] == WORKSPACE and ws['role'] == 'owner' and ws['read_only'] is False,
-            '需要目标工作区的可写所有者身份')
+    roles = ('owner',) if owner_only else ('owner', 'admin')
+    require(ws['slug'] == WORKSPACE and ws['role'] in roles and ws['read_only'] is False,
+            '需要目标工作区的可写权限 ' + ' / '.join(roles))
+    return info
+
+
+def check_target(owner_only=False):
+    info = workspace(owner_only)
     require(any(a['app'] == APP and a['workspace'] == WORKSPACE and a['name'] == 'Lymma Staging'
                 for a in info['apps']), '预发布应用不符')
 

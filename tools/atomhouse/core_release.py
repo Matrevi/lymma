@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .deploy import WORKSPACE, SEED, cli, require
+from .deploy import WORKSPACE, SEED, cli, require, workspace
 
 APP = 'lymmacoretest'
 TARGET = ('-w', WORKSPACE, '-a', APP)
@@ -99,12 +99,9 @@ def policy():
 
 
 def target():
-    require(cli('whoami', '--no-upgrade')['base_url'] == 'https://atomhouse.cn', '目标平台不符')
-    info = cli('workspace', 'info', '-w', WORKSPACE, '--no-upgrade')
-    ws = info['workspace']
-    require(ws['role'] == 'owner' and not ws['read_only'] and ws['slug'] == WORKSPACE and
-            any(a['app'] == APP and a['workspace'] == WORKSPACE and a['name'] == 'Lymma Core Test'
-                for a in info['apps']), '应用或所有者身份不符')
+    info = workspace()
+    require(any(a['app'] == APP and a['workspace'] == WORKSPACE and a['name'] == 'Lymma Core Test'
+                for a in info['apps']), '应用身份不符')
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         jobs = [pool.submit(schema, name) for name in TABLES] + [pool.submit(policy)]
         for job in jobs:

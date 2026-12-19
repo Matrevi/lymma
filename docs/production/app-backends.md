@@ -1,5 +1,7 @@
 # Lymma 后端全量检查表
 
+团队使用不同网络时请看[私有联测与个人发布配置](network-qa.md)。统一发布现覆盖五个应用和手机资料。下文的受控 Mac 联测仅适用于原网关方案。
+
 [执行规格](../specs/atomhouse-app-audit.md) · [现有测试网关](native-training-gateway.md) · [生产条件](services.md)
 
 ## 2026-12-20 基线
@@ -53,7 +55,7 @@ PYTHON=build/community-tests/bin/python
 "$PYTHON" -B -m tools.atomhouse.contract_audit
 # 仅临时本地 HTTP
 "$PYTHON" -B -m tools.atomhouse.contract_audit --run
-# 本地 HTTP、四应用检查、训练与社群合成房间，一次执行
+# 本地 HTTP、统一云端检查、训练与社群合成房间，一次执行
 "$PYTHON" -B -m tools.atomhouse.contract_audit --run --cloud
 ~~~
 

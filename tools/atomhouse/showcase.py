@@ -67,8 +67,17 @@ def close_requests():
     require(response.get('requests_open') is False, '未确认访问申请关闭')
 
 
+def check_schema(target, tables):
+    require({x['name'] for x in cli('table', 'list', *target)['tables']} == set(tables), '表集合变化')
+    for table, (columns, keys) in tables.items():
+        d = cli('table', 'describe', table, *target)
+        require(d['primary_key'] == keys and [v['name'] for v in d['columns']] == columns and
+                all(not v['nullable'] and v['type_name'] == ('INTEGER' if v['name'] == 'seq' else 'VARCHAR')
+                    for v in d['columns']), '字段或主键不匹配')
+
+
 def target(provision):
-    deploy.check_target()
+    deploy.check_target(owner_only=provision)
     info = cli('workspace', 'info', *TARGET[:2], '--no-upgrade')
     app = next((a for a in info['apps'] if a['app'] == APP), None)
     if not app:
@@ -92,12 +101,7 @@ def target(provision):
     require(app['name'] == NAME and app['workspace'] == WORKSPACE and not app.get('requests_open'),
             '专用应用不符')
     require(not cli('site', 'status', *TARGET)['sites'], '不得提供公开站点')
-    require({x['name'] for x in cli('table', 'list', *TARGET)['tables']} == set(TABLES), '表集合变化')
-    for table, (columns, keys) in TABLES.items():
-        d = cli('table', 'describe', table, *TARGET)
-        require(d['primary_key'] == keys and [v['name'] for v in d['columns']] == columns and
-                all(not v['nullable'] and v['type_name'] == ('INTEGER' if v['name'] == 'seq' else 'VARCHAR')
-                    for v in d['columns']), '字段或主键不匹配')
+    check_schema(TARGET, TABLES)
     role = next(r for r in cli('app', 'role', 'list', *TARGET)['roles'] if r['name'] == 'member')
     require(not role['covers_every_table'] and sorted(t['table_name'] for t in role['tables']
             if t['can_read'] and t['can_write']) == sorted(TABLES), '服务角色不符')
