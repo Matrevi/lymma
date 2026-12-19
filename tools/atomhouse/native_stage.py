@@ -4,14 +4,16 @@ import base64
 import ipaddress
 import json
 import os
-import secrets
+import ssl
+import time
+from http.client import HTTPSConnection
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from .deploy import CLI, WORKSPACE, cli, require
+from .deploy import WORKSPACE, cli, require
 
 APP = 'lymmanativeqa'
 TARGET = ('-w', WORKSPACE, '-a', APP)
@@ -84,14 +86,14 @@ def prepare():
             subprocess.run([tool,*args], check=True, cwd=folder, capture_output=True)
         run('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','30',
             '-keyout','root.key','-out','root.pem','-subj','/CN=Lymma isolated testing root',
-            '-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign')
+            '-addext','subjectKeyIdentifier=hash','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign')
         run('req','-new','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-keyout','server.key',
             '-out','server.csr','-subj','/CN='+host)
         Path(folder,'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
-           'extendedKeyUsage=serverAuth\nsubjectAltName=IP:'+host+'\n')
+           'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:'+host+'\n')
         run('x509','-req','-in','server.csr','-CA','root.pem','-CAkey','root.key','-CAcreateserial',
             '-days','29','-extfile','server.ext','-out','server.pem')
-        run('verify','-CAfile','root.pem','-verify_ip',host,'server.pem')
+        run('verify','-x509_strict','-CAfile','root.pem','-verify_ip',host,'server.pem')
         run('x509','-in','root.pem','-outform','DER','-out','root.der')
         for filename in ('server.pem','root.pem','root.der','server.key'):
             require(not (HOME / filename).exists(), '已有证书，停止覆盖')
@@ -114,8 +116,13 @@ def start():
     prepare()
     check = subprocess.run(['launchctl','print',f'gui/{os.getuid()}/{LABEL}'],capture_output=True)
     require(check.returncode != 0, '本次登录已有服务，请先核对现有实例')
-    py = ROOT / 'build/community-tests/bin/python'
-    require(py.exists(), '请先安装社区模块的锁定依赖')
+    env = HOME / 'gateway-venv'
+    py = env / 'bin/python'
+    if not py.exists():
+        subprocess.run([sys.executable, '-m', 'venv', str(env)],check=True)
+    subprocess.run([str(py),'-m','pip','install','-q','--disable-pip-version-check',
+                    '--only-binary=:all:','--require-hashes','-r',str(ROOT / 'services/runtime/requirements.lock')],
+                   check=True)
     # 仅交付网关必需源码。运行不依赖开发目录的当前分支。
     version = subprocess.check_output(['git','rev-parse','--short','HEAD'],text=True).strip()
     bundle = HOME / ('runtime-' + version)
@@ -128,7 +135,23 @@ def start():
     launch = 'import os,sys,runpy;os.chdir(sys.argv.pop(1));sys.path.insert(0,os.getcwd());runpy.run_module("tools.atomhouse.native_stage",run_name="__main__")'
     subprocess.run(['launchctl','submit','-l',LABEL,'-o',str(HOME/'gateway.log'),'-e',str(HOME/'gateway.log'),
                     '--',str(py),'-B','-c',launch,str(bundle),'serve'],check=True)
-    print('已请求启动当前登录期的合成服务')
+    context = ssl.create_default_context(cafile=str(HOME/'root.pem'))
+    host = address()
+    for _ in range(32):
+        con = HTTPSConnection(host, PORT, context=context, timeout=2)
+        try:
+            con.request('GET','/livez')
+            response = con.getresponse()
+            if response.status == 200 and json.loads(response.read(256)) == {'environment':'lymma-native-qa'}:
+                print('用户域服务 HTTPS 存活验证通过')
+                return
+        except OSError:
+            pass
+        finally:
+            con.close()
+        time.sleep(0.4)
+    subprocess.run(['launchctl','remove',LABEL],capture_output=True)
+    raise ValueError('服务未通过 HTTPS 存活检查，已请求停止')
 
 
 def pair(device, bundle):

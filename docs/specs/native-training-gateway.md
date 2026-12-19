@@ -33,3 +33,8 @@
 - 服务器接入后核对 AtomHouse 的 replays 表结构、角色、无站点限制。平台只接受一个组合筛选参数，已修正查询条件并完成无数据回读。服务凭据留在 Mac 私有目录，未进入源码、设备或日志。
 - 在 main 并行收到了 85eea1e 的手表安装文档补充，保留原提交。构建前用 xcodebuild -showdestinations 核对 17 Pro Max 目标。仅执行 Debug build 和签名校验，应用标识与现有安装一致，包内包含本地网络用途说明。未运行任何手机、手表自动交互测试。
 - 测试先出现缺少实现的导入失败，补充服务后，三个服务用例通过，涵盖严格样本、无凭据、回读失败、响应丢失、跨账号拒绝、一次性激活、刷新和退出。手动联测及回退见[部署说明](../production/native-training-gateway.md)。
+- 首轮提交 9e62ceb 后，用户域进程显示已运行，但 HTTPS 探针仍被拒绝。入口解释器来自 Documents 中的开发环境。改用网关私有目录内独立、按锁文件安装的运行环境，不依赖授权访问开发目录。启动后必须通过证书校验的存活探针，否则明确报错。禁止将进程存在当作接口可用。
+- 第二次启动时网关已监听，严格 TLS 核对发现开发服务器证书缺少 Authority Key Identifier。首份证书尚未下发。修正签发扩展并在签发时增加严格校验，轮换网关证书后重新启动。没有关闭 TLS 校验、修改设备信任或降级到 HTTP。独立运行环境通过私有根证书和地址共同校验的 HTTPS /livez。
+- 推送后执行一次 `build/community-tests/bin/python -B -m tools.atomhouse.native_smoke --run`。真实链路从 Mac 通过 HTTPS 到 Lymma API，再使用服务凭据访问 AtomHouse。验证两个独立的合成用户同号隔离、首次写 201、同号重放 200、独立云端 GET、跨人查询 404、未登录 401、无同意及额外字段 422、续期和退出后旧令牌 401。平台 CLI 独立核对并清理本次两行及两个合成账号。未触及手动演练记录。
+- 17 Pro Max 通过 xcrun devicectl device install app 覆盖安装成功。下发专用公开证书、目标和一次性合成邀请，确认应用缓存中存在配置文件。没有启动手机应用或触发手表操作。仅服务器检查和本机 HTTPS 访问已通过，未验证 iOS 局域网权限、无线网络客户端隔离、手机系统证书策略、手表前台和手机原生写入。以上留作本人手动验证。未运行完整 UI、容器或压力测试。
+- make plan BASE=origin/main 为 ABCEFG，make overlap BASE=origin/main 路径重叠 0，make check BASE=origin/main 通过 63 项。保留本机 Xcode 设置和并行开发改动。服务启动修订不影响设备二进制。

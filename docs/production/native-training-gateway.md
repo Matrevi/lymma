@@ -33,13 +33,13 @@ AtomHouse 表 replays 只包含 owner_id、run_id、snapshot、replica 四列，
 
 ## 运维和回退
 
-在受信任的 Mac 项目根目录执行。依赖使用已有的 build/community-tests 环境，首次需要安装服务依赖时运行 `make -C services/community test-ci`。测试机上给 TLS 签发本机专用证书，私钥、隔离 SQLite、应用服务凭据和运行时文件均在当前用户的「资源库 → Application Support → Lymma → NativeQA」。不提交此目录，不向手机发送服务端凭据，不上传整个数据库。服务不安装开机自启项。
+在受信任的 Mac 项目根目录执行。依赖使用已有的 build/community-tests 环境，首次需要安装服务依赖时运行 `make -C services/community test-ci`。测试机上给 TLS 签发本机专用证书，私钥、隔离 SQLite、应用服务凭据和运行时文件均在当前用户的「资源库 → Application Support → Lymma → NativeQA」。不提交此目录，不向手机发送服务端凭据，不上传整个数据库。服务不安装开机自启项。后台运行时独立安装在网关目录下的 gateway-venv，依赖按 services/runtime/requirements.lock 校验。启动完成必须看到 HTTPS 存活验证通过。开发服务保持当前登录期运行，使用完毕可按下文停止。
 
 ```sh
 PYTHON=build/community-tests/bin/python
 # 核对平台、应用、表和角色。只有首次建专用应用才显式运行 provision
 "$PYTHON" -B -m tools.atomhouse.native_stage verify
-# 当前登录期启动，已运行时不重复启动
+# 当前登录期启动，已运行时不重复启动。要求本机 OpenSSL 3 和当前专用 Wi-Fi
 "$PYTHON" -B -m tools.atomhouse.native_stage start
 # 显式最小联测，新建两名合成用户，演练完按编号清理本轮数据
 "$PYTHON" -B -m tools.atomhouse.native_smoke --run
