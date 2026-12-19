@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Lymma · 云端联测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6ee;color:#28261f;font:17px/1.55 system-ui,sans-serif}
+main{margin:7vh auto;padding:0 24px;max-width:480px}header{display:flex;align-items:center;justify-content:space-between}
+strong{font-size:24px;letter-spacing:-1px}small{font-weight:600;color:#686158}h1{font-size:28px;line-height:1.3;margin:42px 0 18px}
+section{padding:20px;border:1px solid #e4decd;border-radius:20px;background:#fffefb}
+ol{padding:0;list-style:none;display:flex;justify-content:space-between;margin:0}li{font-size:14px;color:#625c52}
+b{display:block;font-size:28px;color:#28261f}p{margin:16px 0}button,a{border:0;background:#ffd84a;color:#28261f;text-align:center;
+font:600 17px system-ui;padding:16px;border-radius:17px;width:100%;display:block;text-decoration:none;cursor:pointer}
+[hidden]{display:none}button:disabled{opacity:.6}output{display:block;margin-top:15px}code{font-size:14px}
+</style>
+<main>
+<header><strong>Lymma</strong><small>预发布环境</small></header>
+<h1>手表模拟训练</h1>
+<section>
+<ol><li>开始<b>0</b></li><li>进行中<b>4</b></li><li>结束<b>8 次</b></li></ol>
+<p>徒手深蹲 · 合成样本</p><code id="run"></code>
+</section>
+<p>只会向当前登录账号的测试区写入这组模拟数据。不会读取或上传个人健康记录。</p>
+<button id="commit" type="button" hidden>写入并核对模拟记录</button>
+<output id="status" aria-live="polite">请从 iPhone 的「云端联测」进入。</output>
+<a hidden id="back">返回 Lymma</a>
+</main>
+<script>
+'use strict'
+const BASE = '/api/v1/workspaces/hbi2cm7g/apps/lymmacoretest'
+const APP = 'lymmacoretest'
+const revision = '__REVISION__'
+function readCookie(name) {
+  const pair = document.cookie.split('; ').find(c => c.startsWith(name+'='))
+  return pair ? decodeURIComponent(pair.slice(name.length+1)) : ''
+}
+function csrfToken() {
+  let remembered = ''
+  try { remembered = localStorage.getItem('atomhouse_csrf_name') || '' } catch {}
+  if (remembered && remembered.includes('atomhouse_csrf') && readCookie(remembered)) return readCookie(remembered)
+  const exact = readCookie('atomhouse_csrf__'+APP) || readCookie('atomhouse_csrf')
+  if (exact) return exact
+  const names = document.cookie.split('; ').map(c=>c.split('=')[0])
+    .filter(n=>n.includes('atomhouse_csrf')).sort((a,b)=>b.length-a.length)
+  return names.length ? readCookie(names[0]) : ''
+}
+function packet(search) {
+  const params = new URLSearchParams(search)
+  const text = params.get('replay') || '', state = params.get('state') || ''
+  if ([...params].length !== 2 || !/^[A-Za-z0-9_-]{16,690}$/.test(text) ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(state)) throw Error()
+  const data = JSON.parse(atob(text.replace(/-/g,'+').replace(/_/g,'/')))
+  if (Object.keys(data).sort().join() !== 'counts,item,run' || typeof data.run !== 'string' ||
+      !/^qa-[a-f0-9]{16}$/.test(data.run) || JSON.stringify(data.counts) !== '[0,4,8]' ||
+      !matches(data.item)) throw Error()
+  return {...data,state}
+}
+function matches(item) {
+  return item && Object.keys(item).length===5 && item.schema===1 &&
+    item.id==='00000000-0000-4000-8000-000000000001' && item.exercise==='bodyweight-squat' &&
+    item.finishedAt==='2026-01-01T00:00:00Z' && item.reps===8
+}
+async function request(body,code) {
+  const csrf = csrfToken()
+  if (!csrf) throw Error()
+  const res = await fetch(BASE+'/fn/training', {method:'POST', credentials:'include',
+    cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000),
+    headers:{'content-type':'application/json','x-csrf-token':csrf}, body:JSON.stringify(body)})
+  if (!res.ok) throw Error()
+  const data = await res.json()
+  if(data.environment!=='synthetic' || data.revision!==revision || data.code!==code ||
+     data.generation!==1 || data.degraded) throw Error()
+  return data
+}
+async function sync({run,counts,item,state},call) {
+  const change = (action,suffix,values={},code=200) => call({action,run,generation:1,operation_id:run+'-'+suffix,...values},code)
+  const session = await call({action:'session'},200)
+  if (!session.authenticated || session.version>5) throw Error()
+  if ((await change('allow','allow')).version!==1) throw Error()
+  for (let i=0;i<counts.length;i++) {
+    const step = i+1
+    const saved = await change('phase','step-'+step,{step,reps:counts[i]})
+    if (saved.version!==step+1 || saved.step!==step) throw Error()
+  }
+  const ack = await change('put','put',{condition:'*',item},201)
+  const check = await call({action:'list',generation:1},200)
+  if (ack.version!==5 || check.version!==5 || check.step!==3 || check.items.length!==1 ||
+      check.items[0].etag!==ack.etag || !matches(check.items[0].item)) throw Error()
+  return 'lymma-qa://receipt?run='+run+'&state='+state+'&version=5'
+}
+function boot() {
+  const sample = packet(location.search)
+  const button=document.getElementById('commit'), msg=document.getElementById('status'), back=document.getElementById('back')
+  document.getElementById('run').textContent=sample.run
+  msg.textContent=''
+  button.hidden=false
+  button.onclick=async()=>{
+    button.disabled=true
+    msg.textContent='正在核对三个阶段和训练摘要…'
+    try {
+      back.href=await sync(sample,request)
+      button.hidden=true
+      msg.textContent='已在云端读回 1 组，8 次。'
+      back.hidden=false
+    } catch {
+      msg.textContent='暂未核对成功。请确认登录和网络后重试同一组。'
+      button.disabled=false
+    }
+  }
+}
+try { boot() } catch {}
+</script>
+</html>

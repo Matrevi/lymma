@@ -8,6 +8,16 @@ struct PhoneContent {
     let space: PersonalSpace
     let reading = TabReading()
     var runtime: PhoneWatchRuntime? = nil
+    #if DEBUG
+    var syntheticCounter: VisionPhoneCounter? = nil
+    #endif
+
+    var cameraCounter: VisionPhoneCounter? {
+        #if DEBUG
+        if let syntheticCounter { return syntheticCounter }
+        #endif
+        return session.previewContent ? nil : runtime?.counter
+    }
 }
 
 struct PhoneRoot: View {
@@ -30,6 +40,9 @@ struct PhoneRoot: View {
     @State private var lastSave: SavedSet?
     @State private var review: ReviewRequest?
     @State private var loadingDraft = false
+    @State private var cameraActive = false
+    @State private var watchNotice = ""
+    @State private var workoutAlert = false
     @State private var message: String?
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
@@ -61,7 +74,7 @@ struct PhoneRoot: View {
         }
         .environment(session)
         .environment(session.communityChat)
-        .environment(\.profileBadges, session.previewContent ? .preview : (liveBadges ?? .empty))
+        .environment(\.profileBadges, session.profileBadges(live: liveBadges))
         .environment(\.phoneRuntime, session.previewContent ? nil : content.runtime)
         .environment(content.space)
         .environment(account)
@@ -73,9 +86,6 @@ struct PhoneRoot: View {
             }
         }
         .preferredColorScheme(session.preferences.appearance.scheme)
-        .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
-            session.preferences.haptics && new > old
-        }
         .tint(colors == .dark ? Palette.sun : Palette.amber)
     }
 
@@ -100,27 +110,24 @@ struct PhoneRoot: View {
         .sheet(item: $review) { current in
             ReviewSheet(request: current, journal: journal) { saved in
                 if current.isWristCandidate { reviewedSegmentIDs.insert(saved.draft.setID) }
-                lastSave = saved
+                didSaveSet(saved)
                 homePath = []
                 page = .home
-                refreshID = UUID()
-                if let watchLink,
-                   let sessionID = saved.draft.sessionID,
-                   sessionID == linkSnapshot.linkedSessionID {
-                    let elapsedMs = max(0, linkSnapshot.watchMirror?.elapsedMs ?? 0)
-                    Task {
-                        do {
-                            try await watchLink.enqueueSetConfirmed(
-                                saved,
-                                sessionID: sessionID,
-                                elapsedMs: elapsedMs
-                            )
-                        } catch {
-                            message = "本机日记已保存，但未能写入手表待同步队列，请稍后重试。"
-                        }
-                    }
-                }
             }
+        }
+        .sheet(isPresented: $cameraActive) {
+            if let counter = content.cameraCounter {
+                LiveCameraCoachView(counter: counter, speaker: content.runtime?.speaker, journal: journal,
+                                    watchNotice: watchNotice, didSave: didSaveSet, muted: session.preferences.startMuted)
+                    .presentationDetents([.fraction(0.8), .large])
+                    .presentationDragIndicator(.visible)
+            }
+        }
+        .alert("Apple Watch", isPresented: $workoutAlert) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text(watchNotice) }
+        .task(id: session.pendingWorkout) {
+            if let mode = session.pendingWorkout { await requestWorkout(mode) }
         }
         .task(id: ObjectIdentifier(session)) {
             linkSnapshot = .initial
@@ -128,7 +135,18 @@ struct PhoneRoot: View {
             let stream = await watchLink.stateStream()
             for await snapshot in stream {
                 if Task.isCancelled { break }
+                if linkSnapshot.linkedSessionID != snapshot.linkedSessionID {
+                    await content.runtime?.counter.bindSession(snapshot.linkedSessionID)
+                }
                 linkSnapshot = snapshot
+            }
+        }
+        .task(id: ObjectIdentifier(session)) {
+            guard !session.previewContent, let bridge = content.runtime?.watchBridge else { return }
+            for await summaries in await bridge.storedSessions() {
+                guard !Task.isCancelled else { return }
+                today = .now
+                session.healthWorkouts = summaries
             }
         }
         .task(id: refreshID) {
@@ -213,7 +231,7 @@ struct PhoneRoot: View {
         case .home:
             TodayView(today: today, progress: progress,
                       isCurrent: preview || (ready && page == .home && homePath.isEmpty
-                          && review == nil && !account.presenting),
+                          && review == nil && !cameraActive && !account.presenting),
                       enhancement: session.previewContent ? nil : avatarEnhancement)
         case .health:
             HealthDashboard(today: today, records: records, focus: progress?.focus, expanded: $reading.expanded)
@@ -234,7 +252,7 @@ struct PhoneRoot: View {
     private func stack(_ tab: PhonePage, _ path: Binding<[PhoneRoute]>) -> some View {
         NavigationStack(path: path) {
             root(tab)
-                .modifier(TabSwipeSurface(source: tab, available: ready && !loadingDraft && review == nil
+                .modifier(TabSwipeSurface(source: tab, available: ready && !loadingDraft && !cameraActive && review == nil
                     && !account.presenting && message == nil && deletion == nil, atRoot: atRoot,
                     reading: content.reading, selection: $page) { neighbor in
                     root(neighbor, preview: true)
@@ -252,12 +270,15 @@ struct PhoneRoot: View {
     @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
         switch route {
         case .training:
-            SportDashboard(today: today, records: records, focus: progress?.focus, start: start,
+            SportDashboard(today: today, records: records, focus: progress?.focus,
                            watchCard: watchLink.map {
                 WatchLinkSummaryCard(snapshot: linkSnapshot, watchLink: $0,
                                      reviewedSegmentIDs: effectiveReviewedSegmentIDs,
                                      onReviewSegment: reviewCandidateSegment)
             })
+        case .fitnessAnalysis(let date):
+            let diary = HealthDiary(today: today, session: session, records: records)
+            FitnessAnalysisView(report: diary.report(date), journalAvailable: records != nil)
         case .healthTrends(let date):
             HealthTrendsView(diary: HealthDiary(today: today, session: session, records: records),
                              end: date, today: today, records: records)
@@ -271,18 +292,8 @@ struct PhoneRoot: View {
         case .history: HistoryView(records: $records, remove: { deletion = $0 })
         case .week: WeeklyPlanView(day: today, records: $records)
         case .goals: TrainingGoalsView(goals: session.goals, current: progress?.focus)
-        case .todayPlan:
-            List(session.plan(for: today, focus: progress?.focus)) { entry in
-                NavigationLink(value: PhoneRoute.preparation(entry)) {
-                    ExerciseLabel(exercise: entry.exercise, detail: "\(entry.sets) 组 × \(entry.reps) 次")
-                }
-            }.navigationTitle("今日计划")
-        case .library: ExerciseLibrary()
         case .sportCalendar(let date):
             SportCalendarView(date: date, today: today, records: records, focus: progress?.focus)
-        case .cart: CartView()
-        case .preparation(let entry):
-            PreparationView(entry: entry, start: start, front: session.preferences.frontCamera)
         case .meals: NutritionView(inProfile: true)
         case .wardrobe: OutfitPreview()
         case .privacy: SettingsDetail(category: .privacy)
@@ -330,27 +341,40 @@ struct PhoneRoot: View {
         }
     }
 
-    private func start(_ exercise: Exercise) {
-        guard !loadingDraft, review == nil else { return }
-        guard let id = exercise.journalID else {
-            review = ReviewRequest(exercise: exercise)
+    private func requestWorkout(_ mode: PhoneWorkoutMode) async {
+        defer { session.pendingWorkout = nil }
+        guard !Task.isCancelled, !cameraActive, !workoutAlert, phase == .active else { return }
+        #if DEBUG
+        if mode.usesCamera, content.syntheticCounter != nil {
+            watchNotice = "合成姿态测试，未连接手表。"
+            cameraActive = true
             return
         }
-        loadingDraft = true
-        Task { [journal, session] in
-            defer { loadingDraft = false }
+        #endif
+        guard !session.previewContent, content.runtime != nil else {
+            watchNotice = "体验模式不会启动手表上的\(mode.watchKind.displayName)或打开相机。"
+            workoutAlert = true
+            return
+        }
+        watchNotice = "正在请求 Apple Watch…"
+        cameraActive = mode.usesCamera
+        let notice = await mode.send(to: watchLink)
+        guard !Task.isCancelled else { return }
+        watchNotice = notice
+        workoutAlert = !cameraActive
+    }
+
+    private func didSaveSet(_ saved: SavedSet) {
+        lastSave = saved
+        refreshID = UUID()
+        guard let watchLink, let sessionID = saved.draft.sessionID,
+              sessionID == linkSnapshot.linkedSessionID else { return }
+        let elapsedMs = max(0, linkSnapshot.watchMirror?.elapsedMs ?? 0)
+        Task {
             do {
-                let draft: SetDraft
-                if watchLink != nil, let linked = linkSnapshot.linkedSessionID, let local = journal as? LocalJournal {
-                    draft = try await local.linkedDraft(exerciseID: id, sessionID: linked, detectedReps: nil)
-                } else {
-                    draft = try await journal.manualDraft(exerciseID: id)
-                }
-                guard session === self.session else { return }
-                review = ReviewRequest(exercise: exercise, draft: draft)
+                try await watchLink.enqueueSetConfirmed(saved, sessionID: sessionID, elapsedMs: elapsedMs)
             } catch {
-                guard session === self.session else { return }
-                message = "未能开始手记，请重试。"
+                message = "本机日记已保存，但未能写入手表待同步队列，请稍后重试。"
             }
         }
     }

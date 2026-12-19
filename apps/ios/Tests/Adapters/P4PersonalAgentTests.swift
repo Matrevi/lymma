@@ -77,8 +77,8 @@ private actor StubAgentRemoteTransport: AgentRemoteTransport {
                 LearnedRuleSnapshot(
                     id: "rule_1",
                     state: "active",
-                    kindKey: "mute_this_kind:cart_edit",
-                    ruleText: "减少计划车低价值提醒",
+                    kindKey: "mute_this_kind:plan_diff",
+                    ruleText: "减少周计划低价值提醒",
                     seenCount: 2,
                     timeWindow: nil,
                     updatedAt: "2026-12-19T08:00:00Z"
@@ -135,7 +135,7 @@ struct P4PersonalAgentTests {
         let jsonText = String(decoding: jsonData, as: UTF8.self)
 
         #expect(snapshot.goal == .muscleGain)
-        #expect(snapshot.avoidZones == ["shoulders"])
+        #expect(snapshot.avoidZones == ["mat_shoulders"])
         #expect(snapshot.excludedAllergens == ["nuts"])
         #expect(!jsonText.contains("weightKg"))
         #expect(!jsonText.contains("73.2"))
@@ -196,16 +196,23 @@ struct P4PersonalAgentTests {
             agentStore: agentStore
         )
 
-        let initialCart = try await planStore.cart()
+        let initialPlan = try await planStore.weeklyPlan()
+
+        let retired = AgentDecisionCard(accountKey: "acct-1", kind: .retiredCartEdit, sourceMode: .localTier1,
+                                        title: "旧草稿", rationale: "仅兼容读取")
+        try await agentStore.upsertCard(retired)
+        #expect(try await agentStore.pendingCards().isEmpty)
+        await #expect(throws: TrainingFailure.invalidInput) { _ = try await executor.apply(retired) }
+        #expect(try await planStore.weeklyPlan().revision == initialPlan.revision)
 
         // 1. 幻觉动作 ID 拦截
         let hallucinatedCard = AgentDecisionCard(
             accountKey: "acct-1",
-            kind: .cartEdit,
+            kind: .planDiff,
             sourceMode: .cloudPersonalized,
             title: "非法动作",
             rationale: "测试拦截",
-            expectedCartRevision: initialCart.revision,
+            expectedPlanRevision: initialPlan.revision,
             operations: [.add(weekday: nil, item: PlanExerciseItem(exerciseID: "nonexistent_move_xyz"))]
         )
         await #expect(throws: TrainingFailure.invalidInput) {
@@ -215,11 +222,11 @@ struct P4PersonalAgentTests {
         // 2. 过期卡片拦截
         let expiredCard = AgentDecisionCard(
             accountKey: "acct-1",
-            kind: .cartEdit,
+            kind: .planDiff,
             sourceMode: .cloudPersonalized,
             title: "已过期",
             rationale: "测试过期",
-            expectedCartRevision: initialCart.revision,
+            expectedPlanRevision: initialPlan.revision,
             operations: [.add(weekday: nil, item: PlanExerciseItem(exerciseID: "dumbbell_bicep_curl"))],
             expiresAt: Date.now.addingTimeInterval(-60)
         )
@@ -230,11 +237,11 @@ struct P4PersonalAgentTests {
         // 3. 乐观锁冲突拦截并记录 conflict_dropped 到反馈出站队列
         let staleCard = AgentDecisionCard(
             accountKey: "acct-1",
-            kind: .cartEdit,
+            kind: .planDiff,
             sourceMode: .cloudPersonalized,
             title: "旧版本",
             rationale: "测试版本冲突",
-            expectedCartRevision: initialCart.revision + 99,
+            expectedPlanRevision: initialPlan.revision + 99,
             operations: [.add(weekday: nil, item: PlanExerciseItem(exerciseID: "dumbbell_bicep_curl"))]
         )
         await #expect(throws: TrainingFailure.staleRevision) {
@@ -242,22 +249,22 @@ struct P4PersonalAgentTests {
         }
         #expect(try await agentStore.pendingFeedbackItems().contains(where: { $0.decision == .conflictDropped }))
 
-        // 4. 合法卡片原子提交至计划车，版本递增并写入 feedback_outbox
+        // 4. 合法卡片原子提交至周计划，版本递增并写入 feedback_outbox
         let validCard = AgentDecisionCard(
             accountKey: "acct-1",
-            kind: .cartEdit,
+            kind: .planDiff,
             sourceMode: .cloudPersonalized,
             title: "加入哑铃弯举",
             rationale: "补充手臂刺激",
-            expectedCartRevision: initialCart.revision,
+            expectedPlanRevision: initialPlan.revision,
             operations: [.add(weekday: nil, item: PlanExerciseItem(exerciseID: "dumbbell_bicep_curl", targetSets: 3))]
         )
         let outcome = try await executor.apply(validCard, feedback: .remindSooner)
-        if case .appliedWorkoutCart(let updatedCart) = outcome {
-            #expect(updatedCart.revision == initialCart.revision + 1)
-            #expect(updatedCart.items.contains(where: { $0.exerciseID == "dumbbell_bicep_curl" }))
+        if case .appliedWeeklyPlan(let updatedPlan) = outcome {
+            #expect(updatedPlan.revision == initialPlan.revision + 1)
+            #expect(updatedPlan.days.flatMap(\.items).contains(where: { $0.exerciseID == "dumbbell_bicep_curl" }))
         } else {
-            Issue.record("预期返回 .appliedWorkoutCart")
+            Issue.record("预期返回 .appliedWeeklyPlan")
         }
     }
 
@@ -272,6 +279,9 @@ struct P4PersonalAgentTests {
         let agentStore = LocalAgentStore(folder: dir.appending(path: "Agent"), accountKey: "acct-2")
         let transport = StubAgentRemoteTransport()
 
+        let plan = try await planStore.weeklyPlan()
+        let volume = PlanExerciseItem(exerciseID: "dumbbell_bicep_curl", targetSets: 10)
+        _ = try await planStore.applyPlanOperations([.add(weekday: .monday, item: volume)], expectedRevision: plan.revision)
         // 模拟慢请求超过 0.3s 超时阈值，验证自动降级至本机 Tier-1 规则引擎
         await transport.setDelay(1_500_000_000)
         let adapter = CloudAgentAdapter(
@@ -291,7 +301,7 @@ struct P4PersonalAgentTests {
                 receivedDegraded = true
                 #expect(reason == "offline_or_timeout_fallback")
                 #expect(msg.sourceMode == .localTier1)
-                #expect(!cards.isEmpty)
+                #expect(cards.first?.kind == .planDiff)
             }
         }
         #expect(receivedDegraded)
@@ -598,26 +608,16 @@ struct P4PersonalAgentTests {
         #expect(session.food.plans.contains(where: { $0.dish.id == "lu_01_chicken_rice_broccoli" }))
     }
 
-    @Test("训练计划车、热量目标与餐食记录支持与 LocalPlanStore/LocalNutritionStore 双向持久化恢复")
+    @Test("热量目标与餐食记录支持与 LocalNutritionStore 双向持久化恢复，且支持跨页唤起墨驰")
     @MainActor
-    func testCartCalorieGoalAndFoodEntryTwoWaySync() async throws {
+    func testCalorieGoalAndFoodEntryTwoWaySync() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let planStore = LocalPlanStore(folder: dir.appending(path: "Plans"))
         let nutritionStore = LocalNutritionStore(folder: dir.appending(path: "Nutrition"))
 
-        // 1. 计划车双向同步：LocalPlanStore -> FrontendSession.cart
-        let updatedCoreCart = try await planStore.replaceCartItems([
-            PlanExerciseItem(exerciseID: "single_arm_dumbbell_row", targetSets: 4, targetRepsMin: 8, targetRepsMax: 10),
-            PlanExerciseItem(exerciseID: "bodyweight-squat", targetSets: 3, targetRepsMin: 12, targetRepsMax: 12)
-        ])
-        let session = FrontendSession(defaults: nil, planStore: planStore, nutritionStore: nutritionStore)
-        session.applyWorkoutCart(updatedCoreCart)
-        #expect(session.cart.entries.map(\.exercise) == [.row, .squat])
-        #expect(session.cart.entries[0].sets == 4 && session.cart.entries[0].reps == 10)
-
-        // 2. 热量目标与餐食记录写入 LocalNutritionStore 并在重建会话后恢复
+        // 1. 热量目标与餐食记录写入 LocalNutritionStore 并在重建会话后恢复
         try await nutritionStore.setDailyCalorieGoal(1850)
         _ = try await nutritionStore.confirmFlexibleFoodEntry(
             id: UUID(),
@@ -633,14 +633,12 @@ struct P4PersonalAgentTests {
         )
 
         let restored = FrontendSession(defaults: nil, planStore: planStore, nutritionStore: nutritionStore)
-        await restored.reloadCartFromPlanStore()
         await restored.reloadMealsFromNutritionStore()
-        #expect(restored.cart.entries.count == 2)
         #expect(restored.food.goal == 1850)
         #expect(restored.food.records.count == 1)
         #expect(restored.food.records.first?.title == "黑椒鸡胸饭")
 
-        // 3. 跨页 askMochi 触发 openRequested 供 PhoneRoot 自动切回首页并拉起聊天窗
+        // 2. 跨页 askMochi 触发 openRequested 供 PhoneRoot 自动切回首页并拉起聊天窗
         restored.conversation.askMochi("帮我分析减脂平台期")
         #expect(restored.conversation.openRequested == true)
     }

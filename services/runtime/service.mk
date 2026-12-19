@@ -6,4 +6,4 @@ JUNIT_FILE ?= $(VENV)/tests.xml
 test-ci:
 	@"$(SERVICE_PYTHON)" -m venv "$(VENV)"
 	@"$(VENV)/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: --require-hashes -r ../runtime/test.lock
-	@"$(VENV)/bin/python" -m pytest -q -p no:cacheprovider ../runtime/test_http.py . --junitxml="$(JUNIT_FILE)"
+	@PYTHONPATH="$(CURDIR)/../..$${PYTHONPATH:+:$$PYTHONPATH}" "$(VENV)/bin/python" -m pytest -q -p no:cacheprovider ../runtime/test_http.py . --junitxml="$(JUNIT_FILE)"

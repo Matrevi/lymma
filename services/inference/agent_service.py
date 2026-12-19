@@ -717,10 +717,8 @@ class PersonalAgentService:
                                 source_mode='cloud_personalized',
                             )
                         )
-                    elif clean_ops:
+                    elif clean_ops and raw_card_kind in ('plan_diff', 'deload_suggestion'):
                         card_kind = raw_card_kind
-                        if card_kind not in ('plan_diff', 'cart_edit', 'deload_suggestion'):
-                            card_kind = 'plan_diff'
                         card_title, _ = sanitize_assistant_text(str(parsed.get('cardTitle', '待确认计划建议')))
                         card_rationale, _ = sanitize_assistant_text(str(parsed.get('cardRationale', reply_text)))
                         proposed_cards.append(
@@ -894,7 +892,6 @@ class PersonalAgentService:
                 'mealPlans': meal_plans or [],
                 'mealSwap': meal_swap,
                 'expectedPlanRevision': client_context.get('weeklyPlanRevision'),
-                'expectedCartRevision': client_context.get('cartRevision'),
                 'expectedCalendarRevision': client_context.get('calendarScheduleRevision'),
                 'idempotencyKey': idem,
                 'status': 'pending',
@@ -934,7 +931,7 @@ def _agent_turn_json_schema() -> dict[str, Any]:
         'type': 'object',
         'properties': {
             'reply': {'type': 'string'},
-            'cardKind': {'type': 'string'},
+            'cardKind': {'type': 'string', 'enum': ['plan_diff', 'deload_suggestion']},
             'cardTitle': {'type': 'string'},
             'cardRationale': {'type': 'string'},
             'operations': {
@@ -1279,7 +1276,6 @@ def _deterministic_agent_reply(
     local_date: str,
 ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     lowered = user_message.lower()
-    cart_ids = set(str(x) for x in (client_context.get('cartExerciseIDs') or []))
     high_load = client_context.get('highLoadZones48h') or []
     goal = str(client_context.get('goal') or 'maintain').lower()
     ops: list[dict[str, Any]] = []
@@ -1315,7 +1311,7 @@ def _deterministic_agent_reply(
             labels = '、'.join(MUSCLE_ZONE_LABELS[z] for z in undertrained[:3])
             for z in undertrained[:2]:
                 eid, sets, reps, reason = WEAK_ZONE_SUGGESTED_EXERCISE[z]
-                if eid in allowed_ids and eid not in cart_ids:
+                if eid in allowed_ids:
                     ops.append(
                         {
                             'op': 'add',
@@ -1373,7 +1369,7 @@ def _deterministic_agent_reply(
         return reply, [], calendar_plans, []
 
     if any(k in lowered for k in ('哑铃', '计划', '安排', '练什么', 'plan', '加练', '20分钟', '二十分钟')):
-        if 'single_arm_dumbbell_row' not in cart_ids and 'single_arm_dumbbell_row' in allowed_ids:
+        if client_context.get('equipmentEnvironment') != 'bodyweight' and 'single_arm_dumbbell_row' in allowed_ids:
             ops.append(
                 {
                     'op': 'add',
@@ -1384,7 +1380,7 @@ def _deterministic_agent_reply(
                     'reason': '加入单臂哑铃划船，平衡推拉肌群刺激',
                 }
             )
-        if 'bodyweight-squat' not in cart_ids and 'bodyweight-squat' in allowed_ids:
+        if 'bodyweight-squat' in allowed_ids:
             ops.append(
                 {
                     'op': 'add',

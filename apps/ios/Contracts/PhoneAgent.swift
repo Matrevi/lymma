@@ -82,7 +82,7 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
 /// 类型化决策卡类别（借鉴 Linger `TypedCard`，云端零直写权，所有变更经端侧确认生效）。
 enum DecisionCardKind: String, Codable, Sendable, Equatable {
     case planDiff = "plan_diff"
-    case cartEdit = "cart_edit"
+    case retiredCartEdit = "cart_edit" // 仅读取旧版卡片，不能执行。
     case calendarPlan = "calendar_plan"
     case mealPlan = "meal_plan"
     case mealSwap = "meal_swap"
@@ -127,7 +127,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
     let actionLabel: String
     let idempotencyKey: String
     let expectedPlanRevision: Int?
-    let expectedCartRevision: Int?
     let expectedCalendarRevision: Int?
     let operations: [PlanOperation]
     let calendarPlans: [CalendarDayPlan]
@@ -148,7 +147,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         actionLabel: String = "查看并确认",
         idempotencyKey: String = UUID().uuidString,
         expectedPlanRevision: Int? = nil,
-        expectedCartRevision: Int? = nil,
         expectedCalendarRevision: Int? = nil,
         operations: [PlanOperation] = [],
         calendarPlans: [CalendarDayPlan] = [],
@@ -168,7 +166,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         self.actionLabel = actionLabel
         self.idempotencyKey = idempotencyKey
         self.expectedPlanRevision = expectedPlanRevision
-        self.expectedCartRevision = expectedCartRevision
         self.expectedCalendarRevision = expectedCalendarRevision
         self.operations = operations
         self.calendarPlans = calendarPlans
@@ -181,7 +178,7 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, accountKey, runID, kind, sourceMode, title, rationale, actionLabel
-        case idempotencyKey, expectedPlanRevision, expectedCartRevision, expectedCalendarRevision
+        case idempotencyKey, expectedPlanRevision, expectedCalendarRevision
         case operations, calendarPlans, mealPlans, mealSwap, createdAt, expiresAt, status
     }
 
@@ -197,7 +194,6 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         actionLabel = try c.decode(String.self, forKey: .actionLabel)
         idempotencyKey = try c.decode(String.self, forKey: .idempotencyKey)
         expectedPlanRevision = try c.decodeIfPresent(Int.self, forKey: .expectedPlanRevision)
-        expectedCartRevision = try c.decodeIfPresent(Int.self, forKey: .expectedCartRevision)
         expectedCalendarRevision = try c.decodeIfPresent(Int.self, forKey: .expectedCalendarRevision)
         operations = try c.decodeIfPresent([PlanOperation].self, forKey: .operations) ?? []
         calendarPlans = try c.decodeIfPresent([CalendarDayPlan].self, forKey: .calendarPlans) ?? []
@@ -394,9 +390,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
     let highLoadZones48h: [String]
     let activeTrainingDaysLast7: Int
     let weeklyPlanRevision: Int
-    let cartRevision: Int
     let calendarScheduleRevision: Int
-    let cartExerciseIDs: [String]
     let allowedExerciseIDs: [String]
     let safeCandidateRecipeIDs: [String]
     let excludedAllergens: [String]
@@ -418,9 +412,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         highLoadZones48h: [String],
         activeTrainingDaysLast7: Int,
         weeklyPlanRevision: Int,
-        cartRevision: Int,
         calendarScheduleRevision: Int = 0,
-        cartExerciseIDs: [String],
         allowedExerciseIDs: [String],
         safeCandidateRecipeIDs: [String],
         excludedAllergens: [String],
@@ -441,9 +433,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         self.highLoadZones48h = highLoadZones48h
         self.activeTrainingDaysLast7 = activeTrainingDaysLast7
         self.weeklyPlanRevision = weeklyPlanRevision
-        self.cartRevision = cartRevision
         self.calendarScheduleRevision = calendarScheduleRevision
-        self.cartExerciseIDs = cartExerciseIDs
         self.allowedExerciseIDs = allowedExerciseIDs
         self.safeCandidateRecipeIDs = safeCandidateRecipeIDs
         self.excludedAllergens = excludedAllergens
@@ -456,7 +446,6 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
 /// 决策卡在端侧执行后的提交结果。
 enum DecisionCardApplyOutcome: Sendable, Equatable {
     case appliedWeeklyPlan(WeeklyPlan)
-    case appliedWorkoutCart(WorkoutCart)
     case appliedCalendarSchedule(WorkoutScheduleBook)
     case appliedMealPlan([PlannedMealSlot])
     case appliedMealSwap(PlannedMealSlot)

@@ -1,8 +1,10 @@
 # 可选的识图与 AI 辅导服务契约
 
-**可执行范围**见 [Docker 手册](../../docker/README.md)和[验收记录](../../docs/specs/docker-foundation-v1.md)。当前只有存活、就绪和内部指标。就绪响应中 `provider=disabled` 表示当前没有供应商客户端，无需密钥。在根目录执行 `make -C services/inference test-ci` 可单测。下列业务请求均为待实现契约。
+**可执行范围**见 [Docker 手册](../../docker/README.md)和[验收记录](../../docs/specs/docker-foundation-v1.md)。默认只有存活、就绪和内部指标。就绪响应中 `provider=disabled` 表示当前没有供应商客户端，无需密钥。在根目录执行 `make -C services/inference test-ci` 可单测。LYMMA_INFERENCE_API 和 LYMMA_AGENT_API 可在隔离进程中分别开启推理和助手接口。[回环实测](../../docs/production/app-backends.md)已验证 12 个常规组合，无真实模型和生产流量。
 
 手机通过云端 FastAPI 网关（`/v1/inference/*`，密钥仅保存在云服务器环境变量中）或受控环境配置调用兼容 OpenAI 的视觉与文本接口。实时相机计次、腕部 50 Hz 分析、端侧语音播报、6 维身体摘要与过敏原硬过滤始终在本机运行。
+
+[双模式开练](../../docs/specs/two-workout-modes.md)完全在客户端发起。计划顾问不接收选购清单，保留自动计划和确认流程。服务不再产生或返回计划车版本号与编辑卡，旧卡不再参与决策，旧库无需删除数据。
 
 ## 一次请求的生命周期与适度边界
 
@@ -17,11 +19,11 @@
 
 | 用途 | 分工边界（硬编码 vs. AI） | 返回结构与离线兜底 |
 | --- | --- | --- |
-| **器械识别** | **VLM 仅识别器械类别与候选动作 ID**；标准动作示范、3–5 条动作口诀与常见错误**全部由本地动作库硬编码映射展示**（不靠 AI 临场编造动作要领） | 返回 `{ equipment_name, equipment_enum, candidate_exercise_ids[], confidence }` -> 匹配本地目录后由用户一键确认；离线走直接选器材与搜索框 |
+| **器械识别** | **VLM 仅识别器械类别与候选动作 ID**；标准动作示范、3–5 条动作口诀与常见错误**全部由本地动作库硬编码映射展示**（不靠 AI 临场编造动作要领） | 返回 `{ equipment_name, equipment_enum, candidate_exercise_ids[], confidence }` -> 仅作独立资料参考。无网络时手机仍可通过本地姿态规则计次 |
 | **重量识别** | VLM 读取哑铃刻度或配重片插销数字与单位 | 返回 `{ value, unit (kg/lb/unknown), load_scope (per_hand/total/unknown), confidence }` -> 弹出确认卡片（`±2.5 kg` / 切换单双只 / 跳过）；失败转手填 |
 | **拍餐与文字记餐** | VLM 识别食物分项、估重 g、kcal 及蛋白质/碳水/脂肪；本机复核 `4P+4C+9F` 能量一致性 | 返回分项草稿 -> 用户用 `0.5x–2.0x` 滑块微调确认后入账；离线使用本地常用食物/补剂快捷项与演示餐图缓存 |
 | **练后 AI 改进建议与分时食谱** | **保留 AI 个性化输出**：允许传入脱敏的本次训练完成度、命中纠错标签、目标（增肌/减脂等）、当前餐次时间段与**已经本机过敏原预筛后的候选菜谱**，生成通俗改进建议与贴合当日缺口的推荐食谱说明 | 手机端二次硬校验返回食材**绝不包含建档过敏原/禁忌**；超时或断网无缝回退至本机确定性 ISSN/ACSM 菜谱与规则建议 |
-| **AI 计划编排顾问（`/v1/inference/plan-coach`）** | 传入脱敏训练目标、周频次、器械环境、近期肌群完成量/无纠错率摘要、当前购物车动作 ID 与用户自然语言诉求，输出通俗编排解释与结构化计划改动草案（`add / remove / reorder / update_target / set_rest_day`） | 手机端强校验每条 `exerciseId` 必须存在于本地 887 动作库（拦截幻觉动作），**必须经用户确认 Diff 后才生效**；超时（`4.5 s`）或断网无缝保留本机 Tier-1 实时体检建议 |
+| **AI 计划编排顾问（`/v1/inference/plan-coach`）** | 传入脱敏训练目标、周频次、器械环境、允许的动作标识与用户自然语言诉求，输出通俗编排解释与结构化计划改动草案（`add / remove / reorder / update_target / set_rest_day`） | 手机端强校验每条 `exerciseId` 必须存在于本地 887 动作库（拦截幻觉动作），**必须经用户确认 Diff 后才生效**；超时（`4.5 s`）或断网无缝保留本机 Tier-1 实时体检建议 |
 | **可选静态准备姿态核对** | 仅用户主动拍摄的静态图，返回器械摆放/构图建议 | 仅作辅助提示，不改动计次 |
 
 [授权依据与平台限制](../../docs/apple-platforms.md) · [动作库](../../docs/modules/equipment.md) · [验收用例](../../docs/verification.md)

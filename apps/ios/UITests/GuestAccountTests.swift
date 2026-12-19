@@ -19,7 +19,7 @@ import XCTest
         add(shot)
     }
 
-    func testNewAccountLayoutAndEmptyLibrary() {
+    func testNewAccountLayoutAndWorkoutMenu() {
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["homeLogin"].exists)
@@ -29,14 +29,20 @@ import XCTest
         let preview = app.buttons["mochi.preview"]
         XCTAssertTrue(preview.label.contains("想聊"))
         XCTAssertTrue(start.isHittable)
-        XCTAssertEqual(start.label, "选动作")
+        XCTAssertEqual(start.label, "开练")
         XCTAssertLessThanOrEqual(room.frame.maxY, preview.frame.minY)
         XCTAssertLessThanOrEqual(preview.frame.maxY, start.frame.minY)
         XCTAssertTrue(app.buttons["mochi.write"].isHittable)
         XCTAssertTrue(app.buttons["mochi.microphone"].isHittable)
         capture(app, "empty-home")
         start.tap()
-        XCTAssertTrue(app.navigationBars["动作库"].waitForExistence(timeout: 5))
+        let workout = app.buttons["开始训练"]
+        XCTAssertTrue(workout.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["开始跑步"].exists)
+        XCTAssertFalse(app.navigationBars["动作库"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.2)).tap()
+        XCTAssertTrue(workout.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mochi.write"].isHittable)
         app.openProfile()
         let profile = app.buttons["profileAccount"]
         XCTAssertTrue(profile.waitForExistence(timeout: 5))
@@ -95,7 +101,7 @@ import XCTest
             }
             XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 12))
             app.openHealthTools()
-            record(["sportMonth", "editSportToday", "openLibrary", "trendRange.7",
+            record(["sportMonth", "editSportToday", "startSportToday", "trendRange.7",
                     "weightTrend", "fatTrend", "sportMetric", "sportBars"])
             capture(app, prefix + "-sport")
             app.openHealthTools(food: true)
@@ -122,12 +128,12 @@ import XCTest
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
         app.openHealthTools()
-        XCTAssertTrue(app.buttons["openLibrary"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["startSportToday"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["weightTrend"].value as? String, "暂无记录")
         XCTAssertEqual(app.buttons["fatTrend"].value as? String, "暂无记录")
         XCTAssertTrue(app.buttons["trendRange.7"].isSelected)
         XCTAssertTrue(app.descendants(matching: .any)["sportBars"].exists)
-        XCTAssertFalse(app.buttons["startSportToday"].exists)
+        XCTAssertFalse(app.buttons["openLibrary"].exists)
         capture(app, "empty-sport")
         app.buttons["weightTrend"].tap()
         XCTAssertTrue(app.buttons["closeTrend"].waitForExistence(timeout: 5))

@@ -1,6 +1,8 @@
 # 公开健身广场与云端社区协议
 
-**可执行范围**见 [Docker 手册](../../docker/README.md)和[验收记录](../../docs/specs/docker-foundation-v1.md)。当前只提供存活、SQLite WAL 就绪、内部指标及合成快照恢复检查。在根目录执行 `make -C services/community test-ci` 可单测。下列账号、社区 API、WebSocket 和 HTTPS 均为待实现契约。
+[专用原生测试服务](../../docs/production/native-training-gateway.md)使用 Lymma 独立测试身份和 AtomHouse 专用存储。仅合成样本，普通训练不会自动上传。下文既有接口与网页路径按各版本保留。
+
+**可执行范围**见 [Docker 手册](../../docker/README.md)和[验收记录](../../docs/specs/docker-foundation-v1.md)。默认只提供存活、SQLite WAL 就绪、内部指标及合成快照恢复检查。在根目录执行 `make -C services/community test-ci` 可单测。LYMMA_COMMUNITY_API=1 可在隔离环境启用业务路由。手机常规接口已回环验证 31 个方法及路径组合。独立的[云端演示](../../docs/production/app-backends.md)新增私有演示函数，正式公网业务没有放行。
 
 社区服务采用 **FastAPI + SQLite WAL + WebSocket**，部署于**云服务器（HTTPS）**，同时保留局域网单机部署与离线兜底。离线预置内容标明「示例」，使用独立命名空间，禁止误上传至真实广场。
 

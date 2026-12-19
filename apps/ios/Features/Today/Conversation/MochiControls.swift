@@ -4,7 +4,6 @@ import SwiftUI
 struct MochiControls: View {
     let chat: MochiConversation
     @Bindable var voice: MochiVoice
-    let today: Date
     let plan: DayPlan?
     let active: Bool
 
@@ -19,16 +18,6 @@ struct MochiControls: View {
     private enum Window: Int, Identifiable {
         case read, write
         var id: Int { rawValue }
-    }
-
-    private var destination: PhoneRoute {
-        guard let plan else { return .library }
-        return plan.entries.isEmpty ? .sportCalendar(today) : plan.startRoute
-    }
-
-    private var title: String {
-        guard let plan else { return "选动作" }
-        return plan.entries.isEmpty ? "编辑计划" : "开练"
     }
 
     private var status: String? {
@@ -59,10 +48,10 @@ struct MochiControls: View {
                 .disabled(voice.state != .idle)
                 .accessibilityIdentifier("mochi.write")
                 microphone
-                NavigationLink(value: destination) {
-                    sideLabel(title, icon: plan?.entries.isEmpty == true ? "pencil" : "play.fill")
+                WorkoutMenu {
+                    sideLabel("开练", icon: "play.fill")
                 }
-                .disabled(voice.state != .idle)
+                .disabled(voice.state != .idle || !usable)
                 .accessibilityValue(plan?.displayTitle ?? "未安排")
                 .accessibilityIdentifier("startWorkout")
             }

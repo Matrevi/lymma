@@ -243,7 +243,7 @@ struct P2V3AuthCommunityTests {
         let fallback = try await community.listPosts(scope: .recommended)
         #expect(fallback.usedSampleFallback == true)
         #expect(fallback.items.count == 8)
-        #expect(fallback.items.allSatisfy(\.isSample))
+        #expect(fallback.items.allSatisfy { $0.isSample })
 
         // 草稿箱最多保留 9 张照片
         let twelvePhotos = (1 ... 12).map { "photo-\($0).jpg" }
@@ -502,5 +502,101 @@ struct P2V3AuthCommunityTests {
         #expect(receipt.isPendingSync == false)
         let socialReqs = await socialExec.requests
         #expect(socialReqs.map { $0.url?.path } == ["/v1/follows/usr_2", "/v1/circles/running/join", "/v1/reports"])
+    }
+}
+
+private actor RenewalTransport: AuthHTTPTransport {
+    private(set) var attempts = 0
+    let outcome: Result<AuthSession, AuthAccountIssue>
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var blocked: Bool
+
+    init(_ outcome: Result<AuthSession, AuthAccountIssue>, blocked: Bool = false) {
+        self.outcome = outcome
+        self.blocked = blocked
+    }
+
+    func refresh(refreshToken: String) async throws(AuthAccountIssue) -> AuthSession {
+        attempts += 1
+        if blocked { await withCheckedContinuation { continuation = $0 } }
+        return try outcome.get()
+    }
+
+    func finish() {
+        blocked = false
+        continuation?.resume()
+        continuation = nil
+    }
+
+    func register(email: String, password: String, confirmation: String, displayName: String?) async throws(AuthAccountIssue) -> AuthSession { throw .unavailable }
+    func login(email: String, password: String) async throws(AuthAccountIssue) -> AuthSession { throw .unavailable }
+    func logout(accessToken: String) async {}
+    func deleteAccount(accessToken: String) async throws(AuthAccountIssue) {}
+}
+
+@Suite("原生会话续期")
+struct NativeSessionRenewalTests {
+    private func sample(_ id: String, seconds: Double) -> AuthSession {
+        AuthSession(user: AuthUserIdentity(id: id, email: "fixture@example.org", displayName: "测试"),
+                    tokens: AuthSessionTokens(accessToken: UUID().uuidString, refreshToken: UUID().uuidString,
+                                              expiresAt: .now.addingTimeInterval(seconds)))
+    }
+
+    @Test func coalescesAndPersists() async throws {
+        let old = sample("a", seconds: -10)
+        let new = sample("a", seconds: 7200)
+        let transport = RenewalTransport(.success(new), blocked: true)
+        let store = InMemorySessionStore(initial: old)
+        let service = AuthAdapter(transport: transport, tokenStore: store)
+        let readers = (0..<12).map { _ in Task { await service.currentSession() } }
+        for _ in 0..<100 where await transport.attempts == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        await transport.finish()
+        for reader in readers { #expect(await reader.value == new) }
+        #expect(await service.currentSession() == new)
+        #expect(await transport.attempts == 1)
+        #expect(await store.loadSession() == new)
+    }
+
+    @Test func networkAndRevocation() async {
+        for remaining in [-5.0, 30.0] {
+            let initial = sample("a", seconds: remaining)
+            let store = InMemorySessionStore(initial: initial)
+            let down = RenewalTransport(.failure(.unavailable))
+            let service = AuthAdapter(transport: down, tokenStore: store)
+            let answer = await service.currentSession()
+            #expect(answer == (remaining > 0 ? initial : nil))
+            #expect(await down.attempts == 1)
+            #expect(await store.loadSession() == initial)
+            let denied = AuthAdapter(transport: RenewalTransport(.failure(.credentials)), tokenStore: store)
+            #expect(await denied.currentSession() == nil)
+            #expect(await store.loadSession() == nil)
+        }
+    }
+
+    @Test func rejectsDifferentUser() async {
+        let store = InMemorySessionStore(initial: sample("a", seconds: -1))
+        let service = AuthAdapter(transport: RenewalTransport(.success(sample("b", seconds: 7200))), tokenStore: store)
+        #expect(await service.currentSession() == nil)
+        #expect(await store.loadSession() == nil)
+    }
+
+    @Test func lateResponseCannotRestoreOrReplaceAccount() async throws {
+        for replace in [false, true] {
+            let store = InMemorySessionStore(initial: sample("a", seconds: -1))
+            let transport = RenewalTransport(.success(sample("a", seconds: 7200)), blocked: true)
+            let service = AuthAdapter(transport: transport, tokenStore: store)
+            let pending = Task { await service.currentSession() }
+            for _ in 0..<100 where await transport.attempts == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(await transport.attempts == 1)
+            if replace {
+                try await store.saveSession(sample("b", seconds: 7200))
+            } else {
+                await service.signOut()
+            }
+            await transport.finish()
+            #expect(await pending.value == nil)
+            let current = await store.loadSession()
+            #expect(current?.user.id == (replace ? "b" : nil))
+        }
     }
 }

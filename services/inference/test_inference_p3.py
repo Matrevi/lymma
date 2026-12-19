@@ -223,7 +223,6 @@ class InferenceServiceP3Tests(unittest.TestCase):
                 'goal': 'hypertrophy',
                 'weeklyFrequency': 4,
                 'equipmentProfile': 'dumbbell',
-                'cartExerciseIds': ['dumbbell_bench_press'],
                 'userPrompt': '帮我补个练背动作',
             },
             client_key='p1',

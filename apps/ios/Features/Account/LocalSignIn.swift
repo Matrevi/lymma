@@ -23,7 +23,7 @@ private struct PasswordVerifier: Codable, Sendable {
     let verifier: [UInt8]
 
     #if DEBUG
-    // 公开体验账号的固定测试向量，只在 Debug 中使用，与本机邮箱账号走同一校验流程。
+    // 内置本机账号只在 Debug 中使用，与本机邮箱账号走同一校验流程。
     static let demo = Self(
         salt: Array("lymma-demo-ios-1".utf8),
         verifier: [115, 252, 197, 247, 111, 39, 229, 248, 69, 179, 197, 178, 118, 105, 91, 92,
@@ -61,6 +61,22 @@ actor LocalSignIn {
         return record
     }
 
+    #if DEBUG
+    /// 旧版本只在会话中保存随机账号 ID。首次恢复时沿用它，此后退出只撤销会话。
+    private func builtInAccountID(adopting previousID: UUID? = nil) throws -> UUID {
+        let key = "account.builtin.v1"
+        if let data = try vault.read(key) {
+            guard let id = try? JSONDecoder().decode(UUID.self, from: data) else {
+                throw AccountIssue.unavailable
+            }
+            return id
+        }
+        let id = previousID ?? UUID()
+        try vault.write(JSONEncoder().encode(id), key: key, replacing: false)
+        return id
+    }
+    #endif
+
     func restore(marker: UUID, now: Date) throws -> PhoneSession? {
         guard let bytes = try vault.read(Self.sessionKey),
               let session = try? JSONDecoder().decode(PhoneSession.self, from: bytes),
@@ -71,7 +87,7 @@ actor LocalSignIn {
                   try localAccount(email)?.id == session.accountID else { return nil }
         #if DEBUG
         case .demo:
-            break
+            guard try builtInAccountID(adopting: session.accountID) == session.accountID else { return nil }
         #endif
         }
         return session
@@ -84,7 +100,7 @@ actor LocalSignIn {
         #if DEBUG
         if form.usesDemo {
             try verify(form.password, against: .demo)
-            return try saveSession(.demo, accountID: UUID())
+            return try saveSession(.demo, accountID: builtInAccountID())
         }
         #endif
         let existing = try localAccount(form.address)

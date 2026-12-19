@@ -58,7 +58,7 @@ import Testing
     }
 
     #if DEBUG
-    @Test func builtInDemoOnlyAcceptsItsOwnLogin() async {
+    @Test func builtInAccountKeepsItsLocalJournalAfterSigningInAgain() async throws {
         let fixture = LoginFixture()
         let account = await fixture.open()
         var form = AccountDraft(email: " Jason ", password: "123450")
@@ -70,13 +70,93 @@ import Testing
         form.registering = false
         #expect(await account.submit(form) == nil)
         #expect(account.identity == .demo)
+        let first = try #require(account.session)
+        defer { fixture.removeContent(first.accountID) }
+        let content = PhoneData.device.content(for: first)
+        let runtime = try #require(content.runtime)
+        #expect(content.cameraCounter === runtime.counter)
+        #expect(runtime.phoneLink != nil)
+        #expect((content.journal as? LocalJournal) === runtime.journal)
+        #expect(!content.session.previewContent && content.session.nickname == "Jason")
+        #expect(content.session.posts(in: .recommended).count == 10)
+        #expect(TrainingCircle.browsable.count == 4)
+        for circle in TrainingCircle.browsable {
+            #expect(content.session.posts(in: .circle(circle)).count >= 8)
+        }
+        #expect(content.session.posts.allSatisfy { !$0.author.isLocal })
+        #expect(content.session.posts(in: .following).count == 32)
+        #expect(content.session.followedAuthors.count == 9 && content.session.joinedCircles.count == 3)
+        #expect(content.session.profileBadges(live: .empty).earnedCount == 7)
+        #expect(content.session.profileDays.count == 121)
+        let inbox = content.session.communityChat
+        #expect(inbox.conversations.count == 8 && inbox.pendingCount == 5 && inbox.hasStrangerAlert)
+        let friend = try #require(inbox.conversations.first)
+        #expect(friend.unread == 2)
+        inbox.markRead(friend.id)
+        inbox.markSeen()
+        let invite = try #require(inbox.requests.first)
+        let other = try #require(inbox.requests.last)
+        inbox.accept(invite.id)
+        inbox.accept(invite.id)
+        inbox.decline(other.id)
+        #expect(inbox.conversations.count == 9 && inbox.pendingCount == 3)
+        content.session.followedAuthors.removeAll()
+        content.session.joinedCircles.remove(.running)
+        #expect(content.session.conversation.messages.isEmpty)
+        #expect(content.session.food.water == 0 && content.session.food.total.kcal == 0)
+        #expect(!content.session.hasGoals && content.session.energy.value(on: .now) == nil)
+        let range = DateInterval(start: .distantPast, end: .distantFuture)
+        #expect(try await content.journal.sets(in: range).isEmpty)
+        let draft = historicalSetDraft("bodyweight-squat")
+        _ = try await content.journal.confirm(draft, reps: 3, expectedRevision: 0)
+        #expect(await fixture.open().session == first)
         await account.signOut()
         #expect(account.state == .signedOut)
         form.email = "jason"
         #expect(await account.submit(form) == nil)
+        let second = try #require(account.session)
+        #expect(first.accountID == second.accountID && first.id != second.id)
+        let restored = PhoneData.device.content(for: second)
+        let history = try await restored.journal.sets(in: range)
+        #expect(history.map(\.draft.setID) == [draft.setID])
+        #expect(restored.session.posts(in: .recommended).count == 10)
+        #expect(restored.session.posts(in: .following).isEmpty)
+        #expect(restored.session.joinedCircles == [.cycling, .strength])
+        #expect(restored.session.profileDays == content.session.profileDays)
+        let reopened = restored.session.communityChat
+        #expect(!reopened.hasStrangerAlert && reopened.pendingCount == 3)
+        #expect(reopened.conversations.count == 9 && reopened.conversations.first?.person == invite.person)
+        #expect(reopened.conversations.first { $0.person == friend.person }?.unread == 0)
+        #expect(reopened.requests.last?.status == .declined)
+        #expect(PhoneData.isolated(UUID(), preview: true).content(for: second).runtime == nil)
         await account.signOut()
         form.email = "jason@example.org"
         #expect(await account.submit(form) == .credentials)
+        #expect(await account.submit(fixture.registration) == nil)
+        let regular = try #require(account.session)
+        defer { fixture.removeContent(regular.accountID) }
+        #expect(regular.accountID != first.accountID)
+        let separate = PhoneData.device.content(for: regular)
+        #expect(try await separate.journal.sets(in: range).isEmpty)
+        #expect(separate.session.communityChat.conversations.isEmpty && separate.session.communityChat.requests.isEmpty)
+        #expect(separate.session.followedAuthors.isEmpty && separate.session.joinedCircles.isEmpty)
+        #expect(separate.session.profileDays.isEmpty && separate.session.profileBadges(live: nil).earned.isEmpty)
+    }
+
+    @Test func existingJasonSessionAdoptsItsDeviceAccountWithoutSigningOut() async throws {
+        let vault = TestVault()
+        let store = LocalSignIn(vault: vault)
+        let old = PhoneSession(id: UUID(), identity: .demo, accountID: UUID(), issued: .now)
+        try vault.write(JSONEncoder().encode(old), key: LocalSignIn.sessionKey, replacing: true)
+        #expect(try await store.restore(marker: UUID(), now: .now) == nil)
+        #expect(try await store.restore(marker: old.id, now: .now) == old)
+        let restored = try await LocalSignIn(vault: vault).restore(marker: old.id, now: .now)
+        #expect(restored?.accountID == old.accountID)
+        let cloud = PhoneData.resolvedCloudConfiguration(for: .demo)
+        #expect(cloud.communityBaseURL == nil && cloud.inferenceBaseURL == nil)
+        let isolated = PhoneData.isolated(UUID(), preview: false).content(for: old)
+        #expect(isolated.runtime == nil && isolated.cameraCounter == nil)
+        #expect(isolated.session.previewContent)
     }
 
     @Test func demoDataIsDisposableAndSeparate() async throws {
@@ -229,7 +309,7 @@ import Testing
         #expect(PhoneData.review.content(for: first).runtime == nil)
         try content.space.setSignature("第一位跑者")
         content.session.preferences.startup = .health
-        let draft = try await content.journal.manualDraft(exerciseID: "bodyweight-squat")
+        let draft = historicalSetDraft("bodyweight-squat")
         _ = try await content.journal.confirm(draft, reps: 8, expectedRevision: 0)
         await account.signOut()
         form.email = "second@example.org"

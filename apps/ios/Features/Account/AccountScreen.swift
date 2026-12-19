@@ -16,6 +16,12 @@ struct AccountScreen: View {
                         Label(identity.name, systemImage: identity.name.contains("@") ? "envelope" : "person")
                             .font(.headline).textSelection(.enabled)
                             .accessibilityIdentifier("accountEmail")
+                        #if DEBUG
+                        if identity == .demo {
+                            Text("这是本机训练账号。在这台 iPhone 上登录 Jason 的人都能查看已保存的训练记录。")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        #endif
                         Button("退出登录", role: .destructive) { confirmingSignOut = true }
                             .buttonStyle(.bordered).controlSize(.large)
                             .accessibilityIdentifier("signOut")
@@ -46,15 +52,7 @@ struct AccountScreen: View {
                 .accessibilityIdentifier("confirmSignOut")
                 Button("取消", role: .cancel) {}
             } message: {
-                #if DEBUG
-                if identity == .demo {
-                    Text("退出后需要重新登录，本次体验的修改不会保留。")
-                } else {
-                    Text("已保存的训练和个人资料会保留。再次使用需要登录。")
-                }
-                #else
                 Text("已保存的训练和个人资料会保留。再次使用需要登录。")
-                #endif
             }
         }
     }

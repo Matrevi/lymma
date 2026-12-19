@@ -21,7 +21,7 @@ final class SportCalendarUITests: XCTestCase {
 
     @MainActor func testDashboardAndCalendar() {
         let app = launch()
-        XCTAssertTrue(app.buttons["openLibrary"].isHittable)
+        XCTAssertFalse(app.buttons["openLibrary"].exists)
         XCTAssertTrue(app.buttons["startSportToday"].isHittable)
         XCTAssertTrue(app.buttons["sportWeek.0"].exists)
         capture(app, "overview")
@@ -60,6 +60,7 @@ final class SportCalendarUITests: XCTestCase {
         edit.tap()
         let title = app.textFields["dayTitle"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["scheduleAdd"].exists)
         capture(app, "editor")
         app.buttons["休息"].tap()
         app.buttons["cancelDay"].tap()
@@ -81,6 +82,7 @@ final class SportCalendarUITests: XCTestCase {
         XCTAssertTrue(app.buttons["editSportToday"].label.contains("休息"))
         app.tabBars.buttons["运动"].tap()
         XCTAssertEqual(app.buttons["startWorkout"].value as? String, "休息日")
+        XCTAssertEqual(app.buttons["startWorkout"].label, "开练")
     }
 
     @MainActor func testTextPlanAndAdoptOnlySelectedDays() {

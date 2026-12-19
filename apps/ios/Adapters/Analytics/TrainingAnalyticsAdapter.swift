@@ -63,9 +63,8 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
                     volumeKgReps: volume
                 ))
             }
-            setInputs = mapped
-
             let activities = try await journal.activityRecords(in: interval)
+            setInputs = mapped
             for rec in activities {
                 if let sec = rec.durationSeconds, sec > 0 {
                     journalDurations.append(WorkoutDurationAnalyticsInput(
@@ -284,7 +283,7 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
         } else if snapshot.effectiveTrainingDaysLast7 > 0 {
             headline = "本周已完成 \(snapshot.effectiveTrainingDaysLast7) 个有效训练日，墨驰当前 Lv.\(snapshot.growth.currentTier.rawValue)"
         } else {
-            headline = "开启手表训练或完成一组手记，即可为墨驰分身充能升级"
+            headline = "开启手表训练或确认保存一组训练，即可为墨驰分身充能升级"
         }
 
         return AvatarEnhancementSnapshot(

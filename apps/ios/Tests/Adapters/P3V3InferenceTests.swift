@@ -90,7 +90,6 @@ private actor StubInferenceTransport: InferenceRemoteTransport {
         goal: String,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String,
         allowedExerciseIDs: [String]
     ) async throws -> PlanCoachDraftResult {
@@ -180,11 +179,11 @@ struct P3V3InferenceTests {
 
         // 3. 练后食谱二次过敏原硬校验：拦截越界菜谱 ID 并安全回退本机候选
         let prefs = DietaryPreferences(excludedAllergens: [.dairy])
-        let expectedSafe = NutritionEngine.dailyRecommendation(slot: .dinner, preferences: prefs, goal: .hypertrophy)
+        let expectedSafe = NutritionEngine.dailyRecommendation(slot: .dinner, preferences: prefs, goal: .muscleGain)
         let pw = try await client.postWorkoutAdvice(
             completionRate: 0.9,
             cueTags: ["沉肩"],
-            goal: .hypertrophy,
+            goal: .muscleGain,
             mealSlot: .dinner,
             preferences: prefs
         )
@@ -193,10 +192,9 @@ struct P3V3InferenceTests {
 
         // 4. 计划顾问拦截幻觉动作 ID 且强制 requiresUserConfirmation == true
         let plan = try await client.planCoach(
-            goal: .hypertrophy,
+            goal: .muscleGain,
             weeklyFrequency: 4,
             equipmentProfile: "dumbbell",
-            cartExerciseIDs: ["dumbbell_bench_press"],
             userPrompt: "补强背部与休息日"
         )
         #expect(plan.requiresUserConfirmation == true)
@@ -236,14 +234,13 @@ struct P3V3InferenceTests {
         await transport.setDelay(0)
         await transport.setOffline(true)
         let fallbackPlan = try await client.planCoach(
-            goal: .hypertrophy,
+            goal: .muscleGain,
             weeklyFrequency: 3,
             equipmentProfile: "dumbbell",
-            cartExerciseIDs: [],
             userPrompt: "给一套基础计划"
         )
         #expect(fallbackPlan.source == .deterministicFallback)
         #expect(fallbackPlan.requiresUserConfirmation == true)
-        #expect(!fallbackPlan.mutations.isEmpty)
+        #expect(Set(fallbackPlan.mutations.compactMap(\.weekday)).count == 3)
     }
 }

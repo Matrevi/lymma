@@ -169,7 +169,6 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             let mealPlans: [WireMealPlanItem]?
             let mealSwap: WireMealPlanItem?
             let expectedPlanRevision: Int?
-            let expectedCartRevision: Int?
             let expectedCalendarRevision: Int?
             let idempotencyKey: String?
             let expiresAt: String?
@@ -207,7 +206,8 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
 
         let iso = ISO8601DateFormatter()
         let cards: [AgentDecisionCard] = (wire.cards ?? []).compactMap { wc in
-            guard let uuid = UUID(uuidString: wc.cardId) else { return nil }
+            guard let uuid = UUID(uuidString: wc.cardId),
+                  let kind = DecisionCardKind(rawValue: wc.kind), kind != .retiredCartEdit else { return nil }
             let ops = Self.mapWireOperations(wc.operations ?? [])
             let calendarPlans = Self.mapWireCalendarPlans(wc.calendarPlans ?? [])
             let mealPlans = Self.mapWireMealPlans(wc.mealPlans ?? [])
@@ -229,7 +229,6 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
                 actionLabel: wc.actionLabel ?? fallbackActionLabel,
                 idempotencyKey: wc.idempotencyKey ?? "card:\(wc.cardId)",
                 expectedPlanRevision: wc.expectedPlanRevision,
-                expectedCartRevision: wc.expectedCartRevision,
                 expectedCalendarRevision: wc.expectedCalendarRevision,
                 operations: ops,
                 calendarPlans: calendarPlans,
@@ -925,7 +924,8 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             var persistedCards: [AgentDecisionCard] = []
             for card in remote.cards {
                 // 端侧二次校验动作库，屏蔽越界卡片
-                if card.kind == .planDiff || card.kind == .cartEdit || card.kind == .deloadSuggestion {
+                guard card.kind != .retiredCartEdit else { continue }
+                if card.kind == .planDiff || card.kind == .deloadSuggestion {
                     guard (try? WorkoutPlanEngine.validate(card.operations)) != nil else { continue }
                 } else if card.kind == .calendarPlan {
                     guard !card.calendarPlans.isEmpty,
@@ -1037,21 +1037,20 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                     weakCards.append(
                         AgentDecisionCard(
                             accountKey: accountKey,
-                            kind: .cartEdit,
+                            kind: .planDiff,
                             sourceMode: .localTier1,
                             title: "薄弱肌群补强草案（\(labels)）",
                             rationale: "根据近 30 天各部位累计组数分布，为练得最少的「\(labels)」补充针对性动作。",
-                            actionLabel: "确认加入计划车",
+                            actionLabel: "确认加入周计划",
                             idempotencyKey: "tier1:\(idempotencyKey):weak",
                             expectedPlanRevision: context.weeklyPlanRevision,
-                            expectedCartRevision: context.cartRevision,
                             operations: ops,
                             createdAt: now(),
                             expiresAt: expiry
                         )
                     )
                 }
-                return ("根据近 30 天肌群组数分布，你目前相对薄弱的部位是「\(labels)」。点击下方卡片可直接把补强动作加入计划车。", weakCards)
+                return ("根据近 30 天肌群组数分布，你目前相对薄弱的部位是「\(labels)」。点击下方卡片可直接把补强动作加入周计划。", weakCards)
             }
             return ("近 30 天各主要肌群分布整体均衡，或有效训练组数仍在积累中，继续保持推、拉、腿均衡安排即可。", [])
         }
@@ -1090,7 +1089,6 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                     actionLabel: "确认写入日历",
                     idempotencyKey: "tier1:\(idempotencyKey):weekday_calendar",
                     expectedPlanRevision: context.weeklyPlanRevision,
-                    expectedCartRevision: context.cartRevision,
                     expectedCalendarRevision: context.calendarScheduleRevision,
                     calendarPlans: mappedDays,
                     createdAt: now(),
@@ -1121,7 +1119,6 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                     actionLabel: "确认写入日历",
                     idempotencyKey: "tier1:\(idempotencyKey):calendar",
                     expectedPlanRevision: context.weeklyPlanRevision,
-                    expectedCartRevision: context.cartRevision,
                     expectedCalendarRevision: context.calendarScheduleRevision,
                     calendarPlans: proposed,
                     createdAt: now(),
@@ -1132,60 +1129,26 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         }
 
         let highLoadZones = Set(context.highLoadZones48h.compactMap(AvatarMuscleZone.init(rawValue:)))
-        let suggestions = (try? await planStore.inspectCurrentCart(
-            highLoadZones48h: highLoadZones,
-            unavailableEquipment: []
-        )) ?? []
-
-        var cards: [AgentDecisionCard] = suggestions.enumerated().map { idx, item in
-            AgentDecisionCard(
-                accountKey: accountKey,
-                kind: .cartEdit,
-                sourceMode: .localTier1,
-                title: item.title,
-                rationale: item.rationale,
-                actionLabel: item.actionLabel,
-                idempotencyKey: "tier1:\(idempotencyKey):\(idx)",
-                expectedPlanRevision: context.weeklyPlanRevision,
-                expectedCartRevision: context.cartRevision,
-                operations: item.operations,
-                createdAt: now(),
-                expiresAt: expiry
-            )
+        guard scene == .planCoach || scene == .weeklyReview,
+              let plan = try? await planStore.weeklyPlan(), plan.revision == context.weeklyPlanRevision,
+              let profile = try? await planStore.profile() else {
+            return ("当前离线，已保留你的安排。", [])
         }
-
-        if cards.isEmpty && scene == .planCoach {
-            let op: PlanOperation = .add(
-                weekday: nil,
-                item: PlanExerciseItem(
-                    exerciseID: "single_arm_dumbbell_row",
-                    targetSets: 3,
-                    targetRepsMin: 8,
-                    targetRepsMax: 12
-                )
-            )
-            cards.append(
-                AgentDecisionCard(
-                    accountKey: accountKey,
-                    kind: .cartEdit,
-                    sourceMode: .localTier1,
-                    title: "本机建议：补充单臂哑铃划船",
-                    rationale: "当前离线或云端响应超时，已由本机规则引擎为你生成可确认的平衡训练草案。",
-                    actionLabel: "确认加入计划车",
-                    idempotencyKey: "tier1:\(idempotencyKey):default",
-                    expectedPlanRevision: context.weeklyPlanRevision,
-                    expectedCartRevision: context.cartRevision,
-                    operations: [op],
-                    createdAt: now(),
-                    expiresAt: expiry
-                )
-            )
+        let suggestions = plan.days.filter { !$0.isRestDay }.flatMap { day in
+            PlanAdvisorEngine.inspect(items: day.items, weekday: day.weekday, profile: profile,
+                                      highLoadZones48h: highLoadZones)
         }
-
-        let text = cards.isEmpty
-            ? "当前处于本机离线模式，你的计划结构整体均衡。告诉我今天想练的部位或时长，我可以继续为你整理草案。"
-            : "当前已切回本机规则引擎，为你整理了 \(cards.count) 项可一键确认的训练优化建议。"
-        return (text, cards)
+        // 同一份周计划只提出一项修改，确认后基于新版本重新评估。
+        guard let suggestion = suggestions.first(where: { !$0.operations.isEmpty }) else {
+            return ("已在本机检查周计划，目前没有需要调整的安排。", [])
+        }
+        let card = AgentDecisionCard(
+            accountKey: accountKey, kind: .planDiff, sourceMode: .localTier1,
+            title: suggestion.title, rationale: suggestion.rationale, actionLabel: suggestion.actionLabel,
+            idempotencyKey: "tier1:\(idempotencyKey):weekly", expectedPlanRevision: plan.revision,
+            operations: suggestion.operations, createdAt: now(), expiresAt: expiry
+        )
+        return ("已在本机检查周计划，确认后才会调整日程。", [card])
     }
 
     private func buildOfflineMealPlanCard(
@@ -1220,7 +1183,6 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             actionLabel: "确认写入排餐",
             idempotencyKey: "tier1:\(idempotencyKey):meal",
             expectedPlanRevision: context.weeklyPlanRevision,
-            expectedCartRevision: context.cartRevision,
             mealPlans: drafts,
             mealSwap: drafts.first,
             createdAt: now(),

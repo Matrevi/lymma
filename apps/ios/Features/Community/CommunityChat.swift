@@ -63,6 +63,7 @@ struct FriendRequest: Identifiable {
     let message: String
     let date: Date
     var status = Status.pending
+    var acceptedAt: Date?
     /// 本人打开过「陌生人消息」页后，右上角的红点就会消失。
     var seen = false
 }
@@ -72,6 +73,7 @@ struct FriendRequest: Identifiable {
 final class CommunityChatStore {
     var conversations: [ChatConversation]
     var requests: [FriendRequest]
+    @ObservationIgnored var onInboxChange: ((CommunityChatStore) -> Void)?
 
     /// 有陌生人发来、还没看过的消息时，聊天入口显示红点。
     var hasStrangerAlert: Bool { requests.contains { $0.status == .pending && !$0.seen } }
@@ -110,23 +112,27 @@ final class CommunityChatStore {
 
     func markSeen() {
         for index in requests.indices { requests[index].seen = true }
+        onInboxChange?(self)
     }
 
-    func accept(_ id: UUID) {
+    func accept(_ id: UUID, at date: Date = .now) {
         guard let index = requests.firstIndex(where: { $0.id == id }),
               requests[index].status == .pending else { return }
         requests[index].status = .accepted
+        requests[index].acceptedAt = date
         let request = requests[index]
         conversations.insert(ChatConversation(person: request.person, messages: [
             ChatMessage(text: request.message, fromMe: false, date: request.date),
-            ChatMessage(text: "我们已经是好友了，现在可以聊天。", fromMe: true, date: .now)
+            ChatMessage(text: "我们已经是好友了，现在可以聊天。", fromMe: true, date: date)
         ]), at: 0)
+        onInboxChange?(self)
     }
 
     func decline(_ id: UUID) {
         guard let index = requests.firstIndex(where: { $0.id == id }),
               requests[index].status == .pending else { return }
         requests[index].status = .declined
+        onInboxChange?(self)
     }
 
     func send(_ kind: ChatMessage.Kind, to id: UUID) {
@@ -137,6 +143,7 @@ final class CommunityChatStore {
     func markRead(_ id: UUID) {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else { return }
         conversations[index].unread = 0
+        onInboxChange?(self)
     }
 }
 

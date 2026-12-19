@@ -1,20 +1,7 @@
 import Foundation
 import TrainingCore
 
-/// 重复向计划车添加同一动作时的明确处理策略（对齐 `workout-plan-cart-v1.md` 反重复约束）。
-enum DuplicateCartAddPolicy: Sendable, Equatable {
-    case promptOnDuplicate
-    case incrementSetsByOne
-    case appendAsSeparateEntry
-}
-
-enum CartAddOutcome: Sendable, Equatable {
-    case added(TrainingCore.WorkoutCart)
-    case incrementedExisting(TrainingCore.WorkoutCart)
-    case duplicateRequiresChoice(existingExerciseID: String)
-}
-
-/// 本机受保护原子存储：管理训练建档偏好、周计划（`weekly_plan.json`）与训练计划车（`workout_cart.json`）。
+/// 本机受保护原子存储：管理训练建档偏好及周计划。
 /// 遵循「草案预览 -> 确认生效」与版本号乐观锁，绝不回写历史已完成组。
 actor LocalPlanStore: PhonePlanStore {
     private static let currentSchema = 1
@@ -31,13 +18,6 @@ actor LocalPlanStore: PhonePlanStore {
         let minWriterSchema: Int
         var generation: Int64
         var plan: WeeklyPlan
-    }
-
-    private struct CartBox: Codable {
-        let schema: Int
-        let minWriterSchema: Int
-        var generation: Int64
-        var cart: TrainingCore.WorkoutCart
     }
 
     private struct TrainingGoalsBox: Codable {
@@ -57,7 +37,6 @@ actor LocalPlanStore: PhonePlanStore {
     private let folder: URL
     private var profileFile: URL { folder.appending(path: "training_profile.json") }
     private var weeklyPlanFile: URL { folder.appending(path: "weekly_plan.json") }
-    private var cartFile: URL { folder.appending(path: "workout_cart.json") }
     private var goalsFile: URL { folder.appending(path: "training_goals.json") }
     private var calendarScheduleFile: URL { folder.appending(path: "calendar_schedule.json") }
 
@@ -130,141 +109,6 @@ actor LocalPlanStore: PhonePlanStore {
         )
         try writeBox(nextBox, to: weeklyPlanFile)
         return nextPlan
-    }
-
-    // MARK: - Workout Cart
-
-    func cart() throws(TrainingFailure) -> TrainingCore.WorkoutCart {
-        if let box: CartBox = try readBox(from: cartFile) {
-            return box.cart
-        }
-        return TrainingCore.WorkoutCart()
-    }
-
-    /// 加入训练计划车：同动作重复点击默认返回 `.duplicateRequiresChoice` 避免误点重复。
-    func addToCart(
-        _ item: PlanExerciseItem,
-        duplicatePolicy: DuplicateCartAddPolicy = .promptOnDuplicate
-    ) throws(TrainingFailure) -> CartAddOutcome {
-        try WorkoutPlanEngine.validate([.add(weekday: nil, item: item)])
-        let currentBox: CartBox? = try readBox(from: cartFile)
-        var currentCart = currentBox?.cart ?? TrainingCore.WorkoutCart()
-
-        if let existingIndex = currentCart.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
-            switch duplicatePolicy {
-            case .promptOnDuplicate:
-                return .duplicateRequiresChoice(existingExerciseID: item.exerciseID)
-            case .incrementSetsByOne:
-                let nextSets = currentCart.items[existingIndex].targetSets + 1
-                guard nextSets <= WorkoutPlanEngine.maxSafeSetsPerExercise else {
-                    throw .invalidInput
-                }
-                currentCart.items[existingIndex].targetSets = nextSets
-                currentCart.revision += 1
-                try writeCart(currentCart, previousGeneration: currentBox?.generation ?? 0)
-                return .incrementedExisting(currentCart)
-            case .appendAsSeparateEntry:
-                currentCart.items.append(item)
-                currentCart.revision += 1
-                try writeCart(currentCart, previousGeneration: currentBox?.generation ?? 0)
-                return .added(currentCart)
-            }
-        }
-
-        currentCart.items.append(item)
-        currentCart.revision += 1
-        try writeCart(currentCart, previousGeneration: currentBox?.generation ?? 0)
-        return .added(currentCart)
-    }
-
-    /// 用户预览确认旁侧顾问建议后，将其应用到购物车。
-    func applyCartOperations(
-        _ operations: [PlanOperation],
-        expectedRevision: Int
-    ) throws(TrainingFailure) -> TrainingCore.WorkoutCart {
-        let currentBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = currentBox?.cart ?? TrainingCore.WorkoutCart()
-        guard currentCart.revision == expectedRevision else {
-            throw .staleRevision
-        }
-        let nextCart = try WorkoutPlanEngine.apply(operations, to: currentCart)
-        try writeCart(nextCart, previousGeneration: currentBox?.generation ?? 0)
-        return nextCart
-    }
-
-    /// 将当前训练计划车保存到指定周计划日，并清空购物车草稿。
-    func commitCartToWeekday(_ weekday: PlanWeekday, expectedPlanRevision: Int) throws(TrainingFailure) -> WeeklyPlan {
-        let cartBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = cartBox?.cart ?? TrainingCore.WorkoutCart()
-        guard !currentCart.items.isEmpty else { throw .invalidInput }
-
-        let planBox: WeeklyPlanBox? = try readBox(from: weeklyPlanFile)
-        var currentPlan = if let planBox { planBox.plan } else { try weeklyPlan() }
-        guard currentPlan.revision == expectedPlanRevision else {
-            throw .staleRevision
-        }
-
-        if let idx = currentPlan.days.firstIndex(where: { $0.weekday == weekday }) {
-            currentPlan.days[idx].status = .pending
-            if currentPlan.days[idx].title == "计划休息日" {
-                currentPlan.days[idx].title = "自定义训练日"
-            }
-            currentPlan.days[idx].items = currentCart.items
-        }
-        currentPlan.revision += 1
-
-        try writeBox(
-            WeeklyPlanBox(
-                schema: Self.currentSchema,
-                minWriterSchema: Self.currentSchema,
-                generation: (planBox?.generation ?? 0) + 1,
-                plan: currentPlan
-            ),
-            to: weeklyPlanFile
-        )
-
-        var clearedCart = currentCart
-        clearedCart.items = []
-        clearedCart.targetWeekday = nil
-        clearedCart.revision += 1
-        try writeCart(clearedCart, previousGeneration: cartBox?.generation ?? 0)
-        return currentPlan
-    }
-
-    /// 运行本机 Tier-1 实时旁侧顾问体检（100% 离线）。
-    func inspectCurrentCart(
-        highLoadZones48h: Set<AvatarMuscleZone> = [],
-        unavailableEquipment: Set<EquipmentKind> = []
-    ) throws(TrainingFailure) -> [PlanAdjustmentSuggestion] {
-        let currentCart = try cart()
-        let currentProfile = try profile()
-        return PlanAdvisorEngine.inspect(
-            items: currentCart.items,
-            weekday: currentCart.targetWeekday,
-            profile: currentProfile,
-            highLoadZones48h: highLoadZones48h,
-            unavailableEquipment: unavailableEquipment
-        )
-    }
-
-    /// 整体替换购物车条目（供前端拖拽排序、组次微调后原子落盘）。
-    @discardableResult
-    func replaceCartItems(_ items: [PlanExerciseItem]) throws(TrainingFailure) -> WorkoutCart {
-        let currentBox: CartBox? = try readBox(from: cartFile)
-        var nextCart = currentBox?.cart ?? WorkoutCart()
-        if !items.isEmpty {
-            try WorkoutPlanEngine.validate(items.map { .add(weekday: nil, item: $0) })
-        }
-        nextCart.items = items
-        nextCart.revision += 1
-        try writeCart(nextCart, previousGeneration: currentBox?.generation ?? 0)
-        return nextCart
-    }
-
-    /// 清空训练计划车草稿。
-    @discardableResult
-    func clearCart() throws(TrainingFailure) -> WorkoutCart {
-        try replaceCartItems([])
     }
 
     // MARK: - v3 训练目标与日历级排课（P0-3）
@@ -364,46 +208,7 @@ actor LocalPlanStore: PhonePlanStore {
         return book
     }
 
-    /// 将当前计划车直接保存到指定具体日期（`YYYY-MM-DD`），并清空购物车草稿。
-    @discardableResult
-    func commitCartToDate(
-        _ localDate: String,
-        title: String = "",
-        note: String = ""
-    ) throws(TrainingFailure) -> WorkoutScheduleBook {
-        guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
-        let cartBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = cartBox?.cart ?? WorkoutCart()
-        guard !currentCart.items.isEmpty else { throw .invalidInput }
-
-        let dayPlan = CalendarDayPlan(
-            localDate: localDate,
-            title: title,
-            note: note,
-            items: currentCart.items,
-            isRestDay: false
-        )
-        let updatedBook = try saveCalendarPlans([dayPlan])
-
-        var clearedCart = currentCart
-        clearedCart.items = []
-        clearedCart.targetWeekday = nil
-        clearedCart.revision += 1
-        try writeCart(clearedCart, previousGeneration: cartBox?.generation ?? 0)
-        return updatedBook
-    }
-
     // MARK: - Atomic Protected File Helpers
-
-    private func writeCart(_ cart: TrainingCore.WorkoutCart, previousGeneration: Int64) throws(TrainingFailure) {
-        let box = CartBox(
-            schema: Self.currentSchema,
-            minWriterSchema: Self.currentSchema,
-            generation: previousGeneration + 1,
-            cart: cart
-        )
-        try writeBox(box, to: cartFile)
-    }
 
     private struct EnvelopeHeader: Decodable {
         let schema: Int

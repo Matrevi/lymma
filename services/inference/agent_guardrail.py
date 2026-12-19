@@ -339,7 +339,6 @@ def assemble_cache_friendly_messages(
             'plateauStatus': client_context.get('plateauStatus', 'insufficient_data'),
             'calorieBalanceBand': client_context.get('calorieBalanceBand', 'unknown'),
             'highLoadZones48h': client_context.get('highLoadZones48h', []),
-            'cartExerciseIDs': client_context.get('cartExerciseIDs', []),
             'safeCandidateRecipeIDs': client_context.get('safeCandidateRecipeIDs', []),
             'excludedAllergens': client_context.get('excludedAllergens', []),
             'localDate': client_context.get('localDate'),

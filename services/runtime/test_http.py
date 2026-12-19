@@ -1,5 +1,6 @@
 """用真实回环 HTTP 验证运维入口，子进程仅接收临时数据目录。"""
 
+import json
 import os
 import socket
 import sqlite3
@@ -13,7 +14,8 @@ import pytest
 
 
 @pytest.fixture
-def server(tmp_path):
+def server(tmp_path, request):
+    enable_api = getattr(request, "param", False)
     service = Path.cwd().name
     database = tmp_path / 'community.sqlite'
     listener = socket.socket()
@@ -25,13 +27,16 @@ def server(tmp_path):
         process = subprocess.Popen(
             [sys.executable, '-m', 'uvicorn', service + '.app:app', '--fd', str(listener.fileno()),
              '--no-access-log'], cwd='..', pass_fds=(listener.fileno(),),
-            env={'LYMMA_DATA': str(tmp_path)}, stdout=stream, stderr=stream)
+            env={'LYMMA_DATA': str(tmp_path), 'LYMMA_COMMUNITY_API': '1' if enable_api else '0'}, stdout=stream, stderr=stream)
     listener.close()
 
-    def request(path):
+    def send(path, method="GET", payload=None, token=None):
         conn = HTTPConnection('127.0.0.1', port, timeout=2)
         try:
-            conn.request('GET', path)
+            headers = {'Content-Type': 'application/json'}
+            if token:
+                headers['Authorization'] = 'Bearer ' + token
+            conn.request(method, path, body=json.dumps(payload) if payload is not None else None, headers=headers)
             resp = conn.getresponse()
             return resp.status, resp.read()
         finally:
@@ -42,14 +47,14 @@ def server(tmp_path):
             if process.poll() is not None:
                 pytest.fail(log.read_text())
             try:
-                if request('/livez')[0] == 200:
+                if send('/livez')[0] == 200:
                     break
             except OSError:
                 pass
             time.sleep(0.05)
         else:
             pytest.fail('未能启动服务')
-        yield service, request, database
+        yield service, send, database
     finally:
         if process.poll() is None:
             process.terminate()

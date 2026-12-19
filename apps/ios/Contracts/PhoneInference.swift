@@ -186,7 +186,6 @@ protocol PhoneInferenceClient: Sendable {
         goal: FitnessGoal,
         weeklyFrequency: Int,
         equipmentProfile: String,
-        cartExerciseIDs: [String],
         userPrompt: String
     ) async throws(InferenceFailure) -> PlanCoachDraftResult
     func prepCheck(imageData: Data, userInitiated: Bool) async throws(InferenceFailure) -> PrepFramingCheckResult

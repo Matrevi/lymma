@@ -34,16 +34,9 @@ struct TrainingSummary {
     }
 }
 
-enum ExerciseCategory: String, CaseIterable {
-    case frequent = "常用", bodyweight = "徒手", dumbbells = "哑铃", cardio = "有氧"
-}
-
 enum Exercise: String, CaseIterable, Identifiable, Codable {
     case rope, curl, press, crunch, row, jack, squat, raise, pushUp, calf, highKnees
     var id: String { rawValue }
-
-    /// 只有已接入的项目允许向日记申请草稿，UI 标识不能代替存储标识。
-    var journalID: String? { self == .squat ? "bodyweight-squat" : nil }
 
     /// 支持真机视觉姿态计次与纠偏的动作标识（深蹲 + 4 大哑铃动作）。
     var cameraExerciseID: String? {
@@ -95,44 +88,7 @@ enum Exercise: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var equipment: String {
-        switch self {
-        case .row, .curl, .raise, .press: "哑铃"
-        case .rope: "跳绳"
-        default: "徒手"
-        }
-    }
-
     var cardio: Bool { self == .rope || self == .jack || self == .highKnees }
-    var detail: String { region + " · " + (cardio ? "有氧" : equipment) }
-
-    var cues: [String] {
-        switch self {
-        case .rope: ["手肘靠近身体", "用手腕带动跳绳", "双脚轻轻落地"]
-        case .jack: ["双脚并拢站立", "分腿跳起，同时举起双手", "落回起始位置"]
-        case .crunch: ["仰卧屈膝，双脚着地", "肩胛轻轻离地", "缓慢回落"]
-        case .highKnees: ["上身保持直立", "双腿交替抬膝", "手臂自然摆动"]
-        case .squat: ["双脚站稳，屈髋屈膝", "回到站立位"]
-        case .calf: ["双脚平行站立", "抬起脚跟，稍作停留", "缓慢落下脚跟"]
-        case .row: ["单手扶凳，背部保持平直", "把哑铃拉向腰侧", "缓慢放下，换侧练习"]
-        case .pushUp: ["双手撑地，身体保持一条直线", "屈肘下放", "推起身体回到起始位置"]
-        case .curl: ["大臂夹紧贴体侧", "掌心上翻弯举满", "核心收紧腰不晃", "顶峰微停慢放直"]
-        case .press: ["沉肩收胛五点稳", "大臂约四十五度", "小臂垂直腕不折", "双臂同步推至顶"]
-        case .raise: ["微屈手肘肩前倾", "双肩下沉莫耸肩", "抬至肩平手腕正", "慢下控制保张力"]
-        }
-    }
-
-    static func filtered(_ query: String, category: ExerciseCategory) -> [Exercise] {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return allCases.filter { item in
-            let matches = switch category {
-            case .frequent: true
-            case .cardio: item.cardio
-            case .bodyweight, .dumbbells: item.equipment == category.rawValue
-            }
-            return matches && (key.isEmpty || (item.title + item.detail + item.equipment).contains(key))
-        }
-    }
 
     var canonicalExerciseID: String {
         ExerciseCatalog.frontendExerciseIDMap[rawValue] ?? rawValue
@@ -158,30 +114,7 @@ struct PlanEntry: Identifiable, Hashable, Codable {
     var id: Exercise { exercise }
 }
 
-struct WorkoutCart {
-    var entries: [PlanEntry] = []
-
-    mutating func add(_ exercise: Exercise) {
-        guard !entries.contains(where: { $0.exercise == exercise }) else { return }
-        entries.append(PlanEntry(exercise: exercise))
-    }
-
-    var suggestsPressFirst: Bool {
-        guard let press = entries.firstIndex(where: { $0.exercise == .press }),
-              let curl = entries.firstIndex(where: { $0.exercise == .curl }) else { return false }
-        return press > curl
-    }
-
-    mutating func prioritizePress() {
-        guard suggestsPressFirst,
-              let press = entries.firstIndex(where: { $0.exercise == .press }),
-              let curl = entries.firstIndex(where: { $0.exercise == .curl }) else { return }
-        let entry = entries.remove(at: press)
-        entries.insert(entry, at: curl)
-    }
-}
-
-/// 本机保留确认的日程、目标、分化顺序和应用偏好。计划车、读数与互动保留在本次会话。
+/// 本机保留确认的日程、目标、分化顺序和应用偏好。读数与互动保留在本次会话。
 @MainActor @Observable
 final class FrontendSession {
     let conversation: MochiConversation
@@ -202,6 +135,10 @@ final class FrontendSession {
     var aiPlateauAnalysisNote: String?
     /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
     var healthDate: Date?
+    enum EnergySource { case watch, manual }
+    var energySource = EnergySource.watch
+    var healthWorkouts: [WatchStoredSessionSummary] = []
+    var pendingWorkout: PhoneWorkoutMode?
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
         set {
@@ -260,8 +197,6 @@ final class FrontendSession {
             switch outcome {
             case .appliedCalendarSchedule(let book):
                 self.applyCalendarBook(book)
-            case .appliedWorkoutCart(let coreCart):
-                self.applyWorkoutCart(coreCart)
             case .appliedMealPlan(let meals):
                 self.applyPlannedMeals(meals)
             case .appliedMealSwap(let meal):
@@ -273,7 +208,6 @@ final class FrontendSession {
         if !previewContent, planStore != nil {
             Task { [weak self] in
                 await self?.reloadCalendarFromPlanStore()
-                await self?.reloadCartFromPlanStore()
             }
         }
         if !previewContent, nutritionStore != nil {
@@ -296,11 +230,11 @@ final class FrontendSession {
         hasGoals = true
     }
 
-    var cart = WorkoutCart()
     private(set) var schedule: WorkoutSchedule
     private(set) var energyHistory: [Date: Int] = [:]
     var energy: EnergyReading {
         didSet {
+            if case .manual = energy { energySource = .manual }
             if case let .manual(day, calories) = oldValue, !SportDates.calendar.isDateInToday(day) {
                 energyHistory[SportDates.calendar.startOfDay(for: day)] = calories
             }
@@ -311,18 +245,31 @@ final class FrontendSession {
         didSet { badgeDisplay.save(to: defaults) }
     }
     var outfit = "经典黑"
+    // 每个会话独立创建图文。个人主页的陈列资料不进入日记和奖励计算。
+    var profileDays: [Date: TrainingIntensity] = [:]
+    var profileAwards: Set<ProfileBadge> = []
+
+    func profileBadges(live: BadgeCollection?) -> BadgeCollection {
+        if previewContent { return .preview }
+        let current = live ?? .empty
+        guard !profileAwards.isEmpty else { return current }
+        return BadgeCollection(earned: current.earned.union(profileAwards),
+                               progress: current.progress.filter { !profileAwards.contains($0.key) })
+    }
+
     var posts = CommunityPost.samples
     var communityDraft: PostDraft?
     let communityChat: CommunityChatStore
-    var followedAuthors: Set<PostAuthor>
-    var joinedCircles: Set<TrainingCircle> = []
+    @ObservationIgnored var onMembershipChange: ((FrontendSession) -> Void)?
+    var followedAuthors: Set<PostAuthor> {
+        didSet { onMembershipChange?(self) }
+    }
+    var joinedCircles: Set<TrainingCircle> = [] {
+        didSet { onMembershipChange?(self) }
+    }
 
     func dayPlan(_ date: Date, today: Date = .now, focus: TrainingFocus?) -> DayPlan? {
         schedule.day(date, today: today, focus: hasGoals ? focus : nil, previewContent: previewContent)
-    }
-
-    func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
-        dayPlan(date, focus: focus)?.entries ?? []
     }
 
     func applyCalendarBook(_ book: WorkoutScheduleBook) {
@@ -362,44 +309,6 @@ final class FrontendSession {
             Task { _ = try? await planStore.clearCalendarPlan(for: key) }
         }
         return cleared
-    }
-
-    // MARK: - 训练计划车双向同步（LocalPlanStore <-> WorkoutCart）
-
-    func applyWorkoutCart(_ coreCart: TrainingCore.WorkoutCart) {
-        var seen = Set<Exercise>()
-        var mapped: [PlanEntry] = []
-        for item in coreCart.items {
-            guard let uiExercise = Exercise.fromCanonicalID(item.exerciseID),
-                  seen.insert(uiExercise).inserted else { continue }
-            let sets = max(1, min(20, item.targetSets))
-            let reps = max(1, min(100, item.targetRepsMax))
-            mapped.append(PlanEntry(exercise: uiExercise, sets: sets, reps: reps))
-        }
-        cart.entries = mapped
-    }
-
-    func reloadCartFromPlanStore() async {
-        guard !previewContent, let planStore else { return }
-        guard let coreCart = try? await planStore.cart() else { return }
-        if !coreCart.items.isEmpty {
-            applyWorkoutCart(coreCart)
-        }
-    }
-
-    func syncCartToPlanStore() {
-        guard !previewContent, let planStore else { return }
-        let items = cart.entries.map { entry in
-            PlanExerciseItem(
-                exerciseID: entry.exercise.canonicalExerciseID,
-                targetSets: max(1, min(WorkoutPlanEngine.maxSafeSetsPerExercise, entry.sets)),
-                targetRepsMin: entry.reps,
-                targetRepsMax: entry.reps
-            )
-        }
-        Task {
-            _ = try? await planStore.replaceCartItems(items)
-        }
     }
 
     // MARK: - 排餐、饮食记录、热量目标与筛选双向同步（LocalNutritionStore <-> MealDiary）
@@ -535,15 +444,16 @@ final class FrontendSession {
 }
 
 enum PhoneRoute: Hashable {
-    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges, space
+    case history, week, goals, meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
-    case library, sportCalendar(Date)
+    case sportCalendar(Date), fitnessAnalysis(Date)
     case training, healthTrends(Date)
     case profile, myPosts, circle(TrainingCircle), post(String)
 
     var hidesSportTabs: Bool {
         if case .sportCalendar = self { return true }
         if case .healthTrends = self { return true }
+        if case .fitnessAnalysis = self { return true }
         return false
     }
 }

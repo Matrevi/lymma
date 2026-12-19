@@ -3,11 +3,23 @@ import Testing
 import TrainingCore
 @testable import LymmaPhone
 
+extension PoseStreamEvent {
+    static func frame(_ legs: PoseFrame2D) -> Self {
+        .pose(legs, UpperBodyPoseFrame2D(timestampMs: legs.timestampMs, personCount: legs.personCount))
+    }
+
+    static func upperBodyFrame(_ upper: UpperBodyPoseFrame2D) -> Self {
+        .pose(PoseFrame2D(timestampMs: upper.timestampMs, personCount: upper.personCount, left: nil, right: nil), upper)
+    }
+}
+
 private actor FakePoseSource: PoseFrameSource {
     private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
     private(set) var stopped = false
+    private(set) var front = false
 
     func start(frontCamera: Bool) async -> AsyncStream<PoseStreamEvent> {
+        front = frontCamera
         stopped = false
         let (stream, cont) = AsyncStream<PoseStreamEvent>.makeStream()
         continuation = cont
@@ -47,9 +59,10 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     let fixedNow = Date(timeIntervalSince1970: 1_766_044_800)
     let counter = VisionPhoneCounter(source: source, now: { fixedNow })
 
-    let stream = await counter.start(exerciseID: "bodyweight-squat", frontCamera: true)
+    let stream = await counter.startAutomatic()
     var iterator = stream.makeAsyncIterator()
 
+    #expect(await source.front)
     // 订阅即收到初始校准状态
     let initial = await iterator.next()
     if case .calibrating = initial {} else {
@@ -126,11 +139,11 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     #expect(await source.stopped)
 }
 
-@Test func counterReportsDeniedPermissionAndRejectsUnsupportedExercise() async {
+@Test func counterReportsDeniedPermissionAndNeverGuessesAnExercise() async {
     let source = FakePoseSource()
     let counter = VisionPhoneCounter(source: source)
 
-    let deniedStream = await counter.start(exerciseID: "bodyweight-squat", frontCamera: false)
+    let deniedStream = await counter.startAutomatic()
     var deniedIter = deniedStream.makeAsyncIterator()
     _ = await deniedIter.next() // calibrating
     await source.emit(.failed(.denied))
@@ -139,12 +152,12 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
         Issue.record("预期权限拒绝返回 failed(.denied)")
     }
 
-    let unsupportedStream = await counter.start(exerciseID: "unknown-exercise", frontCamera: true)
-    var unsupportedIter = unsupportedStream.makeAsyncIterator()
-    let invalidState = await unsupportedIter.next()
-    if case .failed(.invalidInput) = invalidState {} else {
-        Issue.record("预期不支持的相机动作返回 failed(.invalidInput)")
-    }
+    let pending = await counter.startAutomatic()
+    var pendingIterator = pending.makeAsyncIterator()
+    _ = await pendingIterator.next()
+    await counter.finishSet()
+    await counter.stop()
+    #expect(await pendingIterator.next() == nil)
 }
 
 @Test func counterBindsLinkedSessionAndDiscardsHalfRepOnSystemInterruption() async throws {
@@ -154,7 +167,7 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     let counter = VisionPhoneCounter(source: source, now: { fixedNow })
     await counter.bindSession(linkedSession)
 
-    let stream = await counter.start(exerciseID: "bodyweight-squat", frontCamera: false)
+    let stream = await counter.startAutomatic()
     var iterator = stream.makeAsyncIterator()
     _ = await iterator.next() // calibrating
 
@@ -216,10 +229,9 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
 @Test func counterDrivesDumbbellBicepCurlAndEmitsCoachingCueStream() async throws {
     let source = FakePoseSource()
     let counter = VisionPhoneCounter(source: source)
-    await counter.setWorkingSide(.right)
 
     let cues = await counter.coachingCues()
-    let stream = await counter.start(exerciseID: "dumbbell_bicep_curl", frontCamera: false)
+    let stream = await counter.startAutomatic()
     var stateIter = stream.makeAsyncIterator()
     var cueIter = cues.makeAsyncIterator()
     _ = await stateIter.next() // calibrating
@@ -234,15 +246,12 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
         return ArmLandmarks2D(shoulder: s, elbow: e, wrist: w)
     }
 
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 0, personCount: 1, rightArm: curlArm(165))))
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 250, personCount: 1, rightArm: curlArm(125, driftDeg: 28))))
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 600, personCount: 1, rightArm: curlArm(48))))
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 1_000, personCount: 1, rightArm: curlArm(90))))
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 1_600, personCount: 1, rightArm: curlArm(158))))
-
-    let emittedCue = try #require(await cueIter.next())
-    #expect(emittedCue.cueID == .curlElbowDrift)
-
+    let torso = TorsoLandmarks2D(rightShoulder: PosePoint2D(x: 0.5, y: 0.7, confidence: 0.95),
+                                 rightHip: PosePoint2D(x: 0.5, y: 0.3, confidence: 0.95))
+    for (index, angle) in [165.0, 125, 48, 90, 158].enumerated() {
+        await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: Int64(index * 400), personCount: 1,
+                                                               rightArm: curlArm(angle), torso: torso)))
+    }
     var counted = false
     while let state = await stateIter.next() {
         if case .counting(1) = state {
@@ -252,6 +261,71 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     }
     #expect(counted)
     #expect(await counter.latestRepSummaries().count == 1)
+    #expect(await counter.recognizedExerciseID == "dumbbell_bicep_curl")
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 1_900, personCount: 1,
+                                                           rightArm: curlArm(125, driftDeg: 28), torso: torso)))
+    let emittedCue = try #require(await cueIter.next())
+    #expect(emittedCue.cueID == .curlElbowDrift)
+    await counter.finishSet()
+    guard case let .review(first) = await stateIter.next() else {
+        Issue.record("应返回弯举草稿")
+        return
+    }
+    #expect(first.exerciseID == "dumbbell_bicep_curl")
+    #expect(first.detectedReps == 1)
+    #expect(first.cameraReview?.evaluated == 1)
+    #expect(first.cameraReview?.cueIDs.contains(CoachingCueID.curlElbowDrift.rawValue) == false)
+    await counter.nextSet()
+    #expect(await counter.recognizedExerciseID == nil)
+    _ = await stateIter.next()
+    for (index, angle) in [170.0, 170, 130, 95, 92, 135, 168, 170].enumerated() {
+        await source.emit(.frame(fakePoseFrame(at: Int64(index * 150 + 2_100), angle: angle)))
+        _ = await stateIter.next()
+    }
+    #expect(await counter.recognizedExerciseID == "bodyweight-squat")
+    await counter.finishSet()
+    guard case let .review(second) = await stateIter.next() else {
+        Issue.record("应返回新一组深蹲草稿")
+        return
+    }
+    #expect(second.setID != first.setID)
+    #expect(second.detectedReps == 1)
+    #expect(second.cameraReview?.evaluated == 1)
 
+    await counter.stop()
+}
+
+@Test func cameraDropsBackgroundFramesAndRestartsWithoutCarryingReps() async throws {
+    let source = FakePoseSource()
+    let counter = VisionPhoneCounter(source: source)
+    let stream = await counter.startAutomatic()
+    var states = stream.makeAsyncIterator()
+    _ = await states.next()
+    await counter.setBackgrounded(true)
+    guard case .paused(completed: 0, reason: _) = await states.next() else {
+        Issue.record("进入后台应暂停")
+        return
+    }
+    for (index, angle) in [170.0, 170, 130, 95, 92, 135, 168, 170].enumerated() {
+        await source.emit(.frame(fakePoseFrame(at: Int64(index * 150), angle: angle)))
+    }
+    // 同一流中的中断事件排在这些帧之后，避免用延时推测处理进度。
+    await source.emit(.interrupted("background"))
+    guard case .paused(completed: 0, reason: "background") = await states.next() else {
+        Issue.record("后台收到的姿态不可计入")
+        return
+    }
+    await counter.setBackgrounded(false)
+    #expect(await counter.recognizedExerciseID == nil)
+    await counter.stop()
+    #expect(await source.stopped)
+    #expect(await states.next() == nil)
+    let restarted = await counter.startAutomatic()
+    var nextStates = restarted.makeAsyncIterator()
+    guard case .calibrating = await nextStates.next() else {
+        Issue.record("再次开练应从校准开始")
+        return
+    }
+    #expect(await counter.recognizedExerciseID == nil)
     await counter.stop()
 }

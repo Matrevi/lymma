@@ -260,21 +260,31 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 4))
     }
 
-    @MainActor func testChooseTodayAndOpenOneOfSeveralExercises() {
+    @MainActor func testWorkoutMenuStaysOnHomeAndIsolatesBothWatchRequests() {
+        continueAfterFailure = false
         let app = launch()
-        app.openHealthTools()
-        app.buttons["周计划"].tap()
-        app.buttons["weekGoals"].tap()
-        app.buttons["startingFocus"].tap()
-        app.buttons["胸肩"].tap()
-        app.buttons["applyGoals"].tap()
-        XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["运动"].tap()
-        XCTAssertTrue((app.buttons["startWorkout"].value as? String)?.contains("胸肩") == true)
-        XCTAssertFalse(app.staticTexts["哑铃侧平举"].exists)
-        app.buttons["startWorkout"].tap()
-        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "哑铃侧平举")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["动作准备"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["哑铃侧平举"].exists)
+        let start = app.buttons["startWorkout"]
+        XCTAssertEqual(start.label, "开练")
+        for (choice, mode) in [("开始训练", "力量训练"), ("开始跑步", "跑步")] {
+            start.tap()
+            XCTAssertTrue(app.buttons["开始训练"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["开始跑步"].isHittable)
+            XCTAssertFalse(app.buttons["步行"].exists)
+            XCTAssertFalse(app.navigationBars["动作准备"].exists)
+            if choice == "开始训练" {
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "Lymma-WorkoutMenu"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+            app.buttons[choice].tap()
+            let alert = app.alerts.firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", mode)).firstMatch.exists)
+            alert.buttons["知道了"].tap()
+            XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(app.tabBars.buttons["运动"].isSelected)
+            XCTAssertTrue(app.buttons["mochi.write"].exists)
+        }
     }
 }

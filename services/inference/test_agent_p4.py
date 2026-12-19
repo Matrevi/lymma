@@ -104,8 +104,6 @@ class PersonalAgentP4Tests(unittest.TestCase):
                 'experience': 'beginner',
                 'equipmentEnvironment': 'dumbbell_home',
                 'weeklyPlanRevision': 3,
-                'cartRevision': 1,
-                'cartExerciseIDs': [],
                 'localDate': '2026-12-19',
                 'localHour': 10,
             },
@@ -124,6 +122,8 @@ class PersonalAgentP4Tests(unittest.TestCase):
         self.assertGreaterEqual(len(cards), 1)
         card_id = cards[0]['cardId']
         self.assertEqual(cards[0]['expectedPlanRevision'], 3)
+        self.assertEqual(cards[0]['kind'], 'plan_diff')
+        self.assertNotIn('expectedCartRevision', cards[0])
 
         # 相同 Idempotency-Key 重放不得产生重复消息或重复 Run
         replayed = self.service.handle_turn('sub_u1', payload, idempotency_key='turn-001')
@@ -211,6 +211,42 @@ class PersonalAgentP4Tests(unittest.TestCase):
         self.assertEqual(ops[0]['exerciseId'], 'dumbbell_bicep_curl')
         self.assertEqual(ops[0]['targetSets'], 10)
 
+    def test_bodyweight_plan_ignores_legacy_exercise_selection(self) -> None:
+        result = self.service.handle_turn('sub_home', {
+            'scene': 'plan_coach', 'userMessage': '安排一个计划',
+            'clientContext': {
+                'equipmentEnvironment': 'bodyweight', 'weeklyPlanRevision': 4,
+                'cartExerciseIDs': ['bodyweight-squat'], 'cartRevision': 7,
+            },
+        }, idempotency_key='home')
+        card, = result['cards']
+        self.assertEqual(card['expectedPlanRevision'], 4)
+        self.assertNotIn('expectedCartRevision', card)
+        self.assertEqual([op['exerciseId'] for op in card['operations']], ['bodyweight-squat'])
+
+    def test_retired_card_cannot_become_a_weekly_plan(self) -> None:
+        captured = []
+
+        def fake_http(_url: str, _headers: dict[str, str], body: bytes, _timeout: float) -> tuple[int, bytes]:
+            captured.append(json.loads(body)['messages'])
+            return 200, _llm_json_bytes({
+                'reply': '已收到', 'cardKind': 'cart_edit',
+                'operations': [{'op': 'add', 'exerciseId': 'bodyweight-squat',
+                                'targetSets': 2, 'targetReps': 10, 'weekday': 1}],
+            })
+
+        provider = OpenAICompatibleProvider(base_url='https://llm.example.invalid/v1',
+                                            api_key='sk-test-only', http_executor=fake_http)
+        service = PersonalAgentService(store=self.store, provider=provider, daily_cap=10)
+        result = service.handle_turn('sub_old', {
+            'scene': 'plan_coach', 'userMessage': '更新计划',
+            'clientContext': {'cartExerciseIDs': ['retired-choice'], 'cartRevision': 6},
+        }, idempotency_key='old')
+        self.assertEqual(len(captured), 1)
+        self.assertNotIn('retired-choice', json.dumps(captured))
+        self.assertNotIn('cartRevision', json.dumps(captured))
+        self.assertEqual(result['cards'], [])
+
     def test_proactive_quiet_hours_discomfort_and_daily_once_cap(self) -> None:
         # 1. 不适熔断 -> silent
         r_discomfort = self.service.evaluate_proactive(
@@ -248,7 +284,7 @@ class PersonalAgentP4Tests(unittest.TestCase):
         # 隐式反馈第 1 次 -> clue
         d1 = self.service.run_dreaming(
             'sub_u4',
-            {'feedbackEvents': [{'kindKey': 'cart_edit', 'feedback': 'not_needed'}]},
+            {'feedbackEvents': [{'kindKey': 'plan_diff', 'feedback': 'not_needed'}]},
         )
         self.assertEqual(d1['updatedRules'][0]['state'], 'clue')
         self.assertEqual(d1['activeRuleCount'], 0)
@@ -256,7 +292,7 @@ class PersonalAgentP4Tests(unittest.TestCase):
         # 隐式反馈第 2 次 -> 晋升为 active
         d2 = self.service.run_dreaming(
             'sub_u4',
-            {'feedbackEvents': [{'kindKey': 'cart_edit', 'feedback': 'not_needed'}]},
+            {'feedbackEvents': [{'kindKey': 'plan_diff', 'feedback': 'not_needed'}]},
         )
         self.assertEqual(d2['updatedRules'][0]['state'], 'active')
         self.assertEqual(d2['activeRuleCount'], 1)

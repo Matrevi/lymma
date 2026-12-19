@@ -18,7 +18,7 @@
 4. **手表运动数据增强 iPhone 数字人分身（PPT #1）**：
    - 在 [PhoneRoot.swift](../../apps/ios/App/PhoneRoot.swift) 与 [TodayView.swift](../../apps/ios/Features/Today/TodayView.swift) 消费 `runtime.avatarEnhancement(for: today)`，将后端计算的 `MochiRoomMoment` 驱动进 `MochiViewer(isCurrent:input:)`，并在小屋圆角框内顶角叠加不改变框高的成长/充能胶囊（如 `Lv.2 · 手表充能`），确保 `homeMochi` 几何位置零偏移。
 5. **手机视频深蹲姿势纠正与真相机计次（PPT #3） + 社区建议指导（PPT #4）**：
-   - 在 [PreparationView.swift](../../apps/ios/Features/Training/PreparationView.swift) 保留 `previewCamera` 按钮与无 `runtime` 时的静态预览（100% 兼容 `FrontendTests`），真机有 `runtime` 且动作支持视觉引擎（深蹲 + 4 大哑铃动作）时进入真实 `LiveCameraCoachView`（`AVCaptureVideoPreviewLayer` 实时画面 + `runtime.counter` `VisionPhoneCounter` + `coachingCues()` 实时深蹲/哑铃姿势纠偏横幅 + `runtime.speaker` 语音播报 + 结束直接进入 `ReviewSheet` 保存本机日记）；
+   - 从[开练菜单](../../apps/ios/Features/Training/WorkoutMenu.swift)选择「开始训练」，真实账号使用[自动计次面板](../../apps/ios/Features/Training/LiveCameraCoachView.swift)显示前置相机、识别结果及提示，结束时进入核对流程。预览与测试不使用真实相机，范围见[双模式规格](two-workout-modes.md)。
    - 在 [CommunityView.swift](../../apps/ios/Features/Community/CommunityView.swift) 接入 `runtime.communityService` 的训练技术指导知识卡展示与「动作求助」发帖入口。
 
 ## 行为与异常
@@ -44,7 +44,7 @@
     - PPT #8（成就徽章）：[ProfileBadge.swift](../../apps/ios/Features/Profile/ProfileBadge.swift) 新增 `BadgeCollection.from(_:)`，[PhoneRoot.swift](../../apps/ios/App/PhoneRoot.swift) 启动及保存记录后实时刷新 13 枚徽章；
     - PPT #1（手表驱动数字人）：[PhoneRoot.swift](../../apps/ios/App/PhoneRoot.swift) 与 [TodayView.swift](../../apps/ios/Features/Today/TodayView.swift) 接入 `runtime.avatarEnhancement`，驱动 `MochiViewer` 场景决策并在框内顶角叠加不偏移布局的成长充能胶囊；
     - PPT #5 & #7（分肌群 + 体脂体重趋势与录入）：[SportHistory.swift](../../apps/ios/Features/Training/SportHistory.swift) 与 [SportTrends.swift](../../apps/ios/Features/Training/SportTrends.swift) 接入 `runtime.analytics.trends` 并新增 `BodyTrendDetail` 手工记录体重/体脂弹窗（写入 `runtime.bodyMetricsStore` 即时刷新）；
-    - PPT #3（深蹲姿势纠正 + 弯举计次真机相机）与 PPT #4（社区建议指导）：[VisionPhoneCounter.swift](../../apps/ios/Adapters/Camera/VisionPhoneCounter.swift) 暴露预览会话、[PreparationView.swift](../../apps/ios/Features/Training/PreparationView.swift) 接入 `LiveCameraCoachView`（真相机预览 + 实时计次 + 纠偏横幅 + 离线语音播报 + `ReviewSheet` 落盘，无 `runtime` 保持 `CameraPreview` 兼容 `FrontendTests`）、[CommunityView.swift](../../apps/ios/Features/Community/CommunityView.swift) 接入技术指导知识卡与动作求助发帖。
+    - PPT #3（深蹲姿势纠正 + 弯举计次真机相机）与 PPT #4（社区建议指导）：[VisionPhoneCounter.swift](../../apps/ios/Adapters/Camera/VisionPhoneCounter.swift) 暴露预览会话、原准备页（现为[自动计次面板](../../apps/ios/Features/Training/LiveCameraCoachView.swift)）接入 `LiveCameraCoachView`（真相机预览 + 实时计次 + 纠偏横幅 + 离线语音播报 + `ReviewSheet` 落盘，无 `runtime` 保持 `CameraPreview` 兼容 `FrontendTests`）、[CommunityView.swift](../../apps/ios/Features/Community/CommunityView.swift) 接入技术指导知识卡与动作求助发帖。
   - 验证命令与通过结果：
     - `python -m unittest services/inference/test_agent_p4.py services/inference/test_inference_p3.py services/community/test_service_p2.py`：18 / 18 通过。
     - `git diff --check`：通过。

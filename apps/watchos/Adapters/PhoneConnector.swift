@@ -2,6 +2,21 @@ import Foundation
 import MotionKit
 import WatchConnectivity
 
+#if DEBUG
+/// 独立的演练消息。完全不访问 WorkoutManager、本地历史、传感器或 HealthKit。
+enum WatchCloudRehearsal {
+    static func reply(to message: [String: Any]) -> [String: Any]? {
+        guard message.count == 1, message["kind"] as? String == "lymma.qa.replay.v1" else { return nil }
+        let run = "qa-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
+        return [
+            "kind": "lymma.qa.recording.v1", "run": run, "counts": [0, 4, 8],
+            "item": ["schema": 1, "id": "00000000-0000-4000-8000-000000000001",
+                     "exercise": "bodyweight-squat", "finishedAt": "2026-01-01T00:00:00Z", "reps": 8]
+        ]
+    }
+}
+#endif
+
 /// 文件名由会话 ID 派生。只有元数据与正文均成功落盘后才能清理原始采样。
 enum WatchTransferFiles {
     static func protect(_ url: URL) throws {
@@ -124,6 +139,12 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
 
     /// iPhone 发来的指令（暂停 / 继续 / 结束 / 查询状态），回复手表当前状态。
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        #if DEBUG
+        if let replay = WatchCloudRehearsal.reply(to: message) {
+            replyHandler(replay)
+            return
+        }
+        #endif
         guard let cmd = LiveLink.parseCommand(message) else {
             replyHandler(LiveLink.WatchStatus(ok: false, state: .idle, error: "不认识的指令").message)
             return

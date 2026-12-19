@@ -38,12 +38,28 @@ import XCTest
         name.tap()
         app.typeText("Pear")
         app.buttons["confirmMeal"].tap()
+        XCTAssertTrue(app.staticTexts["暂无训练记录"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pear")).firstMatch.exists)
         let food = app.buttons["healthNutrition"]
         XCTAssertTrue(food.waitForExistence(timeout: 4))
         XCTAssertEqual(food.value as? String, "暂无读数")
         food.tap()
         let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Pear")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5))
+    }
+
+    func testFitnessAnalysisPreservesSelectedDay() {
+        let app = launch(preview: false)
+        app.tabBars.buttons["健康"].tap()
+        let monday = app.buttons["healthDay.0"]
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
+        monday.tap()
+        app.buttons["healthAnalysis"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["analysisEmpty"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["demoPlay"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
+        XCTAssertTrue(monday.isSelected)
     }
 
     func testSharedDateRecordsAndTrends() {

@@ -115,7 +115,7 @@ struct SettingsDetail: View {
                 } footer: { Text("下次启动 Lymma 时打开所选页面。") }
                 Section {
                     Toggle("操作触感", isOn: $session.preferences.haptics)
-                } footer: { Text("加入计划车或点赞时提供轻触反馈。") }
+                } footer: { Text("点赞时提供轻触反馈。") }
                 Section {
                     Button("恢复默认偏好", role: .destructive) { confirmingReset = true }
                 }
@@ -132,10 +132,7 @@ struct SettingsDetail: View {
                     NavigationLink("训练目标", value: PhoneRoute.goals)
                 }
                 Section("相机计次") {
-                    Picker("默认机位", selection: $session.preferences.frontCamera) {
-                        Text("后置").tag(false)
-                        Text("前置").tag(true)
-                    }
+                    Text("开始训练时，前置相机会在本机自动识别动作和计次。")
                     Toggle("开始时静音", isOn: $session.preferences.startMuted)
                 }
             case .meals:
@@ -177,7 +174,7 @@ struct SettingsDetail: View {
                 }
                 Section("使用帮助") {
                     DisclosureGroup("如何修改每日消耗目标？") {
-                        Text("打开「运动」右上角的周计划，在「训练目标」里修改每日大卡并保存。")
+                        Text("在「健康」的周计划里打开「训练目标」，修改每日大卡并保存。")
                     }
                     DisclosureGroup("在哪里查看训练记录？") {
                         Text("在「我的」打开「训练记录」。只有本人确认并保存的训练才会出现在这里。")
@@ -214,11 +211,11 @@ private struct PrivacySections: View {
             Text("确认保存后才写入日记。删除本机记录不会影响 Apple 健康。")
         }
         Section("数据使用") {
-            Label("计次画面由应用生成，无需访问相机。", systemImage: "camera")
-            Label("拍摄头像或餐食时才请求相机权限。", systemImage: "camera.viewfinder")
+            Label("开始训练时使用前置相机自动识别动作并计次。训练画面仅在本机处理。", systemImage: "camera")
+            Label("拍摄头像、餐食或社群照片也会使用相机。", systemImage: "camera.viewfinder")
             Label("头像、封面和签名保存在本机，不会上传。", systemImage: "photo")
             Label("仅在点按“保存头像”时向相册添加图片。", systemImage: "square.and.arrow.down")
-            Label("未接入 Apple 健康或私有备份。", systemImage: "lock")
+            Label("开始训练或跑步会请求手表启动相应的 Apple 健康训练。", systemImage: "lock")
             Label("社群动态、餐食和装扮仅在本次使用期间保留，不上传。", systemImage: "person.2")
         }
         Section {

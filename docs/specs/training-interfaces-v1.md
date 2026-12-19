@@ -43,6 +43,7 @@ struct SetDraft: Sendable {
     let exerciseVersion: Int
     let finishedAt: Date
     let detectedReps: Int?
+    var cameraReview: CameraSetReview?  // 仅限本机草稿和日记。旧记录缺省为 nil，双端协议不传此字段。
 }
 
 struct SavedSet: Sendable {
@@ -53,7 +54,6 @@ struct SavedSet: Sendable {
 }
 
 protocol PhoneJournal: Sendable {
-    func manualDraft(exerciseID: String) async throws(TrainingFailure) -> SetDraft
     func confirm(_ draft: SetDraft, reps: Int, expectedRevision: Int)
         async throws(TrainingFailure) -> SavedSet
     func delete(setID: UUID, expectedRevision: Int) async throws(TrainingFailure)
@@ -66,7 +66,8 @@ enum CounterState: Sendable {
 }
 
 protocol PhoneCounter: Sendable {
-    func start(exerciseID: String, frontCamera: Bool) async -> AsyncStream<CounterState>
+    func startAutomatic() async -> AsyncStream<CounterState>
+    func nextSet() async
     func finishSet() async
     func resume(setID: UUID) async
     func stop() async
@@ -110,12 +111,12 @@ protocol WatchTraining: Sendable {
 
 | 操作 | 提供方保证 | 使用方处理 |
 | --- | --- | --- |
-| 手记与核对 | PB 在首建草稿时分配稳定 `setID`。手记 `detectedReps == nil`，未关联 `sessionID == nil`。首次确认传 `expectedRevision = 0`，成功返回 1。改数传已读修订并加一 | PF 在本人点击确认后才调用。确认值非正不记组，取消不提交。等待时禁重复点击 |
+| 草稿与核对 | PB 在首建草稿时分配稳定 `setID`。历史手记可有 `detectedReps == nil`，未关联 `sessionID == nil`。首次确认传 `expectedRevision = 0`，成功返回 1。改数传已读修订并加一 | PF 在本人点击确认后才调用。确认值非正不记组，取消不提交。等待时禁重复点击 |
 | 冲突与重试 | 以组 ID、预期修订和操作内容判断幂等。完全相同的最近一次提交重试返回已存结果，不重复发事件。旧版本不同内容报 `staleRevision`，禁止覆盖新值。删除保留更高版本删除标记，重复删除幂等 | 失败保留原 ID 和输入。版本冲突先重读并请用户核对，损坏文件保留原件。删除本地组不会删 Apple 健康的训练 |
 | 写入与休息 | 原子提交组和适用的待发事件，提交失败不入账。成功后才更新汇总、奖励和正式休息。按有效经过时间算剩余，过期、已开新组、补录或训练结束不启动休息。改数不重启 | PF 以返回值展示成功。倒计时显示剩余时间，重复刷新不重复触发。跨端失败只提示待同步 |
-| 相机 | 主动选择时才请求。达到连续有效静止窗口或手动结束发 `review`。失效时保留完整次数并丢弃半次，恢复先校准。停止后忽略旧流。暂停原因用稳定标识，如 `multiplePeople` | PF 本地化提示，可继续原组、确认或切手记。拒绝时不强制重新授权。计次暂停不改变手表会话 |
+| 相机 | 「开始训练」时才请求前置相机，按[自动识别规格](two-workout-modes.md)判定完整周期。达到连续有效静止窗口或手动结束发 `review`。失效时保留完整次数并丢弃半次，恢复先校准。停止后忽略旧流。暂停原因用稳定标识，如 `multiplePeople` | PF 本地化提示，可继续原组、放弃或确认。下一组重新自动识别。拒绝时不强制重新授权。计次暂停不改变手表会话 |
 | 查日记与健康 | 按起点在区间内查询，含起不含止。组取完成时间，系统训练取开始时间。PB 在适配层按系统记录去重，不把读不到推断为零或拒绝 | PF 按来源分别展示，跨日或时区变化重新算查询区间。健康延迟不会新建组 |
-| 手表会话 | WB 在主动开始后申请授权，按系统结果发布快照。暂停停采。结束时串行收尾，重复结束只保存一次。仅系统确认成功后进入 `saved`。失败或抢占保留恢复信息，先核对已写结果再试 | WF 只在确认结束后调用 `finishAndSave()`，取消时不调用。等待期间禁重复提交。缺心率用横线，拒绝训练写入提供手机手记提示。没有手机也能独立结束 |
+| 手表会话 | WB 在主动开始后申请授权，按系统结果发布快照。暂停停采。结束时串行收尾，重复结束只保存一次。仅系统确认成功后进入 `saved`。失败或抢占保留恢复信息，先核对已写结果再试 | WF 只在确认结束后调用 `finishAndSave()`，取消时不调用。等待期间禁重复提交。缺心率用横线，拒绝训练写入仍可使用手机独立计次。没有手机也能独立结束 |
 
 ### 跨端最小消息
 
@@ -202,7 +203,7 @@ SWIFT
 
 | 对接双方 | 合成输入或操作 | 必须看到 | 对照 |
 | --- | --- | --- | --- |
-| PF + PB | 无表、无网、无相机，手记 8 次，重启再删除 | 1 组 8 次，删除后为 0 组，未写健康 | D02、D09 |
+| PF + PB | 无表、无网，以合成姿态核对为 8 次，重启再删除 | 1 组 8 次，删除后为 0 组，未写健康 | D02、D09 |
 | PF + PB | 识别 7 改 8，第一次写失败，重试后连点，旧修订试图改 9 | 草稿 ID 不变，只入账 8 次一次，旧写冲突，失败时无正式休息 | UI03、D12、F09 |
 | WF + WB | 无心率、独立训练、暂停继续、取消结束、确认结束两次，再模拟系统保存失败 | 横线、停采、取消不结束、成功只一条、失败无成功提示 | D04–D06、D10、UI05 |
 | 四人 | 完成 6 次后半程出框 5 秒，再测有效静止 4.49 秒和 4.50 秒 | 依次暂停重校准、保持组内、待核对。手表计时不受计次暂停影响 | D07–D08、UI02、F04 |

@@ -26,7 +26,7 @@ import TrainingCore
 }
 
 @Test func tier1AdvisorDetectsPushPullImbalanceOrderVolume48hConflictAndRejectsHallucinations() throws {
-    // 购物车放 3 个推类且弯举排在卧推前，同时总组数 > 16（新手上限）
+    // 单日计划含 3 个推类且弯举排在卧推前，同时总组数 > 16（新手上限）
     let items = [
         PlanExerciseItem(exerciseID: "dumbbell_bicep_curl", targetSets: 4),
         PlanExerciseItem(exerciseID: "dumbbell_bench_press", targetSets: 5),
@@ -47,9 +47,9 @@ import TrainingCore
 
     // 应用智能排序建议后，复合动作（卧推/肩推）排在孤立动作（弯举/侧平举）前
     let orderSuggestion = try #require(suggestions.first { $0.kind == .compoundOrderOptimization })
-    let cart = WorkoutCart(items: items)
-    let sortedCart = try WorkoutPlanEngine.apply(orderSuggestion.operations, to: cart)
-    #expect(sortedCart.items.first?.exerciseID == "dumbbell_bench_press")
+    let plan = WeeklyPlan(days: [DayPlan(weekday: .wednesday, title: "上肢训练", status: .pending, items: items)])
+    let sorted = try WorkoutPlanEngine.apply(orderSuggestion.operations, to: plan)
+    #expect(sorted.days.first?.items.first?.exerciseID == "dumbbell_bench_press")
 
     // 强校验门禁拦截不存在于本地目录的幻觉动作
     #expect(throws: TrainingFailure.invalidInput) {

@@ -93,7 +93,7 @@ private actor StubHydrationNotificationCenter: HydrationNotificationCenter {
     )
 
     // 记 1 组卧推并保存负重详情（双手各 10 kg × 10 次 = 200 kg·次）
-    let draft = try await journal.manualDraft(exerciseID: "dumbbell_bench_press")
+    let draft = historicalSetDraft("dumbbell_bench_press", at: today)
     let saved = try await journal.confirm(draft, reps: 10, expectedRevision: 0)
     try await journal.saveSetDetail(SetDetailRecord(
         setID: saved.draft.setID,

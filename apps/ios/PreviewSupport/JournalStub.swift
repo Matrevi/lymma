@@ -2,7 +2,7 @@
 import Foundation
 import TrainingCore
 
-/// 仅用于调试预览、内置体验账号和 UI03，所有内容都在内存中。
+/// 仅用于调试预览和隔离测试，所有内容都在内存中。
 actor JournalStub: PhoneJournal {
     private var saved: [SavedSet]
     private var failNext: Bool
@@ -10,11 +10,6 @@ actor JournalStub: PhoneJournal {
     init(records: [SavedSet] = [], failFirstSave: Bool = true) {
         saved = records
         failNext = failFirstSave
-    }
-
-    func manualDraft(exerciseID: String) -> SetDraft {
-        SetDraft(setID: UUID(), sessionID: nil, exerciseID: exerciseID,
-                 exerciseVersion: 1, finishedAt: .now, detectedReps: 7)
     }
 
     func confirm(_ draft: SetDraft, reps: Int, expectedRevision: Int) throws(TrainingFailure) -> SavedSet {

@@ -9,19 +9,19 @@ import TrainingCore
 
     let journal = LocalJournal(folder: folder)
     for (_, backendID) in ExerciseCatalog.frontendExerciseIDMap {
-        let draft = try await journal.manualDraft(exerciseID: backendID)
+        let draft = historicalSetDraft(backendID)
         let saved = try await journal.confirm(draft, reps: 10, expectedRevision: 0)
         #expect(saved.draft.exerciseID == backendID)
     }
 
-    // 887 离线库任意动作亦可记组
-    let freeDraft = try await journal.manualDraft(exerciseID: "Barbell_Curl")
+    // 兼容使用上游动作编号的既有日记
+    let freeDraft = historicalSetDraft("Barbell_Curl")
     let savedFree = try await journal.confirm(freeDraft, reps: 8, expectedRevision: 0)
     #expect(savedFree.draft.exerciseID == "Barbell_Curl")
 
     // 未知动作依然严格拦截
     await #expect(throws: TrainingFailure.invalidInput) {
-        _ = try await journal.manualDraft(exerciseID: "unknown_hallucinated_move")
+        _ = try await journal.confirm(historicalSetDraft("unknown_hallucinated_move"), reps: 8, expectedRevision: 0)
     }
 
     let reopened = LocalJournal(folder: folder)
@@ -29,7 +29,7 @@ import TrainingCore
     #expect(all.count == ExerciseCatalog.frontendExerciseIDMap.count + 1)
 }
 
-@Test func planStorePersistsCalendarScheduleGoalsAndCartCommitToDate() async throws {
+@Test func planStorePersistsCalendarScheduleAndGoals() async throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -46,11 +46,10 @@ import TrainingCore
     _ = try await store.saveTrainingGoals(goals)
     #expect(try await store.trainingGoals() == goals)
 
-    // 购物车提交至具体公历日期
-    _ = try await store.addToCart(PlanExerciseItem(exerciseID: "push_up", targetSets: 3, targetRepsMin: 12, targetRepsMax: 12), duplicatePolicy: .promptOnDuplicate)
-    let afterCommit = try await store.commitCartToDate("2026-12-20", title: "胸部训练", note: "控制离心")
+    let plan = CalendarDayPlan(localDate: "2026-12-20", title: "胸部训练", note: "控制离心",
+                               items: [PlanExerciseItem(exerciseID: "push_up")], isRestDay: false)
+    let afterCommit = try await store.saveCalendarPlans([plan])
     #expect(afterCommit.plans["2026-12-20"]?.items.first?.exerciseID == "push_up")
-    #expect(try await store.cart().items.isEmpty)
 
     // 显式清空单日保留删除墓碑
     _ = try await store.clearCalendarPlan(for: "2026-12-20")
@@ -153,10 +152,10 @@ import TrainingCore
     let guestJournal = LocalJournal(folder: guestRoot.appending(path: "Journal"))
     let aliceJournal = LocalJournal(folder: aliceRoot.appending(path: "Journal"))
 
-    let guestDraft = try await guestJournal.manualDraft(exerciseID: "bodyweight-squat")
+    let guestDraft = historicalSetDraft("bodyweight-squat")
     _ = try await guestJournal.confirm(guestDraft, reps: 10, expectedRevision: 0)
 
-    let aliceDraft = try await aliceJournal.manualDraft(exerciseID: "push_up")
+    let aliceDraft = historicalSetDraft("push_up")
     _ = try await aliceJournal.confirm(aliceDraft, reps: 15, expectedRevision: 0)
 
     let allInterval = DateInterval(start: .distantPast, end: .distantFuture)

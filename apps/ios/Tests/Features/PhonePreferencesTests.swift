@@ -13,7 +13,7 @@ import Testing
     session.saveGoals(goals)
     session.excludeSoy = true
     session.preferences = PhonePreferences(startup: .health, haptics: false, appearance: .dark,
-                                           weather: false, character: false, frontCamera: true,
+                                           weather: false, character: false,
                                            startMuted: true, servings: 4, community: .circles, singleColumn: true)
     let restored = FrontendSession(defaults: store)
     #expect(restored.preferences == session.preferences)

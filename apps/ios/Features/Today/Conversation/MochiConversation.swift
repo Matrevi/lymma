@@ -262,8 +262,6 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                     switch outcome {
                     case .appliedCalendarSchedule:
                         self.cardNotice = "已写入健康日历（共 \(card.calendarPlans.count) 天安排，已实时同步）"
-                    case .appliedWorkoutCart(let cart):
-                        self.cardNotice = "已同步至训练计划车（共 \(cart.items.count) 个动作）"
                     case .appliedMealPlan(let meals):
                         self.cardNotice = "已写入一周排餐（共 \(meals.count) 餐，已实时同步）"
                     case .appliedMealSwap:

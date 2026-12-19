@@ -60,7 +60,7 @@ private enum WatchLinkPalette {
     })
 }
 
-private enum WatchLinkFormatter {
+enum WatchLinkFormatter {
     static func shortSessionID(_ id: UUID) -> String {
         String(id.uuidString.prefix(8))
     }
@@ -338,9 +338,9 @@ struct WatchLinkSummaryCard: View {
             return "当前已关联会话 \(WatchLinkFormatter.shortSessionID(sessionID))，查看镜像、遥测与候选复核。"
         }
         if snapshot.isPaired && snapshot.isWatchAppInstalled {
-            return "可从手机冷启手表训练、显式关联会话或复核腕部候选。"
+            return "点「开练」可唤起手表。这里可关联会话或复核腕部候选。"
         }
-        return "没有手表时仍可在手机独立手记与保存本机日记。"
+        return "没有手表时，手机仍可独立计次并保存到本机日记。"
     }
 
     @ViewBuilder
@@ -397,7 +397,7 @@ struct WatchLinkSummaryCard: View {
 
 // MARK: - WatchLinkDetailView
 
-/// 完整的 Apple Watch 伴侣控制台：连接状态、冷启训练、显式握手、实时镜像与 50 Hz 示波器、候选复核与文件接收。
+/// 完整的 Apple Watch 伴侣控制台：连接状态、显式握手、实时镜像与 50 Hz 示波器、候选复核与文件接收。
 struct WatchLinkDetailView: View {
     let watchLink: any PhoneWatchConnectivity
     let onReviewSegment: (MotionSegmentSummary) -> Void
@@ -408,9 +408,6 @@ struct WatchLinkDetailView: View {
     @State private var snapshot: PhoneLinkSnapshot
     @State private var ignoredProposalID: UUID?
 
-    @State private var launchingKind: WorkoutActivityKind?
-    @State private var launchNotice: String?
-    @State private var launchError: String?
 
     @State private var linkBusy = false
     @State private var linkNotice: String?
@@ -450,7 +447,6 @@ struct WatchLinkDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 connectionStatusSection
-                coldLaunchSection
                 explicitSessionLinkSection
                 if let mirror = snapshot.watchMirror {
                     watchMirrorAndControlSection(mirror)
@@ -610,77 +606,6 @@ struct WatchLinkDetailView: View {
                 : "已关联会话的可靠组事件已全部收到手表持久化回执。"
         }
         return "共有 \(snapshot.pendingEventCount) 条组事件等待手表落盘回执，断连后将自动退避补传。"
-    }
-
-    // MARK: 2. 冷启手表训练区
-
-    private var coldLaunchSection: some View {
-        sectionCard(title: "在 Apple Watch 上冷启训练", systemImage: "play.circle.fill") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("通过 HealthKit 直接唤起手表对应训练；力量训练绝不采集 GPS 定位。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.muted)
-
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: 10))
-                    : AnyLayout(HStackLayout(spacing: 10))
-                layout {
-                    launchWorkoutButton(kind: .strength, icon: "figure.strengthtraining.traditional")
-                    launchWorkoutButton(kind: .walking, icon: "figure.walk")
-                    launchWorkoutButton(kind: .running, icon: "figure.run")
-                }
-
-                if let launchNotice {
-                    Label(launchNotice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.success)
-                }
-                if let launchError {
-                    FailureNotice(message: launchError)
-                }
-            }
-        }
-    }
-
-    private func launchWorkoutButton(kind: WorkoutActivityKind, icon: String) -> some View {
-        let isLaunchingThis = launchingKind == kind
-        return Button {
-            launchWatchWorkout(kind)
-        } label: {
-            VStack(spacing: 6) {
-                if isLaunchingThis {
-                    ProgressView()
-                        .frame(height: 22)
-                        .accessibilityLabel("正在唤起\(kind.displayName)")
-                } else {
-                    Image(systemName: icon)
-                        .font(.title3.weight(.semibold))
-                        .frame(height: 22)
-                }
-                Text(kind.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            .foregroundStyle(kind == .strength ? Palette.ink : .primary)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .background(
-                kind == .strength ? Palette.sun : Palette.canvas,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        kind == .strength ? Palette.amber : Palette.muted.opacity(0.25),
-                        lineWidth: 1
-                    )
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(launchingKind != nil)
-        .accessibilityLabel("在 Apple Watch 启动\(kind.displayName)")
     }
 
     // MARK: 3. 显式会话关联区
@@ -1268,22 +1193,6 @@ struct WatchLinkDetailView: View {
     }
 
     // MARK: - Actions
-
-    private func launchWatchWorkout(_ kind: WorkoutActivityKind) {
-        guard launchingKind == nil else { return }
-        launchingKind = kind
-        launchNotice = nil
-        launchError = nil
-        Task {
-            defer { launchingKind = nil }
-            do {
-                try await watchLink.launchWatchWorkout(kind: kind)
-                launchNotice = "已请求在 Apple Watch 启动\(kind.displayName)。"
-            } catch {
-                launchError = WatchLinkFormatter.message(for: error, fallback: "未能唤起手表训练，请重试。")
-            }
-        }
-    }
 
     private func proposeNewSessionLink() {
         guard !linkBusy else { return }

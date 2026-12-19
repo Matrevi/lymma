@@ -73,3 +73,15 @@ private func logged(_ day: Date, _ count: Int, exercise: String = "a", id: UUID 
     #expect(year.days.first { $0.date == now }?.level == .strong)
     #expect(year.days.first { $0.date == date(2026, 4, 5) }?.level == .rest)
 }
+
+@Test func profileDaysOnlyFillPastGapsWithoutChangingMeasuredIntensity() {
+    let today = date(2026, 1, 5)
+    let days: [Date: TrainingIntensity] = [date(2025, 12, 31): .high, date(2026, 1, 1): .light,
+        date(2026, 1, 2): .moderate, date(2026, 1, 3): .strong, today: .high, date(2026, 1, 6): .high]
+    let year = TrainingYear(year: 2026, today: today, records: [logged(date(2026, 1, 3), 8)],
+                            timeZone: utc, profileDays: days)
+    #expect(year.count == 3)
+    #expect(year.days.prefix(6).map(\.level) == [.light, .moderate, .learning, .rest, .rest, .future])
+    #expect(TrainingYear(year: 2025, today: today, records: [], timeZone: utc, profileDays: days).count == 1)
+    #expect(TrainingYear(year: 2026, today: today, records: nil, timeZone: utc, profileDays: days).count == nil)
+}

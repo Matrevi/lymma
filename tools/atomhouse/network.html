@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Lymma Link</title>
+<style>
+:root{color-scheme:light dark;--paper:#f7f6f1;--card:#fff;--ink:#212420;--muted:#626661;--rule:#e6e5dc;--ok:#216346;--problem:#a32f21}
+@media(prefers-color-scheme:dark){:root{--paper:#171817;--card:#232522;--ink:#f8f7f1;--muted:#c0c3ba;--rule:#3b3e39;--ok:#8adcaa;--problem:#ffa494}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif;max-width:42rem;margin:auto;padding:0 1rem calc(2rem + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+header,nav,.row{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;padding:1.4rem 0 .6rem}
+strong{font:italic 850 1.7rem system-ui;letter-spacing:-.06em}
+small,aside{color:var(--muted);font-size:.9rem}
+nav{margin-top:1.25rem;gap:.2rem;background:var(--rule);border-radius:1rem;padding:.25rem}
+nav button{flex:1;white-space:nowrap}
+button{font:600 .95rem system-ui;min-height:44px;padding:.6rem .9rem;border-radius:.8rem;background:var(--paper);color:inherit;border:0;cursor:pointer}
+nav button,header button{background:transparent}
+nav [aria-pressed=true],header button{background:var(--card)}
+a{display:block;color:inherit;padding:1rem 0;font-weight:650}
+button.primary{background:#ffda47;color:#221e0e}
+button:disabled{opacity:.55;cursor:default}
+section,article{background:var(--card);border-radius:1.3rem;padding:1.1rem;margin:.9rem 0}
+h1,h2{font-size:1.22rem;line-height:1.4;margin:.45rem 0}
+h1{font-size:1.55rem;margin:1.25rem 0 .75rem}
+p{margin:.6rem 0 1rem}
+aside{margin-top:.85rem;padding-top:.8rem;border-top:1px solid var(--rule)}
+output{display:block;color:var(--ok);font-weight:600}
+output.warn{color:var(--problem)}
+b{font-variant-numeric:tabular-nums}
+.count{font-size:2rem;letter-spacing:.025em;margin:.8rem 0 1rem}
+footer{margin:1.8rem 0;color:var(--muted);font-size:.85rem}
+</style>
+<header><div><strong>Lymma</strong>　<small id="identity">私有联测</small></div><button id="refresh">刷新</button></header>
+<output aria-live="polite" id="status">正在读取云端状态…</output>
+<button hidden id="reload">重新加载登录页面</button>
+<nav aria-label="联测功能"></nav>
+<main></main>
+<footer>仅使用合成内容。此页面不会读取健康数据。<br>同事操作后，点「刷新」核对云端结果。</footer>
+<script>
+'use strict'
+const revision='__REVISION__'
+const APP='lymmalink'
+const path='/api/v1/workspaces/hbi2cm7g/apps/lymmalink/fn/relay'
+__SITE_HELPERS__
+function fromWatch(search) {
+  if(!search) return null
+  return packet(search)
+}
+function callback(sample,receipt) {
+  if(!sample||sample.run!==receipt) throw Error('mismatch')
+  return 'lymma-qa://receipt?run='+sample.run+'&state='+sample.state+'&version=link1'
+}
+async function request(body) {
+  const csrf=csrfToken()
+  if(!csrf) throw Error('login')
+  const res=await fetch(path,{method:'POST',credentials:'include',cache:'no-store',redirect:'error',
+    headers:{'content-type':'application/json','x-csrf-token':csrf},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(15000)})
+  if([401,403].includes(res.status)) throw Error('login')
+  if(!res.ok) throw Error('unavailable')
+  const data=await res.json()
+  if(data.environment!=='link'||data.revision!==revision) throw Error('version')
+  if(data.error) throw Error(data.error)
+  return data
+}
+async function transact(job,call) {
+  if(!job) return call({action:'read'})
+  const save=job.action==='save'
+  const receipt=save?job.run:job.id
+  job={...job,ifRevision:revision}
+  const ack=await call(job)
+  if(ack.receipt!==receipt) throw Error('mismatch')
+  const check=await call(save?{action:'check',run:job.run,ifMember:job.ifMember,ifRevision:revision}:{...job,action:'confirm'})
+  if(check.receipt!==receipt) throw Error('mismatch')
+  if(save) {
+    if(JSON.stringify(check.counts)!=='[0,4,8]') throw Error('mismatch')
+  } else if(!Number.isInteger(ack.seq)||!Number.isInteger(check.seq)||check.seq<ack.seq||check.view?.me!==job.ifMember) throw Error('mismatch')
+  return check
+}
+const $=s=>document.querySelector(s)
+const main=$('main'),nav=$('nav'),note=$('#status'),refresh=$('#refresh'),reload=$('#reload')
+const tabs=['动态','队友','训练','学习']
+let sample=null,view=null,seq=-1,tab=tabs[0],pending=null,busy=false,lastRun='',savedOnly=false
+const uuid=()=>crypto.randomUUID().replaceAll('-','')
+const label=id=>'成员 '+id.slice(1,6)
+function tag(parent,name,text='',style='') {
+  const e=document.createElement(name)
+  e.className=style
+  e.textContent=text
+  parent.append(e)
+  return e
+}
+function button(parent,text,click,primary=false) {
+  const e=tag(parent,'button',text,primary?'primary':'')
+  e.onclick=click
+  return e
+}
+function row(parent) {return tag(parent,'div','','row')}
+function action(parent,title,action,target='',value='',primary=false) {
+  return button(parent,title,()=>sync({action:'write',id:uuid(),ifMember:view.me,op:{action,target,value}}),primary)
+}
+function feed() {
+  tag(main,'h1',savedOnly?'我的收藏':'团队动态')
+  const buttons=row(main)
+  action(buttons,'发跑步动态','publish','','run',true)
+  action(buttons,'发力量动态','publish','','lift')
+  button(buttons,savedOnly?'全部动态':'看收藏',()=>{savedOnly=!savedOnly;render()})
+  const posts=view.posts.filter(p=>!savedOnly||p.bookmarked)
+  if(!posts.length) tag(main,'p','暂时没有动态。')
+  for(const p of posts) {
+    const card=tag(main,'article')
+    tag(card,'small',p.author===view.me?'我 · '+p.name:p.name)
+    tag(card,'h2',p.title)
+    tag(card,'p',p.text)
+    const controls=row(card)
+    action(controls,(p.liked?'已赞 ':'赞 ')+p.likes,'like',p.id,p.liked?'off':'on',p.liked)
+    action(controls,p.bookmarked?'已收藏':'收藏','bookmark',p.id,p.bookmarked?'off':'on')
+    action(controls,'评论「一起坚持」','comment',p.id,'0')
+    if(p.author===view.me) action(controls,'撤回','withdraw',p.id)
+    else if(/^d[0-9a-f]{24}$/.test(p.author)&&!view.friends.includes(p.author))
+      action(controls,'加队友','invite',p.author)
+    for(const c of p.comments) tag(card,'aside',c.name+'　'+c.text)
+  }
+}
+function team() {
+  tag(main,'h1','队友与消息')
+  if(!view.invitations.length&&!view.friends.length) tag(main,'p','请同事先发一条动态，刷新后点「加队友」。')
+  for(const id of view.invitations) {
+    const card=tag(main,'section')
+    tag(card,'h2',label(id)+' 想加你为队友')
+    const controls=row(card)
+    action(controls,'同意','respond',id,'on',true)
+    action(controls,'拒绝','respond',id,'off')
+  }
+  for(const id of view.friends) {
+    const card=tag(main,'section')
+    tag(card,'h2',label(id))
+    for(const msg of view.messages.filter(m=>m.to===id||m.from===id))
+      tag(card,'p',(msg.from===id?'对方':'我')+'　'+msg.text)
+    const controls=row(card)
+    action(controls,'一起坚持','send',id,'0')
+    action(controls,'明天一起训练吧','send',id,'2')
+  }
+  if(view.unread) action(main,'全部已读','seen')
+}
+function training() {
+  tag(main,'h1',sample?'手表模拟训练':'模拟训练')
+  const card=tag(main,'section')
+  tag(card,'small','徒手深蹲 · 开始、进行中、结束')
+  tag(card,'div','0 → 4 → 8 次','count')
+  if(sample) {
+    tag(card,'p','请与手机核对批号　'+sample.run)
+    tag(card,'small','仅向当前账号写入该批号和三个合成次数。')
+  } else tag(card,'p','仅向本人测试区写入上面三个数字。每次确认生成一个独立批号。')
+  if(sample&&lastRun) {
+    tag(card,'a','返回 Lymma').href=callback(sample,lastRun)
+  } else button(card,'同意写入并回读',()=>sync({action:'save',ifMember:view.me,
+    run:sample?.run||'qa-'+uuid().slice(0,16),consent:true,counts:sample?.counts||[0,4,8]}),true)
+  if(lastRun) tag(card,'aside','本页最近一次核对通过　'+lastRun)
+}
+function learn() {
+  tag(main,'h1','每日学习')
+  if(view.checked) tag(main,'p','今天已打卡')
+  else action(main,'今日打卡','checkin','','',true)
+  for(const q of view.questions) {
+    const card=tag(main,'section')
+    tag(card,'h2',q.prompt)
+    if(q.correct!==null) tag(card,'p',q.correct?'回答正确':'回答有误')
+    else q.options.forEach((option,i)=>action(row(card),option,'answer',q.id,String(i)))
+  }
+  for(const item of view.cards) {
+    const card=tag(main,'article')
+    tag(card,'small',item.category)
+    tag(card,'h2',item.title)
+    tag(card,'p',item.summary)
+  }
+}
+function render() {
+  nav.replaceChildren()
+  main.replaceChildren()
+  $('#identity').textContent=view?label(view.me):'私有联测'
+  if(!view) return
+  if(sample) {training();return}
+  tabs.forEach(name=>button(nav,name,()=>{tab=name;render()}).setAttribute('aria-pressed',String(name===tab)))
+  const screens=[feed,team,training,learn]
+  screens[tabs.indexOf(tab)]()
+}
+function lock() {
+  refresh.disabled=busy||!reload.hidden
+  refresh.textContent=pending?'重试原操作':'刷新'
+  for(const btn of document.querySelectorAll('nav button,main button')) btn.disabled=busy||!!pending
+}
+async function sync(job=null) {
+  if(busy||(!reload.hidden)||pending&&pending!==job) return
+  busy=true
+  pending=job
+  lock()
+  note.className=''
+  note.textContent=job?'正在写入并回读…':'正在读取…'
+  try {
+    const result=await transact(job,request)
+    if(job?.action==='save') {
+      lastRun=result.receipt
+      note.textContent='训练写入和回读一致'
+    } else {
+      if(!result.view||!Number.isInteger(result.seq)||result.seq<seq) throw Error('mismatch')
+      if(view&&view.me!==result.view.me) throw Error('changed')
+      view=result.view
+      seq=result.seq
+      note.textContent=(job?'操作已核对':'已读云端')+' · 第 '+seq+' 次变更'
+      if(job?.op.action==='publish') savedOnly=false
+    }
+    pending=null
+    render()
+  } catch(err) {
+    note.className='warn'
+    if(['changed','login','version'].includes(err.message)) {
+      pending=null
+      view=null
+      lastRun=''
+      reload.hidden=false
+      render()
+      note.textContent='账号或页面版本已变更。请重新登录并核对上次操作。'
+    } else if(['invalid','capacity','conflict','rejected'].includes(err.message)) {
+      pending=null
+      note.textContent=err.message==='capacity'?'联测记录已满，请联系管理员。':'操作被拒绝，请刷新后核对。'
+    } else note.textContent=pending?'未确认写入，请重试原操作。':'刷新失败，当前结果可能已过期。'
+  } finally {busy=false;lock()}
+}
+refresh.onclick=()=>sync(pending)
+reload.onclick=()=>location.reload()
+try {
+  sample=fromWatch(location.search)
+  if(sample) nav.hidden=true
+  sync()
+} catch {
+  note.className='warn'
+  note.textContent='样本无效，请返回 Lymma 重新发起。'
+  nav.hidden=refresh.hidden=true
+}
+</script>
+</html>

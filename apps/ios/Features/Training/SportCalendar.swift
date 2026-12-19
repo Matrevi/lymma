@@ -76,10 +76,6 @@ struct DayPlan: Codable, Equatable {
     }
 
     var shortTitle: String { isRest ? "休息" : String(displayTitle.prefix(2)) }
-    var startRoute: PhoneRoute {
-        if entries.count > 1 { return .todayPlan }
-        return entries.first.map(PhoneRoute.preparation) ?? .cart
-    }
 
     var normalized: DayPlan? {
         let name = isRest ? "" : title.trimmingCharacters(in: .whitespacesAndNewlines)

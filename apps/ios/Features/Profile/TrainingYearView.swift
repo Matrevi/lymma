@@ -3,6 +3,7 @@ import SwiftUI
 struct TrainingYearView: View {
     let records: [SavedSet]?
     let today: Date
+    let profileDays: [Date: TrainingIntensity]
     @State private var selection: Int?
     @State private var selectedMonth: Int?
     @Environment(\.dynamicTypeSize) private var size
@@ -16,7 +17,7 @@ struct TrainingYearView: View {
 
     var body: some View {
         let year = selection ?? currentYear
-        let model = TrainingYear(year: year, today: today, records: records)
+        let model = TrainingYear(year: year, today: today, records: records, profileDays: profileDays)
         let count = model.count?.description ?? "—"
         let stacked = size >= .xxLarge
         let header = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))

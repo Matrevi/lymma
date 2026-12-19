@@ -31,7 +31,13 @@ struct DayPlanEditor: View {
                     TextField("备注", text: $draft.note, axis: .vertical).lineLimit(2...5)
                         .accessibilityIdentifier("dayNote")
                 }
-                if !draft.isRest { exerciseSection }
+                if !draft.isRest && !draft.entries.isEmpty {
+                    Section("计划参考") {
+                        ForEach(draft.entries) { item in
+                            ExerciseLabel(exercise: item.exercise, detail: "\(item.sets) 组 × \(item.reps) 次")
+                        }
+                    }
+                }
                 if original != nil {
                     Button("清除当天安排", role: .destructive) { confirming = true }
                         .accessibilityIdentifier("removeDayPlan")
@@ -58,38 +64,6 @@ struct DayPlanEditor: View {
                 Button("取消", role: .cancel) {}
             }
             .alert("无法保存，原计划已保留", isPresented: $failed) { Button("好", role: .cancel) {} }
-        }
-    }
-
-    private var exerciseSection: some View {
-        Section {
-            ForEach($draft.entries) { $item in
-                DisclosureGroup {
-                    Stepper("\(item.sets) 组", value: $item.sets, in: 1...20)
-                    Stepper("每组 \(item.reps) 次", value: $item.reps, in: 1...100)
-                } label: {
-                    ExerciseLabel(exercise: item.exercise, detail: "\(item.sets) 组 × \(item.reps) 次")
-                }
-            }
-            .onDelete { draft.entries.remove(atOffsets: $0) }
-            .onMove { draft.entries.move(fromOffsets: $0, toOffset: $1) }
-            Menu {
-                ForEach(Exercise.allCases) { exercise in
-                    Button(exercise.title) {
-                        draft.entries.append(PlanEntry(exercise: exercise))
-                    }
-                    .disabled(draft.entries.contains { $0.exercise == exercise })
-                    .accessibilityIdentifier("scheduleAdd." + exercise.id)
-                }
-            } label: {
-                Label("添加动作", systemImage: "plus")
-            }.accessibilityIdentifier("scheduleAdd")
-        } header: {
-            HStack {
-                Text("训练动作")
-                Spacer()
-                if !draft.entries.isEmpty { EditButton().textCase(nil) }
-            }
         }
     }
 }

@@ -74,7 +74,7 @@ struct TodayView: View {
                             }
                             .clipShape(.rect(cornerRadius: 32))
                     }
-                    MochiControls(chat: session.conversation, voice: voice, today: today,
+                    MochiControls(chat: session.conversation, voice: voice,
                                   plan: plan, active: isCurrent)
                         // 旧面板在默认字号下占 242 / 238 pt 加三条物理像素分隔线。
                         .frame(minHeight: (roomy ? 242 : 238) + 3 / scale + (stacked ? 126 : 0))

@@ -19,6 +19,8 @@ Lymma 团队在 BayHack 现场完成项目的原创代码与设计。团队的[�
 
 ## 视觉素材与 AI 辅助
 
+- [健康训练示范](assets/content/README.md)使用 MakeHuman Community 的 [MPFB 核心资产](https://github.com/makehumancommunity/mpfb2/tree/232321450cb8f1090efb30dd70465c6749dc94d6)，包括基础网格、体型、骨架与权重，遵循[素材 CC0 许可](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.ASSETS.md)。本项目制作三维动作、器械与渲染，使用 FFmpeg 生成无声短片。训练部位图转换自 [MuscleMap](https://github.com/melihcolpan/MuscleMap/tree/d53ddf4d480b65979f1008b203e6b6eda0e67e54)，保留 [Melih Colpan 的 MIT 许可](apps/ios/Resources/lymma-musclemap-license.txt)。
+
 - 团队在现场设计了[品牌标志](assets/brand/README.md)、[墨驰与头像](assets/avatars/README.md)及其参考图和母稿。使用 OpenAI 图像工具制作角色视图、姿势和[场景配图](assets/previews/lymma-iphone/photography.md)，使用 Blender 制作[房间母版与光照](assets/avatars/mochi/lymma-mochi-room.md)。各版本见[角色来源记录](assets/avatars/README.md#版本与来源)。
 - [比赛封面](cover.jpg)与 README 共用[排版文件](assets/previews/lymma-iphone/hero.html)。iPhone 使用测试画面，手表使用 SwiftUI 静态预览。OpenAI 内置 ImageGen 单独生成[石墨黑运动表带](assets/previews/lymma-watch/lymma-watch-sport-band.webp)。[制作记录](docs/specs/lymma-readme.md)包含导出参数、提示词与核对结果。
 - OpenAI Codex 辅助代码、测试、文档和界面排版。可用 `git log --format=full` 查看提交摘要、作者和共同作者。按[开发记录](assets/media/README.md#开发记录)核对版本与范围。
