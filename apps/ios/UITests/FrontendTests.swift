@@ -376,16 +376,24 @@ final class FrontendTests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         XCTAssertTrue(note.isHittable)
+        let publishedID = note.identifier
+        XCTAssertTrue(publishedID.hasPrefix("post."))
         note.tap()
         XCTAssertTrue(app.staticTexts["暂无评论"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["followAuthor"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["circle.running"].tap()
+        // 目录的骑行圈摘要也含标题，等夜跑内容出现后再检查实际帖子的归属。
+        XCTAssertTrue(app.buttons["post.jog"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons[publishedID].exists)
         XCTAssertFalse(note.exists)
         app.navigationBars.buttons.firstMatch.tap()
         for section in ["关注", "推荐"] {
-            app.buttons[section].tap()
+            let tab = app.buttons[section]
+            tab.tap()
+            XCTAssertTrue(tab.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertFalse(app.buttons[publishedID].exists)
             XCTAssertFalse(note.exists)
         }
     }
