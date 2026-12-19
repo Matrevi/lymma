@@ -27,6 +27,19 @@ enum CommunityFeed: Hashable {
     }
 }
 
+/// 帖子的可见范围。私密帖只出现在「我的帖子」里。
+enum PostVisibility: String, CaseIterable {
+    case everyone = "全部可见", friends = "朋友可见", privateOnly = "私密"
+
+    var symbol: String {
+        switch self {
+        case .everyone: "globe"
+        case .friends: "person.2"
+        case .privateOnly: "lock"
+        }
+    }
+}
+
 struct PostAuthor: Hashable {
     let name: String
     let avatar: String?
@@ -47,6 +60,7 @@ struct PostAuthor: Hashable {
 extension FrontendSession {
     func posts(in feed: CommunityFeed, bookmarksOnly: Bool = false) -> [CommunityPost] {
         posts.filter { post in
+            guard post.visibility != .privateOnly else { return false }
             guard !bookmarksOnly || post.bookmarked else { return false }
             switch feed {
             case .following:
@@ -79,30 +93,36 @@ final class CommunityPost: Identifiable {
     let title: String
     let text: String
     let cover: TrainingCover?
+    /// 本人从相册或相机选的照片，仅保存在内存里。
+    let photos: [UIImage]
     let feed: CommunityFeed
     let circle: TrainingCircle?
     private let originalLikes: Int
     var comments: [PostComment]
     var liked = false
     var bookmarked = false
+    var visibility: PostVisibility
 
     var likes: Int { originalLikes + (liked ? 1 : 0) }
     var headline: String { title.isEmpty ? text : title }
 
     init(id: String = UUID().uuidString, author: PostAuthor, title: String, text: String,
-         cover: TrainingCover?, feed: CommunityFeed = .recommended, alsoIn circle: TrainingCircle? = nil, likes: Int = 0,
-         comments: [PostComment] = []) {
+         cover: TrainingCover?, photos: [UIImage] = [], feed: CommunityFeed = .recommended,
+         alsoIn circle: TrainingCircle? = nil, likes: Int = 0, comments: [PostComment] = [],
+         visibility: PostVisibility = .everyone) {
         self.id = id
         self.author = author
         self.title = title
         self.text = text
         self.cover = cover
+        self.photos = photos
         self.feed = feed
         // 预置故事在不同入口共用同一实例。用户选用的配图不决定发布去向。
         if case .circle(let destination) = feed { self.circle = destination }
         else { self.circle = circle }
         originalLikes = likes
         self.comments = comments
+        self.visibility = visibility
     }
 
     @discardableResult
@@ -119,14 +139,16 @@ struct PostDraft {
     var title = ""
     var text = ""
     var cover: TrainingCover?
+    var photos: [UIImage] = []
+    var visibility = PostVisibility.everyone
 
-    var canPreview: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canPreview: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !photos.isEmpty }
 
     @MainActor func preview(by author: PostAuthor, in feed: CommunityFeed) -> CommunityPost? {
         guard canPreview else { return nil }
         return CommunityPost(author: author, title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                              text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                             cover: cover, feed: feed)
+                             cover: cover, photos: photos, feed: feed, visibility: visibility)
     }
 }
 
