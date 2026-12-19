@@ -47,3 +47,7 @@
 ## 主线提交与双端更新
 
 2026-12-20 03:05（UTC+8），按用户要求把本次训练改动、测试与文档提交并推送到 `main`，再用同一版源码覆盖更新 iPhone 和 Apple Watch。开始时本地与远端均为 `371ace8`，包含并行的会话续期修复。保留该提交，个人团队配置和 Xcode 重排的本机 Watch 方案不纳入提交。先检查仓库和实际设备目标，沿用原签名与应用标识。仅核对构建、安装和设备回读，不卸载、不自动操作界面、不开始真实训练。
+
+- 03:05–03:06，`make overlap BASE=origin/main` 无重叠，`make plan BASE=origin/main` 为 ABCEFG，`make check BASE=origin/main` 通过 63 项。`git diff --cached --check` 通过。功能提交 `0640276` 推送后经 `git ls-remote` 核对与远端 main 一致。
+- `xcodebuild -showdestinations` 确认 iPhone 17 Pro Max（iOS 27.3）和 Apple Watch Series 10（watchOS 26.6）。首次读手表应用列表时连接中断，重新枚举并连接同一设备后读取成功。用 Xcode 27.3 的 `lymma` 和 `lymma-watch` 方案分别指定实际设备执行 Debug build。两端普通包与 Widget 均通过 `codesign --verify --deep --strict`，无测试插件。手机内嵌的 Watch 包多含 arm64_32 架构，arm64 部分与手表目标构建 UUID 一致，配套应用标识相符。
+- 03:07:31 和 03:07:40 分别完成 iPhone 和 Watch 的 `xcrun devicectl device install app`。两端均用 `device info apps` 回读并核实各自标识、版本 0.1（1）和安装返回路径。未更改版本号、未卸载、未启动应用或执行界面测试。实际交互与训练由用户手测。此后仅补充本文的验收记录，清理本轮临时构建文件。
