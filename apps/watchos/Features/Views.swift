@@ -1,6 +1,7 @@
 import Charts
 import MotionKit
 import SwiftUI
+import WatchKit
 
 // MARK: - 配色（黄橙规范，腕上黑底，见 docs/specs/warm-palette.md）
 
@@ -341,15 +342,57 @@ struct SessionView: View {
     @State private var page = 1
 
     var body: some View {
-        TabView(selection: $page) {
-            ControlsPage().tag(0)
-            if workout.kind == .route {
-                RunMetricsPage().tag(1)
-            } else {
-                MetricsPage().tag(1)
+        // 放进导航栈，右上角才能放自己的内容：训练总用时（替代系统时间的位置）
+        NavigationStack {
+            TabView(selection: $page) {
+                ControlsPage().tag(0)
+                if workout.kind == .route {
+                    RunMetricsPage().tag(1)
+                } else {
+                    MetricsPage().tag(1)
+                }
+            }
+            .tabViewStyle(.page)
+            .toolbar {
+                // 休息时心率放左上角（其余时候心率在页面里）
+                if workout.trainingStage == .resting, workout.kind == .motion {
+                    ToolbarItem(placement: .topBarLeading) { RestHeartBadge() }
+                }
+                ToolbarItem(placement: .topBarTrailing) { TotalElapsedBadge() }
             }
         }
-        .tabViewStyle(.page)
+    }
+}
+
+/// 左上角的心率（休息时）：读数白色，缺测显示「—」，不显示 0。
+struct RestHeartBadge: View {
+    @EnvironmentObject private var workout: WorkoutManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 3) {
+            HeartBeatIcon(bpm: workout.heartRate, animated: !reduceMotion)
+                .font(.footnote)
+            Text(workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "—")
+                .font(.footnote.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.white)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(workout.heartRate > 0 ? "心率 \(Int(workout.heartRate)) 次每分" : "心率暂无读数")
+    }
+}
+
+/// 右上角的训练总用时（不含暂停），每秒刷新。
+struct TotalElapsedBadge: View {
+    @EnvironmentObject private var workout: WorkoutManager
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            Text(MetricsPage.clock(workout.elapsed(at: ctx.date)))
+                .font(.footnote.monospacedDigit().weight(.semibold))
+                .foregroundStyle(LymmaColor.sun)
+                .accessibilityLabel("训练总用时")
+        }
     }
 }
 
@@ -712,45 +755,72 @@ struct RestBar: View {
     }
 }
 
-/// 休息时间环：每 60 秒走满一圈，环尾渐隐，环头一个发光圆点，休息时间在环中央。
-/// 每满一圈从头开始，不倒着扫回去。
-struct RestRing: View {
-    let secs: Double
+/// 起点在上方正中、顺时针一圈的圆角矩形路径。
+/// 不用 `ContainerRelativeShape`：它在模拟器与真机上的圆角不一致，真机上四个角会伸出屏幕。
+struct PerimeterPath: Shape {
+    var cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(cornerRadius, rect.width / 2, rect.height / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        p.addRelativeArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r,
+                         startAngle: .degrees(-90), delta: .degrees(90))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        p.addRelativeArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r,
+                         startAngle: .degrees(0), delta: .degrees(90))
+        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        p.addRelativeArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r,
+                         startAngle: .degrees(90), delta: .degrees(90))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        p.addRelativeArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r,
+                         startAngle: .degrees(180), delta: .degrees(90))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+        return p
+    }
+}
+
+/// 沿屏幕边缘一圈的粗白色发光倒计时线：满圈从屏幕上方正中开始顺时针，倒数时从上方正中顺时针一点点“吃掉”，
+/// 剩余的那一段终点停在上方正中。走到 0 后整圈变绿。
+struct ScreenPerimeterLine: View {
+    /// 剩余比例 1...0
+    let progress: Double
+    let color: Color
     let animated: Bool
 
+    private let lineWidth: CGFloat = 7
+    /// 线的外缘离屏幕边缘的距离：给表盘圆角和发光留余量，避免真机上被裁
+    static let edgeInset: CGFloat = 5
+    /// 圆角半径占屏幕宽度的比例：取偏大值，四个角宁可圆一点也不能伸出屏幕
+    static let cornerRatio: CGFloat = 0.30
+
+    /// 路径起点就在上方正中，所以剩余的一段永远是 `[1 - 剩余, 1]`，不需要绕回。
+    static func segment(progress: Double) -> (from: Double, to: Double)? {
+        let p = min(1, max(0, progress))
+        return p > 0 ? (1 - p, 1) : nil
+    }
+
     var body: some View {
-        let p = secs.truncatingRemainder(dividingBy: 60) / 60
-        let sweep: Animation? = animated && p > 0.02 ? .linear(duration: 1) : nil
-        ZStack {
-            // 内侧 12 个刻度点（每 5 秒一个）：走过的为休息蓝，未走过的为白色 25%
-            ForEach(0..<12, id: \.self) { i in
-                Circle()
-                    .fill(Double(i) / 12 < p ? LymmaColor.rest : Color.white.opacity(0.25))
-                    .frame(width: 3.5, height: 3.5)
-                    .offset(y: -45)
-                    .rotationEffect(.degrees(Double(i) * 30))
+        GeometryReader { geo in
+            let inset = Self.edgeInset + lineWidth / 2
+            let rect = CGRect(origin: .zero, size: geo.size).insetBy(dx: inset, dy: inset)
+            let radius = max(8, geo.size.width * Self.cornerRatio - inset)
+            let shape = PerimeterPath(cornerRadius: radius)
+            ZStack {
+                shape.path(in: rect).stroke(Color.white.opacity(0.12), lineWidth: lineWidth)
+                if let seg = Self.segment(progress: progress) {
+                    shape.path(in: rect)
+                        .trim(from: seg.from, to: seg.to)
+                        .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .shadow(color: color.opacity(0.85), radius: animated ? 6 : 0)
+                        .shadow(color: color.opacity(0.5), radius: animated ? 12 : 0)
+                }
             }
-            Circle().stroke(LymmaColor.fill, lineWidth: 7)
-            Circle().trim(from: 0, to: max(0.003, p))
-                .stroke(
-                    AngularGradient(colors: [LymmaColor.rest.opacity(0.2), LymmaColor.rest], center: .center,
-                                    startAngle: .degrees(0), endAngle: .degrees(max(12, 360 * p))),
-                    style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Circle().fill(Color.white).frame(width: 9, height: 9)
-                .shadow(color: LymmaColor.rest, radius: animated ? 5 : 0)
-                .offset(y: -55.5)
-                .rotationEffect(.degrees(360 * p))
-            Text(MetricsPage.clock(secs))
-                .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.5).lineLimit(1)
-                .padding(.horizontal, 14)
-                .contentTransition(animated ? .numericText() : .identity)
-                .animation(animated ? .smooth : nil, value: Int(secs))
         }
-        .frame(width: 118, height: 118)
-        .animation(sweep, value: p)
+        .animation(animated ? .linear(duration: 1) : nil, value: progress)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -807,6 +877,15 @@ struct SetPills: View {
 /// 背景氛围光：只用色板内的颜色，不透明度不超过 22%，不影响文字对比度。
 enum TrainingStage { case ready, lifting, resting }
 
+extension WorkoutManager {
+    /// 本组已计到次数为训练中；否则处于休息态为休息中；否则在组内为训练中，都不是为准备中。
+    var trainingStage: TrainingStage {
+        if displayedRepsInSet > 0 { return .lifting }
+        if isInRest { return .resting }
+        return live.inSet ? .lifting : .ready
+    }
+}
+
 struct StageGlow: View {
     let stage: TrainingStage
 
@@ -836,11 +915,7 @@ struct MetricsPage: View {
     @State private var badge: CompletedSet?
 
     /// 状态：本组已计到次数为训练中；否则处于休息态为休息中；否则在组内为训练中，都不是为准备中。
-    private var stage: TrainingStage {
-        if workout.displayedRepsInSet > 0 { return .lifting }
-        if workout.isInRest { return .resting }
-        return workout.live.inSet ? .lifting : .ready
-    }
+    private var stage: TrainingStage { workout.trainingStage }
 
     /// Always-On 或减弱动态效果时不做动画。
     private var animated: Bool { !reduceMotion && !lowPower }
@@ -852,6 +927,7 @@ struct MetricsPage: View {
     var body: some View {
         ZStack {
             if !lowPower { StageGlow(stage: stage) }
+            if stage == .resting, !lowPower { restPerimeter.transition(.opacity) }
             content
             if let badge, !lowPower {
                 SetCompleteBadge(set: badge, animated: !reduceMotion)
@@ -873,7 +949,17 @@ struct MetricsPage: View {
         }
     }
 
-    private var content: some View {
+    @ViewBuilder private var content: some View {
+        if stage == .resting {
+            // 休息：屏幕边缘一圈是倒计时线，中间是剩余时间和跳过按钮；心率在左上角、总用时在右上角（导航栏）
+            FitCenter(top: 38, bottom: 26) { restCenter }
+                .transition(stageTransition)
+        } else {
+            trainingContent
+        }
+    }
+
+    private var trainingContent: some View {
         // 居中并整体缩放贴合：底部的「完成本组」按钮不会再被屏幕边缘和页面小圆点挤掉
         FitCenter(top: 38, bottom: 26) {
             VStack(alignment: .leading, spacing: 6) {
@@ -889,11 +975,10 @@ struct MetricsPage: View {
                         liftingBlock
                             .transition(stageTransition)
                     case .resting:
-                        restTimer
-                            .frame(maxWidth: .infinity)
-                            .transition(stageTransition)
+                        EmptyView()   // 休息有自己的整页布局（restCenter），不会走到这里
                     case .ready:
-                        EmptyView()
+                        ReadyHero(paused: workout.phase == .paused, animated: animated)
+                            .transition(stageTransition)
                     }
                 }
                 .animation(animated ? .smooth(duration: 0.45) : .easeInOut(duration: 0.2), value: stage)
@@ -958,11 +1043,45 @@ struct MetricsPage: View {
         }
     }
 
-    /// 休息计时：按真实时钟算并自动扣除暂停时长，每秒刷新，不依赖传感器数据。
-    private var restTimer: some View {
+    /// 沿屏幕边缘的倒计时线：独立的全屏叠层，不参与内容布局。
+    private var restPerimeter: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let secs = max(0, workout.restElapsed(at: ctx.date))
-            RestRing(secs: secs, animated: animated && workout.phase != .paused)
+            let countdown = RestCountdown(elapsed: workout.restElapsed(at: ctx.date), target: workout.restTargetSeconds)
+            ScreenPerimeterLine(
+                progress: countdown.reached ? 1 : countdown.progress,
+                color: countdown.reached ? LymmaColor.saved : .white,
+                animated: animated && workout.phase != .paused)
+        }
+        .ignoresSafeArea()
+    }
+
+    /// 休息页中间：剩余时间 + 跳过按钮。按真实时钟算并自动扣除暂停时长，每秒刷新。
+    private var restCenter: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let countdown = RestCountdown(elapsed: workout.restElapsed(at: ctx.date), target: workout.restTargetSeconds)
+            VStack(spacing: 10) {
+                Text(countdown.isOvertime ? "+" + MetricsPage.clock(countdown.overtime) : MetricsPage.clock(countdown.remaining))
+                    .font(.system(size: countdown.isOvertime ? 40 : 48, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(countdown.reached ? LymmaColor.saved : .white)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .contentTransition(animated ? .numericText(countsDown: !countdown.reached) : .identity)
+                    .animation(animated ? .smooth : nil, value: Int(countdown.remaining + countdown.overtime))
+                    .accessibilityLabel(countdown.reached ? "休息结束，已超时" : "休息剩余")
+                if !lowPower, workout.phase != .finishing, workout.canEndRestManually {
+                    Button {
+                        workout.endRestManually()
+                    } label: {
+                        Label("跳过休息", systemImage: "forward.fill")
+                    }
+                    .buttonStyle(LymmaSecondaryButtonStyle(foreground: LymmaColor.rest))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            // 倒数到 0 时轻触一次（跟随“组结束轻触”开关）；只在从没到 0 变成到 0 的那一刻触发
+            .onChange(of: countdown.reached) { _, reached in
+                if reached, workout.hapticOnSetEnd { WKInterfaceDevice.current().play(.notification) }
+            }
         }
     }
 
