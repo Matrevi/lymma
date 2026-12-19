@@ -10,6 +10,7 @@ struct PhoneRoot: View {
     @State private var exercisePath: [PhoneRoute] = []
     @State private var profilePath: [PhoneRoute] = []
     @State private var session: FrontendSession
+    @State private var space: PersonalSpace
     @State private var records: [SavedSet]?
     @State private var today = Date.now
     @State private var lastSave: SavedSet?
@@ -22,6 +23,8 @@ struct PhoneRoot: View {
     init(journal: any PhoneJournal, preferences: UserDefaults? = nil) {
         self.journal = journal
         let session = FrontendSession(defaults: preferences)
+        let folder = preferences == nil ? nil : URL.applicationSupportDirectory.appending(path: "lymma-profile")
+        _space = State(initialValue: PersonalSpace(directory: folder))
         _session = State(initialValue: session)
         _page = State(initialValue: session.preferences.startup)
     }
@@ -52,6 +55,7 @@ struct PhoneRoot: View {
             }
         }
         .environment(session)
+        .environment(space)
         .preferredColorScheme(session.preferences.appearance.scheme)
         .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
             session.preferences.haptics && new > old
@@ -128,7 +132,8 @@ struct PhoneRoot: View {
                 .navigationDestination(for: PhoneRoute.self) { route in
                     destination(route).toolbar(.visible, for: .navigationBar)
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings) || route == .badges
+                        .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings)
+                                 || route == .badges || route == .space
                                  ? .hidden : .automatic, for: .tabBar)
                 }
         }
@@ -154,6 +159,7 @@ struct PhoneRoot: View {
         case .settings: PreferencesView()
         case .preference(let category): SettingsDetail(category: category)
         case .badges: BadgeLibrary()
+        case .space: ProfileSpaceView()
         }
     }
 

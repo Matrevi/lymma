@@ -9,7 +9,7 @@
 | [仓库首页运行截图](../docs/specs/lymma-readme.md) | [五屏浅色](previews/lymma-iphone/lymma-overview-light.jpg) · [五屏深色](previews/lymma-iphone/lymma-overview-dark.jpg) · [手机浅色](previews/lymma-iphone/lymma-overview-compact-light.jpg) · [手机深色](previews/lymma-iphone/lymma-overview-compact-dark.jpg) · [手表计时](previews/lymma-watch-timer.png) |
 | [截图排版](previews/lymma-iphone/showcase.html) | 离线打开查看原始截图排版，随窗口宽度与系统外观切换。原图、采集条件和导出尺寸见[首页规格](../docs/specs/lymma-readme.md#执行记录) |
 | [训练流程示意图](previews/training-preview.svg) | 设计文档中的概念图，包含尚未接入的能力 |
-| [iPhone 运动徽章](../apps/ios/Resources/Achievements.xcassets/lymma-sport-badges.imageset/lymma-sport-badges.png) | [「我的」与徽章库](previews/lymma-iphone/lymma-profile-design.png)共用的 12 枚图案，见[生成与切片说明](previews/lymma-iphone/prompts.md#我的形象与徽章库) |
+| [角色成就徽章](badges/achievements/README.md) | 「我的」与徽章库共用 12 枚训练徽章及一枚隐藏徽章。参见[设计对照](previews/lymma-iphone/lymma-achievements-design.png)与[接入说明](previews/lymma-iphone/prompts.md#我的形象与徽章库) |
 | [iPhone 首页浅深色稿](previews/lymma-iphone/lymma-home-stage-design.png) | [首页概览](../docs/specs/pf-home-overview.md)与[生成提示词](previews/lymma-iphone/prompts.md) |
 | [iPhone 模拟器图集](previews/lymma-iphone/index.html) | 首页、运动、饮食、社群、我的及操作详情。可离线放大、切换浅深色截图。页面顶部单独列出设计参考，见[设计交接与验证](../docs/specs/pf-iphone-design-preview.md) |
 | [黄橙色卡](previews/warm-palette.svg) | 白底训练界面与手表黑底示例，见[配色规范与色值对照](../docs/specs/warm-palette.md) |

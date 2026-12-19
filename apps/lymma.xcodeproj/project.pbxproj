@@ -6,6 +6,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B344CCF343A54D0B9840DA01 /* badge-01.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA01 /* badge-01.png */; };
+		B344CCF343A54D0B9840DA02 /* badge-02.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA02 /* badge-02.png */; };
+		B344CCF343A54D0B9840DA03 /* badge-03.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA03 /* badge-03.png */; };
+		B344CCF343A54D0B9840DA04 /* badge-04.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA04 /* badge-04.png */; };
+		B344CCF343A54D0B9840DA05 /* badge-05.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA05 /* badge-05.png */; };
+		B344CCF343A54D0B9840DA06 /* badge-06.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA06 /* badge-06.png */; };
+		B344CCF343A54D0B9840DA07 /* badge-07.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA07 /* badge-07.png */; };
+		B344CCF343A54D0B9840DA08 /* badge-08.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA08 /* badge-08.png */; };
+		B344CCF343A54D0B9840DA09 /* badge-09.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA09 /* badge-09.png */; };
+		B344CCF343A54D0B9840DA0A /* badge-10.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA0A /* badge-10.png */; };
+		B344CCF343A54D0B9840DA0B /* badge-11.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA0B /* badge-11.png */; };
+		B344CCF343A54D0B9840DA0C /* badge-12.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA0C /* badge-12.png */; };
+		B344CCF343A54D0B9840DA0D /* badge-13.png in Resources */ = {isa = PBXBuildFile; fileRef = B344CCF343A54C0B9840DA0D /* badge-13.png */; };
 		89291B8CDE83489EB812E405 /* PhoneBrand.xcassets in Resources */ = {
 			isa = PBXBuildFile;
 			fileRef = 77C674C4E79B46939689E101 /* PhoneBrand.xcassets */;
@@ -82,6 +95,19 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		B344CCF343A54C0B9840DA01 /* badge-01.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-01.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA02 /* badge-02.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-02.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA03 /* badge-03.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-03.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA04 /* badge-04.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-04.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA05 /* badge-05.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-05.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA06 /* badge-06.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-06.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA07 /* badge-07.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-07.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA08 /* badge-08.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-08.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA09 /* badge-09.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-09.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA0A /* badge-10.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-10.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA0B /* badge-11.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-11.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA0C /* badge-12.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-12.png"; sourceTree = "<group>"; };
+		B344CCF343A54C0B9840DA0D /* badge-13.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "badge-13.png"; sourceTree = "<group>"; };
 		77C674C4E79B46939689E101 /* PhoneBrand.xcassets */ = {
 			isa = PBXFileReference;
 			explicitFileType = folder.assetcatalog;
@@ -275,6 +301,27 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		B344CCF343A5400B9840DA99 /* Achievements */ = {
+			isa = PBXGroup;
+			children = (
+				B344CCF343A54C0B9840DA01 /* badge-01.png */,
+				B344CCF343A54C0B9840DA02 /* badge-02.png */,
+				B344CCF343A54C0B9840DA03 /* badge-03.png */,
+				B344CCF343A54C0B9840DA04 /* badge-04.png */,
+				B344CCF343A54C0B9840DA05 /* badge-05.png */,
+				B344CCF343A54C0B9840DA06 /* badge-06.png */,
+				B344CCF343A54C0B9840DA07 /* badge-07.png */,
+				B344CCF343A54C0B9840DA08 /* badge-08.png */,
+				B344CCF343A54C0B9840DA09 /* badge-09.png */,
+				B344CCF343A54C0B9840DA0A /* badge-10.png */,
+				B344CCF343A54C0B9840DA0B /* badge-11.png */,
+				B344CCF343A54C0B9840DA0C /* badge-12.png */,
+				B344CCF343A54C0B9840DA0D /* badge-13.png */,
+			);
+			name = Achievements;
+			path = "../assets/badges/achievements";
+			sourceTree = SOURCE_ROOT;
+		};
 		61C9254AAEF228A9D79CD93B /* Config */ = {
 			isa = PBXGroup;
 			children = (
@@ -333,6 +380,7 @@
 			children = (
 				61C9254AAEF228A9D79CD93B /* Config */,
 				EBB854CAF4801B086A325904 /* ios */,
+				B344CCF343A5400B9840DA99 /* Achievements */,
 				76771B4F41D76B388FEDA349 /* watchos */,
 				D83A561CD747EDCF660E3076 /* Products */,
 			);
@@ -548,6 +596,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				89291B8CDE83489EB812E405 /* PhoneBrand.xcassets in Resources */,
+				B344CCF343A54D0B9840DA01 /* badge-01.png in Resources */,
+				B344CCF343A54D0B9840DA02 /* badge-02.png in Resources */,
+				B344CCF343A54D0B9840DA03 /* badge-03.png in Resources */,
+				B344CCF343A54D0B9840DA04 /* badge-04.png in Resources */,
+				B344CCF343A54D0B9840DA05 /* badge-05.png in Resources */,
+				B344CCF343A54D0B9840DA06 /* badge-06.png in Resources */,
+				B344CCF343A54D0B9840DA07 /* badge-07.png in Resources */,
+				B344CCF343A54D0B9840DA08 /* badge-08.png in Resources */,
+				B344CCF343A54D0B9840DA09 /* badge-09.png in Resources */,
+				B344CCF343A54D0B9840DA0A /* badge-10.png in Resources */,
+				B344CCF343A54D0B9840DA0B /* badge-11.png in Resources */,
+				B344CCF343A54D0B9840DA0C /* badge-12.png in Resources */,
+				B344CCF343A54D0B9840DA0D /* badge-13.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

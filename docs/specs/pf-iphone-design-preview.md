@@ -8,7 +8,7 @@
 
 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[首页与运动对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行展示五个入口，先浅后深，其余截图按训练、饮食、社群、我的和设置分组。训练展示有氧筛选、计划车末行、计次与核对。后续可对照帖子详情、关注列表与约跑、圈子目录与圈内分享、[徽章库和单枚大图](pf-profile-showcase.md)。社群见[三分区规格](pf-community-feed.md#关注推荐与圈子)及[效果图](../../assets/previews/lymma-iphone/lymma-community-circles-design.png)。统一使用同一款模拟器的运行截图。
 
-[首期成就资源](../../assets/badges/achievements/README.md)随主线同步。核对 13 张单枚图和总览图与主线的内容一致，说明文档使用原图链接。此次同步仅纳入设计资产，已有图鉴与解锁行为保持不变。
+[首期成就资源](../../assets/badges/achievements/README.md)随主线同步。核对 13 张单枚图和总览图与主线的内容一致，说明文档使用原图链接。首期图鉴已接入[角色徽章](pf-profile-showcase.md)，[浅深色构图](../../assets/previews/lymma-iphone/lymma-achievements-design.png)用于对照原图、灰度与解锁条件。
 
 [饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。评审页将概念稿和模拟器界面分开，实际饮食页省略重复页名，并附文字与附图、饮水计划、核对、菜谱、排餐和采购截图。
 
@@ -20,14 +20,14 @@
 
 | 入口 | 复核重点 |
 | --- | --- |
-| 首页 | 页头显示组合标、日期和星期。通栏空白随屏幕高度伸展，留给未来角色，消耗刻度、天气、今日训练、七天记录与饮水提示集中在下方的面板内。仅训练入口响应点按。 |
+| 首页 | 页头显示组合标、日期和星期。通栏窗口随屏幕高度伸展，内部的[墨驰](pf-mochi.md)可拖动旋转、点按回正。消耗刻度、天气、今日训练、七天记录与饮水提示集中在下方的面板内。面板内仅训练入口响应点按。 |
 | 运动 | 跳绳、卷腹、弯举与卧推等动作使用独立图片。查看有氧筛选、部位筛选、计划车和周计划。 |
 | 相机与手记 | 选择具体项目后，标题与画面一致。高抬腿演示多人暂停和恢复，单臂划船验证切换动作。手记预览核对次数，不写入日记。支持保存的原有项目单独验证重试与数据恢复。 |
 | 饮食 | 今日摄入、目标和三项营养素共用一块内容区。核对饮水计划、文字与选图共用的记录入口。区别已记餐食与晚餐推荐，验证排餐和采购清单。 |
 | 社群 | 推荐初始选中。可切换关注或圈子，进入运动员和运动项目圈。点帖核对照片、全文与关注状态。详情底部共用一条玻璃操作栏。取消发布不改变列表。 |
-| 我的 | 右上角设置。昵称下左侧给形象留位，右侧三枚徽章叠放。点进图鉴再点单枚查看，关闭后回到原位置。训练汇总由日记生成，昵称和装扮只影响本次会话。 |
+| 我的 | 右上角设置。昵称下左侧显示墨驰正面，右侧叠放最多三枚已获得徽章，默认星级最高的居中。图鉴和[我的空间](../../assets/previews/lymma-iphone/lymma-profile-space-design.png)的「展示」可改为自选并排序。点头像查看全屏大图，可拍照、从相册选择或保存。个人空间可换封面、写签名。点进图鉴再点单枚查看，关闭后回到原位置。[年度点阵](../../assets/previews/lymma-iphone/lymma-training-year-design.png)显示自律天数和本机日记的相对训练量。昵称和装扮只影响本次会话。 |
 
-底栏使用系统 TabView，各入口独立维护导航。玻璃只用于导航和操作，正文使用实底。旧系统和降低透明度时保留按钮功能。辅助大字允许卡片增高。首页空白角色区不进入读屏，「我的」形象窗口仅读标题，天气没有按钮或滑杆。照片与文字分开排版。
+底栏使用系统 TabView，各入口独立维护导航。玻璃只用于导航和操作，正文使用实底。旧系统和降低透明度时保留按钮功能。辅助大字允许卡片增高。首页角色可用读屏旋转与回正，「我的」形象窗口朗读标题与角色名，天气没有按钮或滑杆。照片与文字分开排版。
 
 ## 验收条件
 
@@ -93,3 +93,7 @@ iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，�
 ### 2026-12-19 · 形象窗口与指标面板
 
 先输出[浅深色概念稿](../../assets/previews/lymma-iphone/lymma-home-stage-design.png)，再采集 [SwiftUI 浅色](../../assets/previews/lymma-iphone/lymma-home-light.png)和[深色](../../assets/previews/lymma-iphone/lymma-home-dark.png)实图。将加高的角色预留区、并列的消耗与天气、计划、周进度逐项与[首页规格](pf-home-overview.md)对照。饮水和关注入口以运行图为准，瞬时效果见[模拟器操作实录](../../assets/media/lymma-iphone-interactions.mp4)。增加[饮水计划浅色](../../assets/previews/lymma-iphone/lymma-water-schedule.png)和[深色](../../assets/previews/lymma-iphone/lymma-water-schedule-dark.png)后，图集共 60 张实际运行截图。WebKit 在 1100、390、320 三种宽度下逐张验证图片加载、放大、前后切换和关闭，并核对 7 个本地链接。
+
+### 2026-12-19 · 墨驰与个人空间
+
+使用 `xcrun xcresulttool export attachments` 导出首页正面、侧面与背面、头像、空间、图鉴、自选与解锁条件。iPhone 17e 的主页与图鉴使用隔离日记，iPhone SE 的[年度点阵浅色](../../assets/previews/lymma-iphone/lymma-year.png)与[深色](../../assets/previews/lymma-iphone/lymma-year-dark.png)用临时副本传入 86 天合成记录。个人头像和封面为内置素材。用 WebKit 更新 `showcase.html` 横版与窄版浅深图。在 320、390、1100 pt 宽度核对 76 张图片可开关、前后切换和页面无横向溢出。

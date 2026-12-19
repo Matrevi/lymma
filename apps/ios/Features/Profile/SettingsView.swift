@@ -217,7 +217,9 @@ private struct PrivacySections: View {
         }
         Section("数据使用") {
             Label("计次画面由应用生成，无需访问相机。", systemImage: "camera")
-            Label("拍餐时才请求相机权限，照片只用于本机核对。", systemImage: "fork.knife")
+            Label("拍摄头像或餐食时才请求相机权限。", systemImage: "camera.viewfinder")
+            Label("头像、封面和签名保存在本机，不会上传。", systemImage: "photo")
+            Label("仅在点按“保存头像”时向相册添加图片。", systemImage: "square.and.arrow.down")
             Label("未接入 Apple 健康或私有备份。", systemImage: "lock")
             Label("社群动态、餐食和装扮仅在本次使用期间保留，不上传。", systemImage: "person.2")
         }

@@ -1,5 +1,9 @@
 # Lymma · iPhone 视觉交接
 
+## 墨驰 R94
+
+[首页浅色](lymma-home-light.png)、[首页深色](lymma-home-dark.png)、[侧面](lymma-mochi-side.png)与[背面](lymma-mochi-back.png)展示从原始 Blender 文件导出的角色。通过手机前端原生渲染，详见[墨驰接入说明](../../../docs/specs/pf-mochi.md)。个人页小窗使用同一角色的正面渲染。下方旧概念稿用于对照角色接入前的留白布局。
+
 ## 形象区和紧凑指标
 
 [浅深色首页稿](lymma-home-stage-design.png)由内置 ImageGen 根据上一个版本的两张运行截图生成。要求保留小马、日期和原生五项标签，保留全宽空白窗口，增高至略高于正方形，将四行指标整体下移到紧邻原生底栏的位置。火焰与圆体 335/500 大卡下方使用橙黄细刻度，右侧晴天 18°。去掉调节按钮和箭头。今日计划只显示训练方向与启动入口。本周训练用 0/3 天与周一到周日的标记，金圈表示今天。补充蓝色水杯与下次提醒。右上角的粗斜体日号带一笔金色短线，旁边上下排月份和星期。玻璃限于操作。实际外观见[运行截图](index.html)，下文的早期稿件保留用于对照。
@@ -15,6 +19,20 @@ Screen 1: LIGHT MODE. Select 关注 (first). Right outline bookmark and plus gro
 Screen 2: DARK MODE. Select 推荐 (middle). Right outline bookmark and plus same as second reference. Keep reference 2 waterfall sports training photos and captions: indoor dumbbell and yellow mat, runner at river, bouldering, swimming.
 Screen 3 and 4: exactly same new CIRCLES directory in light and dark mode respectively. Top selector last segment 圈子 selected, compact simple native glass filter on the right with only text “已加入” and small double-person symbol in amber. Directly below, left-aligned modest section heading “运动员”. Two beautiful equal athlete tiles side by side: bright square editorial sports photo of fictional East Asian adult male sprinter at an outdoor red track in black and gold training kit on left, fictional East Asian adult woman rock climber smiling at a colorful bouldering gym on right. Two-line-free single caption on a solid strip under each “林澈 · 短跑” and “夏宁 · 攀岩”, thin chevrons. Then left aligned section title “运动圈”. Single native grouped list containing four generous rows, each with a distinct rounded square photo left, one bold readable name and short one-line muted latest story below, right chevron. Row 1 jogging track photo with “城市夜跑” / “边聊边跑，五公里”, row 2 coastline cycling photo with “周末骑行” / “第七个弯，见到海了”, row 3 racket photo with “球拍俱乐部” / “今晚球台见”, row 4 dumbbells image with “居家力量” / “窗边的一平米健身房”. Crisp Chinese. Generous cropping of athletic portraits. Keep same composition and photos in both themes on the two right phones. All four panels should feel like screens from one finished app.
 ```
+
+### 我的空间与头像
+
+先用 ImageGen 制作[默认封面](../../../apps/ios/Resources/Photography.xcassets/lymma-space-cover.imageset/lymma-space-cover.png)，横幅采用湖边弧形跑道、晨雾与日出，顶部留出导航和状态栏空间。再用封面与已接入角色徽章的两张模拟器截图生成[浅深色空间与头像菜单](lymma-profile-space-design.png)。头像跨越封面下沿，签名置于纯色背景，三个徽章露出名称和星标，主徽章居中。该稿的头像菜单已由全屏头像替代。
+
+### 已自律与全屏头像
+
+以[全屏头像稿](lymma-intensity-avatar-design.png)中的黑底圆图、关闭键与三行操作为参考。保留两处头像入口，均从圆形头像放大进入。早期稿的短周期点阵已改为[全年浅深色设计](lymma-training-year-design.png)。沿用七行紧凑方格、底部月份和右上年份选择，去掉色阶说明。设计图完成后将标题直接在代码中改为「已自律 N 天」。
+
+[浅色](lymma-year.png)与[深色](lymma-year-dark.png)为 SwiftUI 的模拟器截图，使用隔离的 86 天合成记录展示色阶。安装包和个人页的常规截图使用日记实际返回的记录。
+
+### 主页展示选择
+
+[主页展示概念稿](lymma-badge-display-design.png)以接入新版美术后的个人页与图鉴运行图为参考。ImageGen 分别展示浅色个人页、自选排序面板与深色自动展示。第一枚居中，次要两枚稍小并往后收。自动模式按星级优先，手动模式显示添加、移除和原生拖动柄。控制栏使用系统玻璃，列表采用分组实底。应用保留原图星数，最终布局以运行截图为准。
 
 ## 首行与页面标题
 
@@ -68,28 +86,11 @@ Panels 3 and 4 are a matching pair of PUBLIC COMMUNITY feeds, light and dark. Ke
 
 ## 我的形象与徽章库
 
-[设计稿](lymma-profile-design.png)以调整前的「我的」浅深色模拟器截图为参考。先生成四屏构图，再以该稿的徽章库为参考，单独生成[透明徽章图集](../../../apps/ios/Resources/Achievements.xcassets/lymma-sport-badges.imageset/lymma-sport-badges.png)。两次均使用 ImageGen。设计稿用于校对版式。应用内的头像沿用既有合成照片，标题、操作、统计和图鉴名称由 SwiftUI 绘制。
+[新徽章浅深色概念稿](lymma-achievements-design.png)以[美术总览](../../badges/achievements/README.md)、原图鉴浅色与详情深色截图作为参考。先用 ImageGen 预览，再按[功能规格](../../../docs/specs/pf-profile-showcase.md)实现。早期[个人页构图](lymma-profile-design.png)只用来核对窗口位置。
 
-透明图集宽 1086 px、高 1448 px。左上角第一格从 (25, 49) 开始，每格截取 332 × 332 px，向右步进 349 px，向下步进 339 px。实机与模拟器使用相同原图。改图后按[功能规格](../../../docs/specs/pf-profile-showcase.md)复核裁切、顺序和两种外观。
+构图要求为浅色三列徽章库、深色已获得详情和浅色未获得详情。保留马匹角色、金属圆框、底部星标与透明边缘。轻微斜向反光、短投影与薄边表现珐琅质感。彩色在前，灰色在后，锁只标注未获得的条目。大图下方显示状态、名称与条件，进度可缺省。顶部为原生导航，面板由系统提供。
 
-### 浅深色构图
-
-```text
-Edit these two Lymma iPhone profile screenshots into a meticulously aligned landscape design review sheet. 4 full portrait screen captures directly side by side, 4 equal columns, canvas ratio 1.88:1. Panel 1 is updated 我的 in light mode, 2 identical in dark mode. Panels 3 and 4 are its new 徽章库 page in light and dark respectively. Exact Chinese. No outer device frames, poster, panel labels, app branding, explanations or surrounding props. All corners and native iOS status bars remain in frame. Aim for a quiet, premium native iOS 26 fitness app. Use pale grouped ivory-gray canvas, pure white tiles, black text in light mode, OLED black canvas with raised charcoal matte tiles in dark mode, system Chinese typography, subtle amber accent in the real translucent navigation controls ONLY.
-On both profile panels match reference 我的 title, top right circular liquid glass gear and bottom native glass tabs 首页 运动 社群 我的, 我的 selected. More compact identity line with original monochrome athlete circle portrait and tiny editing pencil glass and 林一. NEW centerpiece immediately below identity: EXACTLY TWO EQUAL SQUARE smooth-corner white tiles side-by-side, gap 12pt, same size. Left title 我的形象 top left. Empty unoccupied showcase with just one very subtle diffuse matte oval floor shadow low down, absolutely no character, no object, no icon, no arrow and no more text. Right tile has 我的徽章 top-left and small chevron top-right, three tactile colorful overlapping collectible metal sport pins centered below heading, one large warm gold raised star medallion in front with orange-red flame and jade mountain pins peeking behind on sides. No counts. Below them, single wider white module with 本月训练, pill 12月, then the same three zero stats from the reference. Underneath, list beginning 训练记录, 我的计划, 饮食记录. Preserve system tab bar.
-On both 徽章库 pages, one native circular back chevron top left, bold title 徽章库, no tabbar. Generous perfect 3 columns x 4 rows of 12 distinct premium hard-enamel 3D collectible sports medals with SAME arrangement and colors on light/dark. No boxes around individual icons. Each one has a short Chinese name below in legible dark text or white for dark. In row order golden star roundel 初露锋芒, vermilion fire shield 七日热力, teal mountain hexagon 翻山越岭, blue winged shoe 追风者, violet dumbbell 力量觉醒, aqua swimmer 破浪前行, copper bicycle 自由骑行, orange basketball 球场时刻, green leaf 轻盈呼吸, deep blue crescent moon 月下漫跑, yellow lightning bolt 全力冲刺, checkered finish flag 冲过终点. No other statistics, filters, headers, unlocks, confetti or microcopy. Highly polished tactile dimensional colorful jewels, crisp restrained composition.
-```
-
-### 图鉴素材
-
-```text
-Make an isolated transparent PNG production sprite sheet of ONLY the twelve original collectible pin artworks from the third panel of this UI mockup. Rebuild them cleanly at high resolution as standalone assets with rich vivid hard enamel faces, physically bevelled fine polished gold or silver rims, dimensional embossed designs and consistent upper left studio light. No UI, no text, no labels, no borders, no boxes, no square backgrounds, no cast shadows, no ground, absolutely transparent background between and around the pins. Exactly 12 solid opaque metal pins, each one a single cohesive silhouette. Straight-on orthographic view. Strictly 3 columns x 4 rows on a PORTRAIT 3:4 canvas. All twelve icons the same apparent size; leave clear fully transparent margin around each one. Each identical SQUARE grid cell contains one pin, centered precisely, width and height approximately 80% of its cell. The pin centers must be x=16.67%,50%,83.33% and y=12.5%,37.5%,62.5%,87.5%. Keep grid invisible. No overlaps. All four rows complete, safely padded with transparent gutters. EXACT arrangement:
-row 1: rich gold metal coin roundel with a huge gold five-point star flanked by golden laurel leaves, ruby red shield with orange flame in relief and gold edge, teal and evergreen hexagonal mountain pin with cream snowcapped peaks and gold rim.
-row 2: cobalt circular pin with white winged running sneaker and golden rim, violet hexagon with silver weightlifting dumbbell, aqua blue hexagon with raised white swimmer and turquoise waves.
-row 3: copper circle with golden road bicycle, bright orange round basketball with dark grooves and metallic rim, green shield with apple green embossed leaf.
-row 4: navy circular medallion with ivory crescent moon and three stars, amber yellow hexagonal pin with one bold lightning bolt in relief, dark shield with waving black-and-white checkered finish flag, golden rim.
-Crisp distinct easily recognizable forms, refined real metal collectible aesthetic. Deliver complete flat lay of isolated medals only.
-```
+概念稿中的字样、星数和标题锁图标不作为资产。应用直接从 `assets/badges/achievements` 引用 13 张编号原图，以 SwiftUI 控制灰度、高光与拖动。个人页和徽章详情的最终视觉以[模拟器运行图](index.html#badges)为准。
 
 ## 饮食独立入口
 

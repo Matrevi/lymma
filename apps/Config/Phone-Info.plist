@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>NSCameraUsageDescription</key>
-    <string>拍摄餐食照片，供你在本机核对菜品和份量。照片不会上传。</string>
+    <string>用于拍摄个人头像和记录餐食，照片仅在本机使用，不会上传。</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>点按“保存头像”时，将当前头像添加到你的照片图库。</string>
     <key>NSMotionUsageDescription</key>
     <string>首页水杯会根据手机倾斜方向保持水面水平。仅在本机实时使用方向，不保存或上传。</string>
 </dict>

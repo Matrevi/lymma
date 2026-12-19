@@ -56,7 +56,7 @@
 
 ### 墨驰 R94 · 黑白训练服
 
-用 Blender 5.2.6 LTS 打开 [R94 母版](./mochi/mochi-r94.blend)。默认场景 `Mochi | Three views` 展示同一角色的正面、左侧和背面，切换至 `Scene` 可编辑角色。文件内嵌全部 21 张贴图。[对应渲染图](./mochi/mochi-r94-turnaround.png)为 1280 × 720 像素。本版用于造型审阅，未导出手机端 USDZ。
+用 Blender 5.2.6 LTS 打开 [R94 母版](./mochi/mochi-r94.blend)。默认场景 `Mochi | Three views` 展示同一角色的正面、左侧和背面，切换至 `Scene` 可编辑角色。文件内嵌全部 21 张贴图。[对应渲染图](./mochi/mochi-r94-turnaround.png)为 1280 × 720 像素。手机端从单体场景派生[墨驰 R94 展示版](../../apps/ios/Resources/mochi-r94.usdz)，不包含骨架与棚拍场景。首页支持旋转，「我的形象」使用[同源正面渲染](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-front.imageset/lymma-mochi-front.png)。尺寸、性能预算与回退方案见[接入规格](../../docs/specs/pf-mochi.md)。
 
 - 骨架为 `MochiRig`，挂载点为 `anchor_head`、`anchor_wrist`、`anchor_badge` 和 `anchor_aura`。
 - 肌群材质为 `mat_chest`、`mat_shoulders`、`mat_back`、`mat_abs`、`mat_legs` 和 `mat_arms`。

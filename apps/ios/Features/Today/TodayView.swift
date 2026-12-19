@@ -24,8 +24,8 @@ struct TodayView: View {
                             .fill(Palette.group)
                             // 只让形象位吸收余量，指标按实际内容排版，大字下可整体滚动。
                             .frame(minHeight: max(0, stageMinimum), maxHeight: .infinity)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                            .overlay { MochiViewer(isCurrent: isCurrent) }
+                            .clipShape(.rect(cornerRadius: 32))
                     }
                     VStack(spacing: 0) {
                         EnergyLine(progress: energy, weather: session.preferences.weather ? .today : nil, stacked: stacked)

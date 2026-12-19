@@ -5,18 +5,8 @@ struct ProfileView: View {
     let today: Date
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
-    @State private var monthOffset = 0
     @State private var editing = false
     @State private var name = ""
-
-    private func month(_ offset: Int) -> Date {
-        Calendar.current.date(byAdding: .month, value: offset, to: today) ?? today
-    }
-    private var summary: TrainingSummary? {
-        guard let records, let period = Calendar.current.dateInterval(of: .month, for: month(monthOffset))
-        else { return nil }
-        return TrainingSummary(records, during: period)
-    }
 
     var body: some View {
         ScrollView {
@@ -36,7 +26,7 @@ struct ProfileView: View {
                 }
                 .padding(.horizontal, 4).padding(.bottom, 4)
                 ProfileShowcase()
-                monthlyTraining
+                TrainingYearView(records: records, today: today)
                 menu
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -52,64 +42,36 @@ struct ProfileView: View {
     }
 
     private var identity: some View {
-        Button {
-            name = session.nickname
-            editing = true
-        } label: {
-            let layout = size.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(spacing: 16))
-            layout {
-                ExercisePhoto(exercise: .raise, portrait: true)
-                    .frame(width: 92, height: 92).clipShape(Circle())
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "pencil").font(.headline)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .frame(width: 44, height: 44)
-                            .actionSurface(in: Circle(), interactive: true, overPhoto: true)
-                            .offset(x: 6, y: 4)
-                            .accessibilityHidden(true)
-                    }
+        let layout = size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            ProfilePhotoButton(kind: .avatar) {
+                ProfileAvatar(size: 92)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看头像")
+            .accessibilityIdentifier("profileIdentity")
+            Button {
+                name = session.nickname
+                editing = true
+            } label: {
                 Text(session.nickname).font(.title.bold())
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profileNickname")
+            .accessibilityHint("修改显示昵称")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("profileIdentity")
-        .accessibilityHint("修改显示昵称")
-    }
-
-    private var monthlyTraining: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: monthOffset == 0 ? "本月训练" : "月度训练") {
-                Menu {
-                    Picker("训练月份", selection: $monthOffset) {
-                        ForEach((0..<12).map { -$0 }, id: \.self) { offset in
-                            Text(month(offset), format: .dateTime.year().month()).tag(offset)
-                        }
-                    }
-                } label: {
-                    HStack {
-                        Text(month(monthOffset), format: .dateTime.month(.defaultDigits))
-                        Image(systemName: "chevron.down").font(.footnote)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .actionSurface(interactive: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("选择月份")
-            }
-            SummaryRow(summary: summary)
-        }
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 18)
-        .background(Palette.group, in: .rect(cornerRadius: 24))
     }
 
     private var menu: some View {
         VStack(spacing: 0) {
+            link("我的空间", "person.crop.rectangle", .space).accessibilityIdentifier("profileSpace")
             link("训练记录", "calendar", .history).accessibilityIdentifier("profileHistory")
             link("我的计划", "square.stack.3d.up", .week)
             link("饮食记录", "fork.knife", .meals)
@@ -137,45 +99,29 @@ struct ProfileView: View {
 
 private struct ProfileShowcase: View {
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.profileBadges) private var badges
+    @Environment(FrontendSession.self) private var session
 
     var body: some View {
+        let preview = BadgeStack(badges: badges.featured(for: session.badgeDisplay))
         let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             window("我的形象") {
-                // 留给角色模型的空间。阴影仅标示角色将来的落脚位置。
-                Ellipse()
-                    .fill(.primary.opacity(0.12))
-                    .frame(height: 8)
-                    .blur(radius: 6)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 28)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                MochiStage { MochiPortrait() }.padding(.bottom, 6)
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("我的形象")
+            .accessibilityValue("墨驰")
             .accessibilityIdentifier("profileAvatarSlot")
 
             NavigationLink(value: PhoneRoute.badges) {
                 window("我的徽章", navigates: true) {
-                    GeometryReader { proxy in
-                        let edge = min(proxy.size.width * 0.51, proxy.size.height)
-                        ZStack {
-                            ForEach(ProfileBadge.featured.indices, id: \.self) { index in
-                                let side: CGFloat = index == 0 ? 0 : index == 1 ? -1 : 1
-                                let badge = ProfileBadge.featured[index]
-                                BadgeArt(badge: badge)
-                                    .frame(width: edge * (side == 0 ? 1 : 0.82))
-                                    .rotationEffect(.degrees(side * 9))
-                                    .offset(x: side * proxy.size.width * 0.265)
-                                    .zIndex(side == 0 ? 1 : 0)
-                            }
-                        }
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                    }
-                    .padding(.bottom, 8)
+                    preview.padding(.bottom, 8)
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("我的徽章")
+            .accessibilityValue("\(preview.description)，已获得 \(badges.earnedCount) 枚普通徽章，共 \(BadgeCollection.regular.count) 枚")
             .accessibilityHint("打开徽章库")
             .accessibilityIdentifier("profileBadges")
         }

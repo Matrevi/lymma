@@ -1,6 +1,5 @@
 import SwiftUI
 import PhotosUI
-import ImageIO
 import AVFoundation
 
 struct MealPhotos: View {
@@ -66,7 +65,7 @@ struct MealPhotos: View {
             for item in selected.prefix(remaining) {
                 let source = try? await item.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
-                if let source, let data = await MealImageData.thumbnail(source) {
+                if let source, let data = await LocalPhotoData.thumbnail(source) {
                     guard !Task.isCancelled else { return }
                     withAnimation(motion) { photos.append(MealAttachment(data: data)) }
                 } else { failed = true }
@@ -90,7 +89,7 @@ struct MealPhotos: View {
             .preferredColorScheme(.dark)
         }
         .fullScreenCover(isPresented: $takingPhoto) {
-            MealCapture { captured in
+            PhotoCapture { captured in
                 let size = captured.size
                 guard remaining > 0, max(size.width, size.height) > 0 else { failed = true; return }
                 let factor = min(1200 / max(size.width, size.height), 1)
@@ -143,49 +142,5 @@ struct MealPhotos: View {
             takingPhoto = true
         }
         #endif
-    }
-}
-
-private enum MealImageData {
-    nonisolated static func thumbnail(_ data: Data) async -> Data? {
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                       kCGImageSourceCreateThumbnailWithTransform: true,
-                       kCGImageSourceThumbnailMaxPixelSize: 1200] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        let result = NSMutableData()
-        guard let encoder = CGImageDestinationCreateWithData(result, "public.jpeg" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(encoder, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        return CGImageDestinationFinalize(encoder) ? result as Data : nil
-    }
-}
-
-private struct MealCapture: UIViewControllerRepresentable {
-    let onPhoto: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let camera = UIImagePickerController()
-        camera.sourceType = .camera
-        camera.cameraCaptureMode = .photo
-        camera.delegate = context.coordinator
-        return camera
-    }
-
-    func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let capture: MealCapture
-        init(_ capture: MealCapture) { self.capture = capture }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { capture.dismiss() }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { capture.onPhoto(image) }
-            capture.dismiss()
-        }
     }
 }

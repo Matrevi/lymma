@@ -168,6 +168,7 @@ final class FrontendSession {
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
         preferences = PhonePreferences.load(from: defaults)
+        badgeDisplay = BadgeDisplay.load(from: defaults)
         waterPlan = HydrationPlan.load(from: defaults)
         if let data = defaults?.data(forKey: Self.goalsKey),
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
@@ -190,6 +191,9 @@ final class FrontendSession {
     var plans: [Date: [PlanEntry]] = [:]
     var energy = EnergyReading.sample
     var nickname = "林一"
+    var badgeDisplay: BadgeDisplay {
+        didSet { badgeDisplay.save(to: defaults) }
+    }
     var outfit = "经典黑"
     var posts = CommunityPost.samples
     var followedAuthors: Set<PostAuthor> = [.ye, .ji, .chen]
@@ -204,6 +208,6 @@ final class FrontendSession {
 }
 
 enum PhoneRoute: Hashable {
-    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges
+    case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
 }

@@ -16,6 +16,43 @@ final class HomeOverviewUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, digits)
     }
 
+    @MainActor func testMochiRotationAndReturn() {
+        let app = launch()
+        let figure = app.descendants(matching: .any)["homeMochi"].firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
+        func waitForFront() -> Bool {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "正面"), object: figure)
+            return XCTWaiter.wait(for: [ready], timeout: 20) == .completed
+        }
+        XCTAssertTrue(waitForFront())
+        XCTAssertLessThanOrEqual(figure.frame.maxY, app.descendants(matching: .any)["energyReading"].frame.minY)
+        func capture(_ label: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = "Lymma-" + label
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        capture("home")
+        func turn(_ fraction: CGFloat) {
+            let origin = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.48))
+            let end = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.8 - fraction, dy: 0.48))
+            origin.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        turn(0.25)
+        XCTAssertTrue((figure.value as? String)?.contains("侧面") == true)
+        capture("mochi-side")
+        turn(0.25)
+        XCTAssertEqual(figure.value as? String, "背面")
+        capture("mochi-back")
+        figure.tap()
+        XCTAssertEqual(figure.value as? String, "正面")
+        XCTAssertTrue(app.buttons["startWorkout"].isHittable)
+        app.tabBars.buttons["我的"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["profileAvatarSlot"].firstMatch.waitForExistence(timeout: 5))
+        app.tabBars.buttons["首页"].tap()
+        XCTAssertTrue(waitForFront())
+    }
+
     @MainActor func testEnergyAndPlanGoals() {
         let app = launch()
         XCTAssertFalse(app.staticTexts["站姿提踵"].exists)

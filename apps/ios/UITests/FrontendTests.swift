@@ -435,6 +435,35 @@ final class FrontendTests: XCTestCase {
         XCTAssertEqual(card.frame.minY, before, accuracy: 3)
     }
 
+    @MainActor func testTrainingYear() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["我的"].tap()
+        let year = Calendar(identifier: .gregorian).component(.year, from: Date.now) - 1
+        let picker = app.buttons["trainingYearPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["trainingYearTotal"].label, "已自律 0 天")
+        let chart = app.buttons["trainingYearChart"]
+        XCTAssertTrue(chart.isHittable)
+        XCTAssertGreaterThanOrEqual(chart.frame.height, 44)
+        XCTAssertGreaterThan(chart.frame.width, 4 * chart.frame.height)
+        picker.tap()
+        let previous = app.buttons["\(year) 年"].firstMatch
+        XCTAssertTrue(previous.waitForExistence(timeout: 4))
+        previous.tap()
+        XCTAssertEqual(picker.value as? String, "\(year) 年")
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).tap()
+        let month = app.buttons["trainingMonthPicker"]
+        XCTAssertTrue(month.waitForExistence(timeout: 4))
+        XCTAssertTrue(month.label.contains("1 月"))
+        month.tap()
+        app.buttons["3 月"].firstMatch.tap()
+        XCTAssertTrue(month.label.contains("3 月"))
+        app.buttons["closeTrainingMonth"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 4))
+        XCTAssertEqual(picker.value as? String, "\(year) 年")
+    }
+
     @MainActor func testProfileShowcase() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
@@ -449,6 +478,7 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(identity.isHittable)
         XCTAssertLessThan(identity.frame.maxY, slot.frame.minY)
         XCTAssertEqual(slot.label, "我的形象")
+        XCTAssertEqual(slot.value as? String, "墨驰")
         XCTAssertFalse(app.buttons["我的形象"].exists)
         XCTAssertEqual(slot.frame.width, slot.frame.height, accuracy: 1)
         XCTAssertEqual(badges.frame.width, badges.frame.height, accuracy: 1)
@@ -464,28 +494,181 @@ final class FrontendTests: XCTestCase {
         badges.tap()
         XCTAssertTrue(app.navigationBars["徽章库"].waitForExistence(timeout: 4))
         capture(app, "badges")
-        for title in ["初露锋芒", "冲过终点"] {
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-'"))
+        XCTAssertEqual(tiles.element(boundBy: 0).label, "一键开燃")
+        XCTAssertEqual(tiles.element(boundBy: 3).label, "破风玩家")
+        XCTAssertEqual(tiles.element(boundBy: 4).label, "心跳打碟机")
+        for (title, state, condition, shot) in [
+            ("一键开燃", "已获得", "首次单次训练满 5 分钟", "badge"),
+            ("心跳打碟机", "未获得", "累计完成 300 次开合跳", "badge-locked"),
+            ("六边形战马", "未获得", "累计至少 30 个有效训练日\n且完成至少 5 种不同的训练动作", "badge-dual")
+        ] {
             let tile = app.buttons[title]
             for _ in 0..<10 {
                 if tile.exists && tile.isHittable { break }
                 app.swipeUp()
             }
             XCTAssertTrue(tile.isHittable)
+            XCTAssertEqual(tile.value as? String, state)
             XCTAssertGreaterThanOrEqual(tile.frame.height, 44)
             tile.tap()
             let close = app.buttons["closeBadge"]
             XCTAssertTrue(close.waitForExistence(timeout: 4))
             XCTAssertTrue(app.staticTexts[title].exists)
-            if title == "初露锋芒" { capture(app, "badge") }
+            XCTAssertTrue(app.staticTexts["解锁条件"].exists)
+            XCTAssertTrue(app.staticTexts[condition].exists)
+            XCTAssertTrue(app.staticTexts[state].exists)
+            capture(app, shot)
+            if title == "心跳打碟机" {
+                XCTAssertTrue(app.staticTexts["已完成 180 次，目标 300 次"].exists)
+            } else if title == "六边形战马" {
+                XCTAssertTrue(app.staticTexts["已完成 16 天，目标 30 天"].exists)
+                XCTAssertTrue(app.staticTexts["已完成 4 种动作，目标 5 种动作"].exists)
+            }
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 4))
             XCTAssertTrue(tile.isHittable)
         }
+        XCTAssertFalse(app.buttons["马力全开"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         let settings = app.buttons["profileSettings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 4))
         settings.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 4))
+    }
+
+    @MainActor func testProfileSpace() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["我的"].tap()
+        let space = app.buttons["profileSpace"]
+        let history = app.buttons["profileHistory"]
+        XCTAssertTrue(space.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(space.frame.maxY, history.frame.minY + 1)
+        func dismissChoices() {
+            let cancel = app.buttons["取消"].firstMatch
+            if cancel.exists { cancel.tap() }
+            else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.76)).tap() }
+        }
+        let avatar = app.buttons["profileIdentity"]
+        XCTAssertEqual(avatar.label, "查看头像")
+        XCTAssertLessThan(avatar.frame.maxX, app.buttons["profileNickname"].frame.minX)
+        avatar.tap()
+        XCTAssertTrue(app.buttons["拍照"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["从相册选择"].exists)
+        XCTAssertTrue(app.buttons["saveAvatar"].isHittable)
+        XCTAssertTrue(app.buttons["closeAvatar"].isHittable)
+        XCTAssertFalse(app.alerts["编辑昵称"].exists)
+        capture(app, "avatar")
+        #if targetEnvironment(simulator)
+        app.buttons["拍照"].firstMatch.tap()
+        let unavailable = app.alerts["无法使用相机"]
+        XCTAssertTrue(unavailable.waitForExistence(timeout: 4))
+        unavailable.buttons["取消"].firstMatch.tap()
+        #endif
+        app.buttons["closeAvatar"].tap()
+        app.buttons["profileNickname"].tap()
+        XCTAssertTrue(app.alerts["编辑昵称"].waitForExistence(timeout: 4))
+        app.alerts.buttons["取消"].tap()
+        space.tap()
+        let cover = app.buttons["spaceCover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        let accountTab = app.tabBars.buttons["我的"]
+        XCTAssertFalse(accountTab.exists && accountTab.isHittable)
+        let signature = app.buttons["spaceSignature"]
+        XCTAssertTrue(signature.isHittable)
+        let middle = app.buttons["spaceBadge-9"]
+        XCTAssertTrue(middle.waitForExistence(timeout: 4))
+        XCTAssertEqual(middle.frame.midX, app.frame.midX, accuracy: 2)
+        capture(app, "space")
+        cover.tap()
+        XCTAssertTrue(app.buttons["从相册选择"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["拍照"].exists)
+        dismissChoices()
+        app.buttons["spaceAvatar"].tap()
+        XCTAssertTrue(app.buttons["拍照"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["saveAvatar"].exists)
+        app.buttons["closeAvatar"].tap()
+
+        let original = signature.value as? String
+        signature.tap()
+        let field = app.descendants(matching: .any)["signatureText"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        app.typeText("7")
+        app.buttons["cancelSignature"].tap()
+        XCTAssertTrue(signature.waitForExistence(timeout: 4))
+        XCTAssertEqual(signature.value as? String, original)
+        signature.tap()
+        field.tap()
+        app.typeText("8")
+        app.buttons["applySignature"].tap()
+        XCTAssertTrue(signature.waitForExistence(timeout: 4))
+        XCTAssertTrue((signature.value as? String)?.contains("8") == true)
+        middle.tap()
+        XCTAssertTrue(app.staticTexts["累计跑步 20 公里"].waitForExistence(timeout: 4))
+        app.buttons["closeBadge"].tap()
+        app.buttons["spaceBadgeDisplay"].tap()
+        app.segmentedControls.buttons["自选"].tap()
+        app.buttons["removeBadge-9"].tap()
+        app.buttons["applyBadgeDisplay"].tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        XCTAssertFalse(middle.exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        let card = app.buttons["profileBadges"]
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        XCTAssertTrue((card.value as? String)?.hasPrefix("核心锁定、三刷玩家") == true)
+    }
+
+    @MainActor func testProfileBadgeDisplay() {
+        let app = launch()
+        app.tabBars.buttons["我的"].tap()
+        let card = app.buttons["profileBadges"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let automatic = "破风玩家、核心锁定、三刷玩家"
+        XCTAssertTrue((card.value as? String)?.hasPrefix(automatic) == true)
+        card.tap()
+        let edit = app.buttons["editBadgeDisplay"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 4))
+        edit.tap()
+        let preview = app.descendants(matching: .any)["badgeDisplayPreview"].firstMatch
+        let apply = app.buttons["applyBadgeDisplay"]
+        let cancel = app.buttons["cancelBadgeDisplay"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        XCTAssertEqual(preview.value as? String, automatic)
+        capture(app, "badge-auto")
+        app.segmentedControls.buttons["自选"].tap()
+        let add = app.buttons["addBadge-1"]
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        XCTAssertFalse(add.isEnabled)
+        XCTAssertFalse(app.buttons["addBadge-3"].exists)
+        capture(app, "badge-display")
+        app.buttons["removeBadge-9"].tap()
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        add.tap()
+        let custom = "核心锁定、三刷玩家、一键开燃"
+        XCTAssertTrue(app.buttons["removeBadge-1"].waitForExistence(timeout: 3))
+        XCTAssertEqual(preview.value as? String, custom)
+        apply.tap()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 4))
+        app.navigationBars["徽章库"].buttons.firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        XCTAssertTrue((card.value as? String)?.hasPrefix(custom) == true)
+        card.tap()
+        edit.tap()
+        app.segmentedControls.buttons["自动"].tap()
+        XCTAssertEqual(preview.value as? String, automatic)
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
+        edit.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        XCTAssertEqual(preview.value as? String, custom)
+        app.segmentedControls.buttons["自动"].tap()
+        apply.tap()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 4))
+        app.navigationBars["徽章库"].buttons.firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        XCTAssertTrue((card.value as? String)?.hasPrefix(automatic) == true)
     }
 
     @MainActor func testCommunityAndProfile() {
