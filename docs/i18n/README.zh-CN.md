@@ -13,7 +13,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>用 iPhone 规划训练和三餐，Apple Watch 计时。</strong></p>
+<p align="center"><strong>在 iPhone 上和墨驰聊聊今天怎么练，用 Apple&nbsp;Watch 记录每一组和每一公里。</strong></p>
 
 <p align="center">
   <a href="../../packages/training-core/README.md"><img src="../../assets/badges/badge-swift.svg" alt="Swift 6"></a>
@@ -27,25 +27,68 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/media/lymma-iphone-interactions.mp4"><strong>▶ 29 秒演示</strong></a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ 小屋的一天</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="../../DESIGN.md">设计规范</a> ·
-  <a href="../../CONTRIBUTING.md">参与贡献</a>
+  <a href="../../DESIGN.md">设计</a> ·
+  <a href="../../CONTRIBUTING.md">贡献</a>
 </p>
 
 <picture>
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Lymma 的五个 iPhone 主页，首页居中，两侧展示运动、社群、饮食和「我的」">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="墨驰跑过山间田径场，iPhone 展示运动首页，Apple Watch 显示第 3 组第 8 次">
 </picture>
 
 <p align="center">
-  <sub>iPhone 模拟器截图 · 简体中文界面 · 合成记录与 AI 生成配图<br><a href="../../assets/previews/lymma-iphone/lymma-overview-light.jpg">浅色全览</a> / <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">深色全览</a></sub>
+  <sub>简体中文界面 · <a href="#iphone">iPhone</a> 测试截图与录屏帧 · <a href="#apple-watch">Apple&nbsp;Watch</a> 静态预览 · 合成数据与 AI 配图</sub>
 </p>
 
+## iPhone
+
+「今天只有 20 分钟，怎么练？」在「运动」里给墨驰发消息，或按住麦克风说话。点「开练」开始训练，到「健康」查看训练日历和三餐，再去「社交」看看跑友的训练分享。
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-iphone/lymma-tour.jpg" width="100%" alt="墨驰留言、训练日历、香煎三文鱼菜谱和社交推荐">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-iphone/lymma-mochi-home.png">运动首页</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-read.png">留言</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-chat.png">对话</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-schedule.png">每日提醒</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-sport-calendar.png">训练日历</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-health.jpg">健康</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-food-recipe.png">菜谱</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-social.jpg">社交</a></sub>
+</p>
+
+**记下第一组深蹲。** 登录后，在「健康 → 运动详情」手动记录徒手深蹲，核对次数再保存。下次打开「社交 → 头像 → 训练记录」就能回看。高抬腿模拟计次仅供预览。
+
+## Apple Watch
+
+选「力量训练」，抬腕就能看见组数和次数。点「完成本组」，表盘边缘的进度环会显示还要休息多久。选「跑步」时，可以查看距离、配速和目标进度。
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-watch/lymma-watch-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-watch/lymma-watch-tour.jpg" width="100%" alt="Apple Watch 的四个界面，依次为训练选择、准备、剩余 42 秒的组间休息和跑步进度">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-watch/lymma-watch-start.png">开始</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-ready.png">准备</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-lift.png">力量计次</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-rest.png">组间休息</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-run.png">跑步</a></sub>
+</p>
+
+以上腕表画面由 SwiftUI 组件和示例读数生成。训练结束后，可以在手表上回看本地历史。写入 Apple 健康需要授权，发往 iPhone 的记录可能仍在排队。
+
 <details>
-<summary>查看全部 iPhone 页面</summary>
+<summary>历史图集 · 旧版 iPhone 五栏界面与操作录屏</summary>
+
+[▶ 29 秒演示](../../assets/media/lymma-iphone-interactions.mp4) · [浅色概览](../../assets/previews/lymma-iphone/lymma-overview-light.jpg) · [深色概览](../../assets/previews/lymma-iphone/lymma-overview-dark.jpg)
 
 - **五个主页**　[首页](../../assets/previews/lymma-iphone/lymma-home-light.png) · [运动](../../assets/previews/lymma-iphone/lymma-library.png) · [饮食](../../assets/previews/lymma-iphone/lymma-nutrition.png) · [社群](../../assets/previews/lymma-iphone/lymma-community.png) · [我的](../../assets/previews/lymma-iphone/lymma-profile.png)
 - **运动**　[有氧筛选](../../assets/previews/lymma-iphone/lymma-cardio.png) · [训练计划车](../../assets/previews/lymma-iphone/lymma-library-end.png) · [模拟计次](../../assets/previews/lymma-iphone/lymma-camera.png) · [核对次数](../../assets/previews/lymma-iphone/lymma-review.png)
@@ -56,40 +99,20 @@
 
 </details>
 
-## 从第一组开始
-
-<img align="right" src="../../assets/previews/lymma-watch-timer.png" width="112" alt="Apple Watch 模拟器中的计时界面，提供暂停和结束操作">
-
-**排好一周的训练。** 在[运动](../../assets/previews/lymma-iphone/lymma-library.png)的「周计划 → 训练目标」里设定每周练几天。把跳绳和徒手深蹲加入训练计划车，再回到[首页](../../assets/previews/lymma-iphone/lymma-home-light.png)查看今日计划。
-
-**抬腕计时。** 在 Apple Watch 上开始计时，组间休息时暂停，下一组再继续。确认结束后，计时归零。
-
-**记下一组深蹲。** 在「手动记录」选择徒手深蹲，确认次数后点「保存这一组」，就能在 iPhone 上回看。高抬腿的[模拟计次](../../assets/previews/lymma-iphone/lymma-camera.png)和[次数核对](../../assets/previews/lymma-iphone/lymma-review.png)只供体验，不写入日记。
-
-> 手表目前只支持前台计时，尚未接入心率、Apple 健康或 iPhone 同步。
-
-## 练完之后
-
-**准备两人份的晚餐。** 从 24 道菜谱中选出[香煎三文鱼](../../assets/previews/lymma-iphone/lymma-food-recipe.png)，把晚餐改成两份，[采购清单](../../assets/previews/lymma-iphone/lymma-food-basket.png)就会列出 300 克三文鱼柳。确认用餐后，[今日摄入](../../assets/previews/lymma-iphone/lymma-nutrition.png)才会更新。
-
-**看看别人怎么练。** 在[社群](../../assets/previews/lymma-iphone/lymma-community.png)读读[小禾第一次不停下来跑完 5 公里](../../assets/previews/lymma-iphone/lymma-post-run.png)的经历，逛逛攀岩圈，再到[「我的」](../../assets/previews/lymma-iphone/lymma-profile.png)翻开[徽章库](../../assets/previews/lymma-iphone/lymma-badges.png)。
-
-> 餐食记录和社群互动只在本次使用中保留，帖子不会发布到网上。
-
 ## 快速开始
 
-使用支持 Swift 6 的 Xcode，在仓库根目录打开工程。模拟器无需配置签名团队，也无需启动 Docker 或后端服务。
+使用支持 Swift 6 的 Xcode，在仓库根目录打开工程。按[真机启动说明](../../apps/README.md)设置本机签名。基础体验无需启动 Docker 或模型服务。
 
 ```sh
 open apps/lymma.xcodeproj
 ```
 
-| 模拟器 | Xcode 方案 |
+| 真机 | Xcode 方案 |
 | --- | --- |
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-选择方案和模拟器，按 <kbd>⌘R</kbd> 运行，按 <kbd>⌘U</kbd> 测试。要检查仓库，请在根目录执行 `make check`。
+先选择已连接的 iPhone，再用配对的 Apple Watch 运行手表方案。按 <kbd>⌘R</kbd> 运行，按 <kbd>⌘U</kbd> 测试。仓库检查使用 `make check`。
 
 ## 开发与贡献
 

@@ -13,7 +13,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Planifica tus entrenamientos y comidas en el iPhone. Mide el tiempo con el Apple Watch.</strong></p>
+<p align="center"><strong>Planifica tu entrenamiento con Mochi en el iPhone. Registra tus series y carreras con el Apple&nbsp;Watch.</strong></p>
 
 <p align="center">
   <a href="../../packages/training-core/README.md"><img src="../../assets/badges/badge-swift.svg" alt="Swift 6"></a>
@@ -27,9 +27,9 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/media/lymma-iphone-interactions.mp4"><strong>▶ Demo de 29 segundos</strong></a> ·
-  <a href="#inicio-rápido">Inicio rápido</a> ·
-  <a href="../../DESIGN.md">Guía de diseño</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ La habitación de Mochi</strong></a> ·
+  <a href="#inicio-rápido">Inicio&nbsp;rápido</a> ·
+  <a href="../../DESIGN.md">Diseño</a> ·
   <a href="../../CONTRIBUTING.md">Contribuir</a>
 </p>
 
@@ -37,15 +37,58 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Las cinco pantallas de Lymma en el iPhone, con Inicio en el centro y Entrenamiento, Comunidad, Comidas y Perfil a los lados">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Mochi corre junto al iPhone con la pantalla de entrenamiento y al Apple Watch que muestra la octava repetición de la tercera serie">
 </picture>
 
 <p align="center">
-  <sub>Simulador de iPhone · Interfaz en chino simplificado · Datos de ejemplo y fotos generadas por IA<br><a href="../../assets/previews/lymma-iphone/lymma-overview-light.jpg">Modo claro</a> / <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">Modo oscuro</a></sub>
+  <sub>Interfaz en chino simplificado · Capturas de pruebas del <a href="#iphone">iPhone</a> · Vistas estáticas del <a href="#apple-watch">Apple&nbsp;Watch</a> · Datos de ejemplo e imágenes generadas por IA</sub>
 </p>
 
+## iPhone
+
+«Hoy tengo 20 minutos. ¿Qué puedo hacer?» Escribe a Mochi o mantén pulsado el micrófono para hablar en chino. Empieza a entrenar desde ahí, consulta el calendario y las comidas en Salud o busca ideas para correr en la pestaña Social.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-iphone/lymma-tour.jpg" width="100%" alt="Mensaje de Mochi, calendario de entrenamiento, receta de salmón a la plancha y publicaciones recomendadas">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-iphone/lymma-mochi-home.png">Entrenamiento</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-read.png">Mensaje</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-chat.png">Chat</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-mochi-schedule.png">Recordatorios</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-sport-calendar.png">Calendario</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-health.jpg">Salud</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-food-recipe.png">Receta</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-v3-social.jpg">Social</a></sub>
+</p>
+
+**Registra tu primera serie.** Inicia sesión, abre Salud → Detalles del entrenamiento y anota las sentadillas sin peso. Revisa las repeticiones y guarda la serie. Podrás consultarla en Social → Perfil → Historial de entrenamiento. El recuento simulado de elevaciones de rodillas es solo una demostración.
+
+## Apple Watch
+
+Elige fuerza para ver la serie y las repeticiones. Al terminar la serie, un anillo en el borde de la pantalla indica cuánto descanso te queda. Al correr puedes consultar la distancia, el ritmo y el progreso hacia tu meta.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-watch/lymma-watch-tour-compact.jpg">
+  <img src="../../assets/previews/lymma-watch/lymma-watch-tour.jpg" width="100%" alt="Selección de entrenamiento, preparación, descanso de 42 segundos y progreso de la carrera en el Apple Watch">
+</picture>
+
+<p align="center">
+  <sub><a href="../../assets/previews/lymma-watch/lymma-watch-start.png">Inicio</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-ready.png">Preparación</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-lift.png">Repeticiones</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-rest.png">Descanso</a> ·
+  <a href="../../assets/previews/lymma-watch/lymma-watch-run.png">Carrera</a></sub>
+</p>
+
+Las vistas del reloj se han creado con SwiftUI y datos de ejemplo. Puedes consultar el historial en el reloj. Guardar datos en Salud de Apple requiere permiso y la transferencia al iPhone puede quedar en cola.
+
 <details>
-<summary>Ver todas las pantallas del iPhone</summary>
+<summary>Archivo · Interfaz anterior del iPhone con cinco pestañas y vídeo de uso</summary>
+
+[▶ Demo de 29 segundos](../../assets/media/lymma-iphone-interactions.mp4) · [Modo claro](../../assets/previews/lymma-iphone/lymma-overview-light.jpg) · [Modo oscuro](../../assets/previews/lymma-iphone/lymma-overview-dark.jpg)
 
 - **Pantallas principales**　[Inicio](../../assets/previews/lymma-iphone/lymma-home-light.png) · [Entrenamiento](../../assets/previews/lymma-iphone/lymma-library.png) · [Comidas](../../assets/previews/lymma-iphone/lymma-nutrition.png) · [Comunidad](../../assets/previews/lymma-iphone/lymma-community.png) · [Perfil](../../assets/previews/lymma-iphone/lymma-profile.png)
 - **Entrenamiento**　[Cardio](../../assets/previews/lymma-iphone/lymma-cardio.png) · [Plan de entrenamiento](../../assets/previews/lymma-iphone/lymma-library-end.png) · [Contador simulado](../../assets/previews/lymma-iphone/lymma-camera.png) · [Revisión de repeticiones](../../assets/previews/lymma-iphone/lymma-review.png)
@@ -56,40 +99,20 @@
 
 </details>
 
-## Tu primer entrenamiento
-
-<img align="right" src="../../assets/previews/lymma-watch-timer.png" width="112" alt="Cronómetro en marcha con los botones de pausa y fin en el simulador de Apple Watch">
-
-**Organiza la semana.** En el plan semanal de [Entrenamiento](../../assets/previews/lymma-iphone/lymma-library.png), elige cuántos días quieres entrenar. Añade saltos a la comba y sentadillas sin peso. Consulta el plan de hoy en la [pantalla de inicio](../../assets/previews/lymma-iphone/lymma-home-light.png).
-
-**Cronometra una serie.** Inicia el cronómetro en el Apple Watch, páusalo durante los descansos y reanúdalo en la siguiente serie. Al confirmar el final, vuelve a cero.
-
-**Registra una serie.** Anota a mano las sentadillas sin peso, confirma las repeticiones y guarda la serie en el iPhone. Con las elevaciones de rodillas puedes probar el [contador simulado](../../assets/previews/lymma-iphone/lymma-camera.png) y [revisar la cifra](../../assets/previews/lymma-iphone/lymma-review.png) sin guardar la serie.
-
-> El cronómetro solo funciona en primer plano. Aún no se han integrado la medición de la frecuencia cardiaca, Salud de Apple ni la sincronización con el iPhone.
-
-## Después de entrenar
-
-**Una cena para dos.** Elige el [salmón a la plancha](../../assets/previews/lymma-iphone/lymma-food-recipe.png) entre las 24 recetas y ajusta la cena a dos raciones. La [lista de la compra](../../assets/previews/lymma-iphone/lymma-food-basket.png) incluirá 300 g de salmón. La [ingesta del día](../../assets/previews/lymma-iphone/lymma-nutrition.png) solo cambia cuando confirmas la comida.
-
-**Los primeros 5 km.** En la [comunidad](../../assets/previews/lymma-iphone/lymma-community.png) puedes leer [cómo fue correr 5 km sin parar por primera vez](../../assets/previews/lymma-iphone/lymma-post-run.png) y visitar el grupo de escalada. Abre la [colección de insignias](../../assets/previews/lymma-iphone/lymma-badges.png) desde tu [perfil](../../assets/previews/lymma-iphone/lymma-profile.png).
-
-> Las comidas y la actividad en la comunidad solo se conservan durante la sesión. Las publicaciones se quedan en el dispositivo.
-
 ## Inicio rápido
 
-Abre el proyecto desde la raíz del repositorio con una versión de Xcode compatible con Swift 6. Para usar los simuladores no necesitas configurar la firma ni iniciar Docker o un servidor.
+Abre el proyecto desde la raíz del repositorio en Xcode con Swift 6. Sigue la [guía de configuración](../../apps/README.md) para configurar la firma local. Las funciones básicas se ejecutan sin Docker ni servidor de modelos.
 
 ```sh
 open apps/lymma.xcodeproj
 ```
 
-| Simulador | Esquema |
+| Dispositivo | Esquema |
 | --- | --- |
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-Elige el esquema y el simulador. Pulsa <kbd>⌘R</kbd> para ejecutar la app o <kbd>⌘U</kbd> para lanzar las pruebas. Ejecuta `make check` en la raíz del repositorio para verificarlo.
+Selecciona primero el iPhone conectado y después el esquema del Apple Watch enlazado. Pulsa <kbd>⌘R</kbd> para ejecutar o <kbd>⌘U</kbd> para probar. Usa `make check` para verificar el repositorio.
 
 ## Cómo contribuir
 

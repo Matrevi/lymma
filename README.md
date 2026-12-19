@@ -13,7 +13,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Plan workouts and meals on iPhone. Time each set on Apple Watch.</strong></p>
+<p align="center"><strong>Plan your workout with Mochi on iPhone. Track sets and runs on Apple&nbsp;Watch.</strong></p>
 
 <p align="center">
   <a href="packages/training-core/README.md"><img src="assets/badges/badge-swift.svg" alt="Swift 6"></a>
@@ -27,9 +27,9 @@
 </p>
 
 <p align="center">
-  <a href="assets/media/lymma-iphone-interactions.mp4"><strong>▶ 29-second demo</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="DESIGN.md">Design guide</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ Mochi’s room</strong></a> ·
+  <a href="#quick-start">Quick&nbsp;start</a> ·
+  <a href="DESIGN.md">Design</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
@@ -37,15 +37,58 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Lymma on iPhone with Home in the center, flanked by Training, Community, Meals and Profile">
+  <img src="assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Mochi runs beside the iPhone workout screen and an Apple Watch showing rep 8 of set 3">
 </picture>
 
 <p align="center">
-  <sub>iPhone simulator · Simplified Chinese UI · Sample data and AI-generated photos<br><a href="assets/previews/lymma-iphone/lymma-overview-light.jpg">Light mode</a> / <a href="assets/previews/lymma-iphone/lymma-overview-dark.jpg">Dark mode</a></sub>
+  <sub>Simplified Chinese UI · <a href="#iphone">iPhone</a> test captures · Static <a href="#apple-watch">Apple&nbsp;Watch</a> previews · Sample data and AI-generated photos</sub>
 </p>
 
+## iPhone
+
+“I have 20 minutes. What can I fit in?” Type a message to Mochi or hold the microphone to talk in Chinese. Start a workout from the same screen, check your calendar and meals in Health, or browse the Social feed for running ideas.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/previews/lymma-iphone/lymma-tour-compact.jpg">
+  <img src="assets/previews/lymma-iphone/lymma-tour.jpg" width="100%" alt="A message from Mochi, the training calendar, a pan-seared salmon recipe and the Social feed">
+</picture>
+
+<p align="center">
+  <sub><a href="assets/previews/lymma-iphone/lymma-mochi-home.png">Workout</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-mochi-read.png">Message</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-mochi-chat.png">Chat</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-mochi-schedule.png">Reminders</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-sport-calendar.png">Calendar</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-v3-health.jpg">Health</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-food-recipe.png">Recipe</a> ·
+  <a href="assets/previews/lymma-iphone/lymma-v3-social.jpg">Social</a></sub>
+</p>
+
+**Log your first set.** Sign in, open Health → Workout details and enter a set of bodyweight squats. Check the count and save it. Find it again under Social → Profile → Training history. The high-knees counting demo is preview only.
+
+## Apple Watch
+
+Choose strength training to see the current set and rep. Finish a set and a ring around the display counts down your rest. On a run, glance at your distance, pace and progress toward your goal.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/previews/lymma-watch/lymma-watch-tour-compact.jpg">
+  <img src="assets/previews/lymma-watch/lymma-watch-tour.jpg" width="100%" alt="Apple Watch workout selection, ready screen, a 42-second rest countdown and running progress">
+</picture>
+
+<p align="center">
+  <sub><a href="assets/previews/lymma-watch/lymma-watch-start.png">Start</a> ·
+  <a href="assets/previews/lymma-watch/lymma-watch-ready.png">Ready</a> ·
+  <a href="assets/previews/lymma-watch/lymma-watch-lift.png">Reps</a> ·
+  <a href="assets/previews/lymma-watch/lymma-watch-rest.png">Rest</a> ·
+  <a href="assets/previews/lymma-watch/lymma-watch-run.png">Run</a></sub>
+</p>
+
+The watch previews use SwiftUI views with sample readings. You can review your history on the watch. Saving to Apple Health requires permission, and transfers to iPhone may be queued.
+
 <details>
-<summary>Explore all iPhone screens</summary>
+<summary>Archive · Earlier five-tab iPhone interface and walkthrough</summary>
+
+[▶ 29-second demo](assets/media/lymma-iphone-interactions.mp4) · [Light overview](assets/previews/lymma-iphone/lymma-overview-light.jpg) · [Dark overview](assets/previews/lymma-iphone/lymma-overview-dark.jpg)
 
 - **Overview**　[Home](assets/previews/lymma-iphone/lymma-home-light.png) · [Training](assets/previews/lymma-iphone/lymma-library.png) · [Meals](assets/previews/lymma-iphone/lymma-nutrition.png) · [Community](assets/previews/lymma-iphone/lymma-community.png) · [Profile](assets/previews/lymma-iphone/lymma-profile.png)
 - **Training**　[Cardio](assets/previews/lymma-iphone/lymma-cardio.png) · [Workout planner](assets/previews/lymma-iphone/lymma-library-end.png) · [Rep counter](assets/previews/lymma-iphone/lymma-camera.png) · [Rep review](assets/previews/lymma-iphone/lymma-review.png)
@@ -56,40 +99,20 @@
 
 </details>
 
-## Your first workout
-
-<img align="right" src="assets/previews/lymma-watch-timer.png" width="112" alt="The running timer with pause and end controls in the Apple Watch simulator">
-
-**Plan the week.** Open Weekly Plan in [Training](assets/previews/lymma-iphone/lymma-library.png) to set your weekly goal. Add jump rope and bodyweight squats, then check today’s plan on the [home screen](assets/previews/lymma-iphone/lymma-home-light.png).
-
-**Time a set.** Start the timer on Apple Watch, pause between sets and resume when you’re ready. Confirming the end resets the timer.
-
-**Log your reps.** Enter a set of bodyweight squats by hand, confirm the count and save it on your iPhone. For high knees, you can try the [simulated counter](assets/previews/lymma-iphone/lymma-camera.png) and [review the count](assets/previews/lymma-iphone/lymma-review.png) without adding a log entry.
-
-> The watch timer runs in the foreground. Heart rate, Apple Health and iPhone sync aren’t available yet.
-
-## After training
-
-**Dinner for two.** Pick [pan-seared salmon](assets/previews/lymma-iphone/lymma-food-recipe.png) from 24 recipes. Set dinner to two servings and the [shopping list](assets/previews/lymma-iphone/lymma-food-basket.png) calls for 300 g of salmon. Your [daily intake](assets/previews/lymma-iphone/lymma-nutrition.png) changes only when you confirm the meal.
-
-**A first 5K.** Read [one runner’s account of their first nonstop 5K](assets/previews/lymma-iphone/lymma-post-run.png) in the [community feed](assets/previews/lymma-iphone/lymma-community.png). Visit a climbing circle or open the [badge collection](assets/previews/lymma-iphone/lymma-badges.png) in [Profile](assets/previews/lymma-iphone/lymma-profile.png).
-
-> Meal records and community activity last for one session. Posts stay on your device.
-
 ## Quick start
 
-Open the project from the repository root in Xcode with Swift 6. The simulators work without a signing team, Docker or a backend.
+Open the project from the repository root in Xcode with Swift 6. Follow the [device setup guide](apps/README.md) to configure local signing. The basic workflow runs without Docker or a model server.
 
 ```sh
 open apps/lymma.xcodeproj
 ```
 
-| Simulator | Xcode scheme |
+| Device | Xcode scheme |
 | --- | --- |
 | [iPhone](apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-Select a scheme and simulator, then press <kbd>⌘R</kbd> to run or <kbd>⌘U</kbd> to test. Run `make check` to verify the repository.
+Run the iPhone scheme on a connected device, then the watch scheme on its paired Apple Watch. Press <kbd>⌘R</kbd> to run or <kbd>⌘U</kbd> to test. Run `make check` for repository checks.
 
 ## Contributing
 
