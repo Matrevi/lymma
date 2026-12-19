@@ -498,7 +498,7 @@ struct P4PersonalAgentTests {
                 finishedAt: day,
                 detectedReps: 10
             )
-            _ = try await journal.save(draft, confirmedReps: 10)
+            _ = try await journal.confirm(draft, reps: 10, expectedRevision: 0)
         }
 
         // 写入连续横盘体重记录（71.4 kg），验证投影为 suspected_plateau 且绝不泄露 "71.4"

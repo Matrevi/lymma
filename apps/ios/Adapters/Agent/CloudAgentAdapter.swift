@@ -212,7 +212,6 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             let calendarPlans = Self.mapWireCalendarPlans(wc.calendarPlans ?? [])
             let mealPlans = Self.mapWireMealPlans(wc.mealPlans ?? [])
             let mealSwap = wc.mealSwap.flatMap { Self.mapWireMealPlans([$0]).first } ?? mealPlans.first
-            let kind = DecisionCardKind(rawValue: wc.kind) ?? .planDiff
             let fallbackActionLabel: String = switch kind {
             case .calendarPlan: "确认写入日历"
             case .mealPlan, .mealSwap: "确认写入排餐"
@@ -397,39 +396,6 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             }
         }
         return result
-    }
-
-    private static func mapWireMealPlans(_ wireMeals: [WireMealPlanItem]) -> [AgentMealSwapDraft] {
-        var result: [AgentMealSwapDraft] = []
-        for raw in wireMeals {
-            let rid = (raw.recipeId ?? raw.recipeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rid.isEmpty,
-                  CalendarDayPlan.isValidLocalDateKey(raw.localDate),
-                  let recipe = RecipeSeedCatalog.recipe(for: rid) else { continue }
-            let slot = Self.parseMealSlot(raw.slot) ?? recipe.slot
-            let servings = max(0.5, min(5.0, raw.servings ?? 1.0))
-            result.append(
-                AgentMealSwapDraft(
-                    localDate: raw.localDate,
-                    slot: slot,
-                    recipeID: rid,
-                    servings: servings
-                )
-            )
-        }
-        return result
-    }
-
-    private static func parseMealSlot(_ raw: String?) -> TrainingCore.MealSlot? {
-        guard let raw else { return nil }
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "breakfast", "bf": return .breakfast
-        case "lunch", "lu": return .lunch
-        case "afternoon_refuel", "ar", "snack": return .afternoonRefuel
-        case "dinner", "dn": return .dinner
-        case "late_light_snack", "ls", "late": return .lateLightSnack
-        default: return nil
-        }
     }
 
     private static func mapWireCalendarPlans(_ wireDays: [WireCalendarDay]) -> [CalendarDayPlan] {
