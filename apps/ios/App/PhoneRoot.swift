@@ -74,7 +74,7 @@ struct PhoneRoot: View {
         }
         .environment(session)
         .environment(session.communityChat)
-        .environment(\.profileBadges, session.previewContent ? .preview : (liveBadges ?? .empty))
+        .environment(\.profileBadges, session.profileBadges(live: liveBadges))
         .environment(\.phoneRuntime, session.previewContent ? nil : content.runtime)
         .environment(content.space)
         .environment(account)

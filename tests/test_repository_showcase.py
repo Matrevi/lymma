@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 
-from tools.atomhouse import contract_audit, showcase
+from tools.atomhouse import contract_audit, phone_catalogue, showcase
 
 
 class ShowcaseTests(unittest.TestCase):
@@ -21,6 +21,23 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(7,sum(row['feed']=='following' for row in posts))
         self.assertEqual(len(posts), len({p['cover'] for p in posts}))
         self.assertTrue(all(p['title'] and p['text'] and p['name'] for p in posts))
+
+    def test_offline_account_catalogue_is_separate_from_shared_posts(self):
+        rows = phone_catalogue.records()
+        self.assertEqual(len({r['story'] for r in rows}), 30)
+        self.assertEqual(len({r['edition'] for r in rows}), 1)
+        self.assertTrue(rows[0]['edition'].startswith('phone-'))
+        for name, count in [('chats-', 8), ('requests-', 5), ('circle-', 16)]:
+            self.assertEqual(sum(r['story'].startswith(name) for r in rows), count)
+        profile = json.loads(next(r['payload'] for r in rows if r['story'] == 'profile'))
+        self.assertEqual(len(set(profile['following'])), 9)
+        self.assertEqual(len(set(profile['badges'])), 7)
+        self.assertEqual(sum(char != '0' for char in ''.join(profile['weeks'])), 121)
+
+    def test_community_does_not_mount_diagnostics_from_pairing_cache(self):
+        view = (phone_catalogue.ROOT / 'apps/ios/Features/Community/CommunityView.swift').read_text()
+        for marker in ['ShowcaseEntry', 'ShowcaseScreen', 'lymma-native-qa.json', '云端演示', '模拟数据']:
+            self.assertNotIn(marker, view)
 
     @unittest.skipUnless(shutil.which('node'), '需要 Node')
     def test_cloud_visibility_and_retries(self):

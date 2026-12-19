@@ -1,7 +1,8 @@
 #if DEBUG
 import SwiftUI
 
-enum ShowcaseProbe {
+/// 仅显式隔离启动时作为独立根视图。配对缓存永远不会改变普通社交页。
+struct ShowcaseProbe: View {
     static var id: UUID? {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-test-review"), args.contains("-test-signed-in"),
@@ -15,24 +16,25 @@ enum ShowcaseProbe {
         let path = URL.cachesDirectory.appending(path: "lymma-probe-" + id.uuidString)
         try? Data(value.utf8).write(to: path, options: [.atomic, .completeFileProtection])
     }
-}
-
-/// 使用独立设备演示身份。这里没有本地账号、相册或训练记录的输入。
-struct ShowcaseEntry: View {
-    @State private var presented = false
 
     var body: some View {
-        Button { presented = true } label: {
-            Label("云端演示 · 仅模拟数据", systemImage: "cloud")
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 44)
+        #if LYMMA_CLOUD_QA_UI
+        ShowcaseScreen()
+        #else
+        ProgressView().task {
+            guard Self.id != nil else { return }
+            do {
+                let reply = try await NativeTrainingClient.paired.showcase(nil)
+                Self.record("ok " + reply.version + " " + String(reply.view.posts.count))
+            } catch {
+                Self.record("unavailable")
+            }
         }
-        .accessibilityIdentifier("showcase.open")
-        .task { if ShowcaseProbe.id != nil { presented = true } }
-        .fullScreenCover(isPresented: $presented) { ShowcaseScreen() }
+        #endif
     }
 }
 
+#if LYMMA_CLOUD_QA_UI
 @MainActor @Observable
 private final class ShowcaseStore {
     var reply: ShowcaseReply?
@@ -102,7 +104,7 @@ private struct ShowcaseScreen: View {
                     ContentUnavailableView("尚未读到云端内容", systemImage: "icloud.slash")
                 }
             }
-            .navigationTitle("云端演示")
+            .navigationTitle("社群联测")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -361,4 +363,5 @@ private struct ShowcaseMessages: View {
         who.count == 25 ? "体验成员 " + who.dropFirst().prefix(5) : "演示作者 " + who
     }
 }
+#endif
 #endif

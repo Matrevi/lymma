@@ -33,6 +33,8 @@ iPhone 先按[启动登录与本机会话](pf-phone-login-session.md)决定入�
 
 ### 内置体验账号
 
+真机 Jason 保留[社交与个人主页](jason-social-profile.md)指定的预置关系、消息和主页资料。实际训练和健康仍从本人记录读取。
+
 调试包实测截图（iPhone 15 Pro Max 模拟器） · [登录后的首页](../../assets/previews/lymma-iphone/lymma-demo-account-home.png) · [Jason 的个人页](../../assets/previews/lymma-iphone/lymma-demo-account-profile.png)
 
 - 仅在 iPhone 的 Debug 包内，允许在「用户名或邮箱」输入 `Jason` 和约定的六位体验密码直接登录。用户名忽略大小写和首尾空白，密码精确匹配。无需注册，每次启动后均可重新登录。真机使用独立本机账号，可启用前置相机自动计次与 Apple Watch 训练，不授予云端权限。Release 包不编入账号、验证值与预置日记入口。

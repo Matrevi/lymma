@@ -81,12 +81,27 @@ import Testing
         #expect(content.session.posts(in: .recommended).count == 10)
         #expect(TrainingCircle.browsable.count == 4)
         for circle in TrainingCircle.browsable {
-            #expect(content.session.posts(in: .circle(circle)).count >= 4)
+            #expect(content.session.posts(in: .circle(circle)).count >= 8)
         }
         #expect(content.session.posts.allSatisfy { !$0.author.isLocal })
-        #expect(content.session.posts(in: .following).isEmpty && content.session.followedAuthors.isEmpty)
-        #expect(content.session.communityChat.conversations.isEmpty)
-        #expect(content.session.communityChat.requests.isEmpty && content.session.joinedCircles.isEmpty)
+        #expect(content.session.posts(in: .following).count == 32)
+        #expect(content.session.followedAuthors.count == 9 && content.session.joinedCircles.count == 3)
+        #expect(content.session.profileBadges(live: .empty).earnedCount == 7)
+        #expect(content.session.profileDays.count == 121)
+        let inbox = content.session.communityChat
+        #expect(inbox.conversations.count == 8 && inbox.pendingCount == 5 && inbox.hasStrangerAlert)
+        let friend = try #require(inbox.conversations.first)
+        #expect(friend.unread == 2)
+        inbox.markRead(friend.id)
+        inbox.markSeen()
+        let invite = try #require(inbox.requests.first)
+        let other = try #require(inbox.requests.last)
+        inbox.accept(invite.id)
+        inbox.accept(invite.id)
+        inbox.decline(other.id)
+        #expect(inbox.conversations.count == 9 && inbox.pendingCount == 3)
+        content.session.followedAuthors.removeAll()
+        content.session.joinedCircles.remove(.running)
         #expect(content.session.conversation.messages.isEmpty)
         #expect(content.session.food.water == 0 && content.session.food.total.kcal == 0)
         #expect(!content.session.hasGoals && content.session.energy.value(on: .now) == nil)
@@ -105,6 +120,14 @@ import Testing
         let history = try await restored.journal.sets(in: range)
         #expect(history.map(\.draft.setID) == [draft.setID])
         #expect(restored.session.posts(in: .recommended).count == 10)
+        #expect(restored.session.posts(in: .following).isEmpty)
+        #expect(restored.session.joinedCircles == [.cycling, .strength])
+        #expect(restored.session.profileDays == content.session.profileDays)
+        let reopened = restored.session.communityChat
+        #expect(!reopened.hasStrangerAlert && reopened.pendingCount == 3)
+        #expect(reopened.conversations.count == 9 && reopened.conversations.first?.person == invite.person)
+        #expect(reopened.conversations.first { $0.person == friend.person }?.unread == 0)
+        #expect(reopened.requests.last?.status == .declined)
         #expect(PhoneData.isolated(UUID(), preview: true).content(for: second).runtime == nil)
         await account.signOut()
         form.email = "jason@example.org"
@@ -113,7 +136,11 @@ import Testing
         let regular = try #require(account.session)
         defer { fixture.removeContent(regular.accountID) }
         #expect(regular.accountID != first.accountID)
-        #expect(try await PhoneData.device.content(for: regular).journal.sets(in: range).isEmpty)
+        let separate = PhoneData.device.content(for: regular)
+        #expect(try await separate.journal.sets(in: range).isEmpty)
+        #expect(separate.session.communityChat.conversations.isEmpty && separate.session.communityChat.requests.isEmpty)
+        #expect(separate.session.followedAuthors.isEmpty && separate.session.joinedCircles.isEmpty)
+        #expect(separate.session.profileDays.isEmpty && separate.session.profileBadges(live: nil).earned.isEmpty)
     }
 
     @Test func existingJasonSessionAdoptsItsDeviceAccountWithoutSigningOut() async throws {

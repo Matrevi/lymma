@@ -34,8 +34,20 @@ struct PhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PhoneAccess(account: account, launch: launch, data: data)
+            #if DEBUG
+            if case .review = data, ShowcaseProbe.id != nil {
+                ShowcaseProbe()
+            } else {
+                root
+            }
+            #else
+            root
+            #endif
         }
+    }
+
+    private var root: some View {
+        PhoneAccess(account: account, launch: launch, data: data)
     }
 }
 
@@ -135,7 +147,12 @@ enum PhoneData {
             let frontend = FrontendSession(defaults: preferences,
                                            conversationFolder: folder,
                                            personalAgent: runtime.personalAgent)
-            if session.identity.isBuiltIn { frontend.nickname = session.identity.name }
+            #if DEBUG
+            if session.identity.isBuiltIn {
+                frontend.nickname = session.identity.name
+                BuiltInCommunity.load(into: frontend, defaults: preferences)
+            }
+            #endif
             return PhoneContent(journal: runtime.journal,
                                 session: frontend,
                                 space: PersonalSpace(directory: folder.appending(path: "Profile")),

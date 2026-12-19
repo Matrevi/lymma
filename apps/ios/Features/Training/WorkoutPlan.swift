@@ -185,12 +185,28 @@ final class FrontendSession {
         didSet { badgeDisplay.save(to: defaults) }
     }
     var outfit = "经典黑"
-    // 每个会话独立生成公开图文，不预设本人的关注、参与关系或训练记录。
+    // 每个会话独立创建图文。个人主页的陈列资料不进入日记和奖励计算。
+    var profileDays: [Date: TrainingIntensity] = [:]
+    var profileAwards: Set<ProfileBadge> = []
+
+    func profileBadges(live: BadgeCollection?) -> BadgeCollection {
+        if previewContent { return .preview }
+        let current = live ?? .empty
+        guard !profileAwards.isEmpty else { return current }
+        return BadgeCollection(earned: current.earned.union(profileAwards),
+                               progress: current.progress.filter { !profileAwards.contains($0.key) })
+    }
+
     var posts = CommunityPost.samples
     var communityDraft: PostDraft?
     let communityChat: CommunityChatStore
-    var followedAuthors: Set<PostAuthor>
-    var joinedCircles: Set<TrainingCircle> = []
+    @ObservationIgnored var onMembershipChange: ((FrontendSession) -> Void)?
+    var followedAuthors: Set<PostAuthor> {
+        didSet { onMembershipChange?(self) }
+    }
+    var joinedCircles: Set<TrainingCircle> = [] {
+        didSet { onMembershipChange?(self) }
+    }
 
     func dayPlan(_ date: Date, today: Date = .now, focus: TrainingFocus?) -> DayPlan? {
         schedule.day(date, today: today, focus: hasGoals ? focus : nil, previewContent: previewContent)

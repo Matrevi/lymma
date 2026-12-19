@@ -14,11 +14,6 @@ struct CommunityView: View {
     var body: some View {
         VStack(spacing: 0) {
             feedControls
-            #if DEBUG
-            if FileManager.default.fileExists(atPath: URL.cachesDirectory.appending(path: "lymma-native-qa.json").path) {
-                ShowcaseEntry()
-            }
-            #endif
             if scope == .circles {
                 CircleDirectory(joinedOnly: $joinedOnly)
             } else {

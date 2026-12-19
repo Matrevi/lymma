@@ -16,7 +16,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 14) {
                 identity.padding(.horizontal, 4).padding(.bottom, 4)
                 ProfileShowcase()
-                TrainingYearView(records: records, today: today)
+                TrainingYearView(records: records, today: today, profileDays: session.profileDays)
                 menu
                 #if DEBUG
                 if case .email = account.identity, ProcessInfo.processInfo.arguments.contains("-test-training-rehearsal") {
