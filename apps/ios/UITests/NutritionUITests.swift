@@ -38,13 +38,13 @@ import XCTest
         let add = app.buttons["water250"]
         reveal(add, in: app)
         add.tap()
-        XCTAssertEqual(app.staticTexts["waterTotal"].label, "1500 mL")
+        XCTAssertEqual(app.buttons["waterPlan"].value as? String, "1500 mL")
         app.buttons["waterMenu"].tap()
         app.buttons["增加 500 mL"].tap()
-        XCTAssertEqual(app.staticTexts["waterTotal"].label, "2000 mL")
+        XCTAssertEqual(app.buttons["waterPlan"].value as? String, "2000 mL")
         app.buttons["waterMenu"].tap()
         app.buttons["撤销上次饮水"].tap()
-        XCTAssertEqual(app.staticTexts["waterTotal"].label, "1500 mL")
+        XCTAssertEqual(app.buttons["waterPlan"].value as? String, "1500 mL")
         if !goal.isHittable { app.swipeDown() }
         XCTAssertTrue(goal.label.contains("926"))
         goal.tap()
@@ -53,28 +53,94 @@ import XCTest
         XCTAssertEqual(goal.value as? String, "未设置目标")
     }
 
-    func testPhotoReviewAndManualCancellation() {
+    func testTextEntryAndCameraCancellation() {
         let app = start()
-        app.buttons["mealManual"].tap()
-        let confirm = app.buttons["confirmMeal"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertFalse(confirm.isEnabled)
-        app.buttons["closeFood"].tap()
-        app.buttons["mealPhoto"].tap()
-        let review = app.buttons["reviewPhoto"]
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["mealManual"].exists)
+        XCTAssertFalse(app.buttons["mealPhoto"].exists)
+        let record = app.buttons["recordMeal"]
+        XCTAssertEqual(record.label, "记录")
+        record.tap()
+        let save = app.buttons["confirmMeal"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(app.buttons["selectMealPhotos"].exists)
+        XCTAssertFalse(app.textFields["food.能量"].exists)
         capture(app, "food-photo")
         #if targetEnvironment(simulator)
         app.buttons["takeMealPhoto"].tap()
         XCTAssertTrue(app.alerts["无法使用相机"].waitForExistence(timeout: 4))
         app.alerts.buttons.firstMatch.tap()
         #endif
-        reveal(review, in: app)
-        review.tap()
+        let text = app.descendants(matching: .any)["mealName"].firstMatch
+        text.tap()
+        app.typeText("Tea and toast")
+        XCTAssertTrue(save.isEnabled)
+        app.buttons["closeFood"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Tea and toast")).firstMatch
+        XCTAssertFalse(note.exists)
+        record.tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        app.typeText("Tea and toast")
+        save.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["intakeGoal"].label.contains("926"))
+        note.tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertEqual(text.value as? String, "Tea and toast")
+    }
+
+    func testHydrationPlanLinksToHome() {
+        let app = start()
+        let water = app.buttons["waterPlan"]
+        water.tap()
+        let goal = app.textFields["waterGoal"]
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        let remove = app.buttons.matching(identifier: "removeWaterTime")
+        let original = remove.count
+        XCTAssertGreaterThan(original, 0)
+        remove.firstMatch.tap()
+        XCTAssertEqual(remove.count, original - 1)
+        let add = app.buttons["addWaterTime"]
+        reveal(add, in: app)
+        add.tap()
+        XCTAssertEqual(remove.count, original)
+        if !goal.isHittable { app.swipeDown() }
+        capture(app, "water-schedule")
+        goal.doubleTap()
+        app.typeText("1500")
+        XCTAssertEqual(goal.value as? String, "1500")
+        app.buttons["saveWaterPlan"].tap()
+        XCTAssertTrue(water.waitForExistence(timeout: 5))
+        app.buttons["water250"].tap()
+        app.tabBars.buttons["首页"].tap()
+        let line = app.descendants(matching: .any)["homeWater"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.label.contains("目标1500毫升"))
+        XCTAssertTrue(line.label.contains("今日达标"))
+        app.tabBars.buttons["饮食"].tap()
+        app.buttons["waterMenu"].tap()
+        app.buttons["撤销上次饮水"].tap()
+        app.tabBars.buttons["首页"].tap()
+        XCTAssertTrue(line.label.contains("还剩250毫升"))
+    }
+
+    func testRecipeConfirmationAndDeletion() {
+        let app = start()
+        let recipe = app.buttons["mealRecommendation"]
+        reveal(recipe, in: app)
+        recipe.tap()
+        let record = app.buttons["recordRecipe"]
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        record.tap()
+        let confirm = app.buttons["confirmMeal"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         capture(app, "food-review")
         XCTAssertTrue(confirm.isEnabled)
         confirm.tap()
+        XCTAssertTrue(app.staticTexts["已记入今天"].waitForExistence(timeout: 5))
+        app.buttons["closeFood"].tap()
         let goal = app.buttons["intakeGoal"]
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
         XCTAssertTrue(goal.label.contains("1447"))
@@ -125,13 +191,17 @@ import XCTest
 
     func testManualRecordCanBeCorrectedAcrossTabs() {
         let app = start()
-        app.buttons["mealManual"].tap()
+        app.buttons["recordMeal"].tap()
         let confirm = app.buttons["confirmMeal"]
-        let name = app.textFields["mealName"]
+        let name = app.descendants(matching: .any)["mealName"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 4))
         name.tap()
         app.typeText("Lunch")
+        let nutrients = app.buttons["showNutrients"]
+        reveal(nutrients, in: app)
+        nutrients.tap()
         let calories = app.textFields["food.能量"]
+        reveal(calories, in: app)
         calories.tap()
         app.typeText("100")
         XCTAssertTrue(confirm.isEnabled)
@@ -146,6 +216,7 @@ import XCTest
         reveal(record, in: app)
         record.tap()
         XCTAssertTrue(calories.waitForExistence(timeout: 4))
+        reveal(calories, in: app)
         calories.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).doubleTap()
         app.typeText("150")
         XCTAssertEqual(calories.value as? String, "150")

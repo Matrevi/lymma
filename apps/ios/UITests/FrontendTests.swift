@@ -127,6 +127,7 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(app.buttons["add.curl"].exists)
         app.buttons["clearSearch"].tap()
         app.buttons["add.curl"].tap()
+        XCTAssertFalse(app.buttons["add.curl"].isEnabled)
         app.buttons["add.press"].tap()
         let cart = app.buttons["openCart"]
         XCTAssertTrue(cart.isHittable)
@@ -163,7 +164,15 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["detail.studio"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["detail.studio"].label.contains("单臂划船"))
         capture(app, "post")
-        app.buttons["like.studio"].tap()
+        let like = app.buttons["like.studio"]
+        let previous = like.value as? String
+        like.tap()
+        XCTAssertTrue(like.isSelected)
+        XCTAssertNotEqual(like.value as? String, previous)
+        like.tap()
+        XCTAssertFalse(like.isSelected)
+        XCTAssertEqual(like.value as? String, previous)
+        like.tap()
         app.buttons["writeComment"].tap()
         let submit = app.buttons["submitComment"]
         XCTAssertTrue(submit.waitForExistence(timeout: 4))
@@ -257,7 +266,9 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(follow.isSelected)
         follow.tap()
         XCTAssertTrue(follow.isSelected)
+        XCTAssertEqual(follow.label, "取消关注")
         app.buttons["bookmark.studio"].tap()
+        XCTAssertTrue(app.buttons["bookmark.studio"].isSelected)
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["关注"].tap()
         XCTAssertTrue(studio.isHittable)

@@ -26,7 +26,7 @@ struct NutritionView: View {
     @State private var panel: Panel?
 
     private enum Panel: Identifiable {
-        case goal, manual, photo, calendar, shopping, filters, catalog
+        case goal, record, water, calendar, shopping, filters, catalog
         case entry(MealEntry), recipe(Dish)
 
         var id: String {
@@ -34,8 +34,8 @@ struct NutritionView: View {
             case .entry(let entry): entry.id.uuidString
             case .recipe(let dish): dish.id
             case .goal: "goal"
-            case .manual: "manual"
-            case .photo: "photo"
+            case .record: "record"
+            case .water: "water"
             case .calendar: "calendar"
             case .shopping: "shopping"
             case .filters: "filters"
@@ -77,9 +77,9 @@ struct NutritionView: View {
     @ViewBuilder private func sheetContent(_ item: Panel) -> some View {
         switch item {
         case .goal: IntakeGoalEditor(goal: session.food.goal)
-        case .manual: MealEditor(entry: MealEntry(slot: .current)) { panel = nil }
+        case .record: MealEditor(entry: MealEntry(slot: .current)) { panel = nil }
         case .entry(let entry): MealEditor(entry: entry, editing: true) { panel = nil }
-        case .photo: MealCamera { panel = nil }
+        case .water: HydrationPlanEditor(plan: session.waterPlan)
         case .calendar: MealPlanner(servings: session.preferences.servings)
         case .shopping: ShoppingList()
         case .filters: MealFilters()
@@ -90,7 +90,7 @@ struct NutritionView: View {
 
     private var header: some View {
         HStack {
-            Text("今日摄入").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(session.food.records.contains { $0.base.kcal == nil } ? "已统计摄入" : "今日摄入").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             HStack(spacing: 0) {
                 Button { panel = .calendar } label: {
@@ -117,25 +117,11 @@ struct NutritionView: View {
     }
 
     private var logging: some View {
-        let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-        return layout {
-            Button { panel = .photo } label: {
-                Label("拍照记录", systemImage: "camera")
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .foregroundStyle(Palette.ink)
-                    .background(Palette.sun, in: Capsule())
-            }
-            .accessibilityIdentifier("mealPhoto")
-            Button { panel = .manual } label: {
-                Label("手动记录", systemImage: "square.and.pencil")
-                    .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("mealManual")
+        Button { panel = .record } label: {
+            Label("记录", systemImage: "plus.circle")
         }
-        .font(.headline)
-        .buttonStyle(.plain)
-        .padding(4)
-        .actionSurface(in: .rect(cornerRadius: 27))
+        .buttonStyle(PrimaryAction())
+        .accessibilityIdentifier("recordMeal")
     }
 
     private var records: some View {
@@ -144,7 +130,11 @@ struct NutritionView: View {
                 ForEach(session.food.records.filter { $0.slot == slot }) { entry in
                     Button { panel = .entry(entry) } label: {
                         HStack(spacing: 12) {
-                            if let dish = entry.dish {
+                            if let photo = entry.photos.first, let image = UIImage(data: photo.data) {
+                                Image(uiImage: image).resizable().scaledToFill()
+                                    .frame(width: 58, height: 52)
+                                    .clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
+                            } else if let dish = entry.dish {
                                 MealPhoto(dish: dish).frame(width: 58, height: 52)
                                     .clipShape(.rect(cornerRadius: 12))
                             } else {
@@ -153,12 +143,12 @@ struct NutritionView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(slot.label).font(.headline)
-                                Text(entry.name).font(.subheadline).foregroundStyle(Palette.muted)
+                                Text(entry.title).font(.subheadline).foregroundStyle(Palette.muted)
                                     .lineLimit(size.isAccessibilitySize ? 3 : 2)
-                                if size >= .xxLarge { Text("\(entry.amount.energy) 大卡") }
+                                if size >= .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡") }
                             }
                             Spacer(minLength: 0)
-                            if size < .xxLarge { Text("\(entry.amount.energy) 大卡").font(.body.weight(.medium)) }
+                            if size < .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡").font(.body.weight(.medium)).fixedSize() }
                             Image(systemName: "chevron.right").font(.subheadline).foregroundStyle(Palette.muted)
                         }
                         .padding(.vertical, 9)
@@ -179,15 +169,27 @@ struct NutritionView: View {
         let stacked = size >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         return layout {
-            HStack(spacing: 12) {
-                Image(systemName: "drop").font(.title2).frame(width: 58)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("饮水").font(.headline)
-                    Text("\(session.food.water.formatted(.number.grouping(.never))) mL")
-                        .font(.subheadline).foregroundStyle(Palette.muted).monospacedDigit()
-                        .accessibilityIdentifier("waterTotal")
+            Button { panel = .water } label: {
+                HStack(spacing: 12) {
+                    WaterGlass(amount: session.food.water, plan: session.waterPlan)
+                        .frame(width: 58)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text("饮水").font(.headline)
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Palette.muted)
+                        }
+                        Text("\(session.food.water.formatted(.number.grouping(.never))) mL")
+                            .font(.subheadline).foregroundStyle(Palette.muted).monospacedDigit()
+                            .rollingNumber(session.food.water)
+                    }
                 }
+                .frame(minHeight: 48).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("饮水计划")
+            .accessibilityValue(Text(verbatim: "\(session.food.water) mL"))
+            .accessibilityHint("设置每日目标和提醒时间")
+            .accessibilityIdentifier("waterPlan")
             if !stacked { Spacer(minLength: 0) }
             HStack(spacing: 0) {
                 Button { session.food.drink(250) } label: {
@@ -198,16 +200,18 @@ struct NutritionView: View {
                 Menu {
                     Button("增加 500 mL") { session.food.drink(500) }
                     Button("撤销上次饮水") { session.food.undoDrink() }
-                        .disabled(session.food.drinks.isEmpty)
+                        .disabled(!session.food.hydration.hasDrink(on: .now))
+                    Button("饮水计划") { panel = .water }
                 } label: {
                     Image(systemName: "chevron.down").font(.subheadline.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("更多饮水操作")
                 .accessibilityIdentifier("waterMenu")
             }
             .buttonStyle(.plain)
-            .background(Palette.homeCanvas, in: Capsule())
+            .actionSurface()
         }
         .padding(.vertical, 9)
     }
@@ -289,6 +293,7 @@ private struct IntakeSummary: View {
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(total.energy).font(.system(size: numberSize, weight: .heavy, design: .rounded))
+                    .rollingNumber(Int(total.energy))
                 if goal != nil { Text(target).font(.title2.bold()) }
                 Text("大卡").font(.headline)
             }

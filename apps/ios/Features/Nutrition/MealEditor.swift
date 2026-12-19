@@ -1,7 +1,4 @@
 import SwiftUI
-import PhotosUI
-import ImageIO
-import AVFoundation
 
 struct IntakeGoalEditor: View {
     @Environment(FrontendSession.self) private var session
@@ -45,7 +42,10 @@ struct MealEditor: View {
     @Environment(FrontendSession.self) private var session
     @State var entry: MealEntry
     var editing = false
-    var image: UIImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var loading = false
+    @State private var showNutrition = false
+    @FocusState private var typing: Bool
     let finish: () -> Void
     @State private var included = true
     @State private var deleting = false
@@ -53,7 +53,9 @@ struct MealEditor: View {
     @State private var numbers: [String: String] = [:]
 
     private var checked: MealEntry? {
+        guard !loading else { return nil }
         var draft = entry
+        draft.name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let weight {
             guard let grams = Int(weight) else { return nil }
             draft.grams = grams
@@ -80,19 +82,27 @@ struct MealEditor: View {
         return Binding(get: { numbers[field] ?? initial }, set: { numbers[field] = $0 })
     }
 
-    private var mealSection: some View {
+    @ViewBuilder private var mealSection: some View {
         Section {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 180)
-                    .frame(maxWidth: .infinity).accessibilityLabel("本次选取的照片")
-            }
+            TextField("这餐吃了什么？", text: $entry.name, axis: .vertical)
+                .focused($typing)
+                .lineLimit(4...9)
+                .accessibilityIdentifier("mealName")
+                .listRowSeparator(.hidden)
+            MealPhotos(photos: $entry.photos, loading: $loading)
+        }
+        Section {
+            Picker(selection: $entry.slot) {
+                ForEach(MealSlot.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: { Label("餐次", systemImage: "fork.knife") }
             NavigationLink {
                 RecipeList { choice in
+                    if entry.name.isEmpty || entry.name == entry.dish?.name { entry.name = choice.name }
                     entry.dish = choice
                     entry.slot = choice.slot
-                    entry.name = choice.name
                     entry.base = choice.base
                     entry.grams = choice.grams
+                    included = true
                     weight = nil
                     numbers.removeAll()
                 }
@@ -101,12 +111,23 @@ struct MealEditor: View {
                 else { Label("从菜谱选取", systemImage: "book") }
             }
             .accessibilityIdentifier("chooseDish")
+            .disabled(loading)
             if entry.dish == nil {
-                TextField("餐食名称", text: $entry.name)
-                    .accessibilityIdentifier("mealName")
-            }
-            Picker("餐次", selection: $entry.slot) {
-                ForEach(MealSlot.allCases, id: \.self) { Text($0.label).tag($0) }
+                Button {
+                    typing = false
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { showNutrition.toggle() }
+                } label: {
+                    HStack {
+                        Label("营养信息", systemImage: "chart.bar")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.subheadline.bold())
+                            .rotationEffect(.degrees(showNutrition ? 90 : 0))
+                            .foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showNutrition ? "已展开" : "已收起")
+                .accessibilityIdentifier("showNutrients")
             }
         }
     }
@@ -117,7 +138,7 @@ struct MealEditor: View {
                 ForEach(nutrientFields, id: \.0) { field, key in
                     HStack {
                         Text(field)
-                        TextField(field == "能量" ? "必填" : "选填", text: input(for: field, value: entry.base[keyPath: key]))
+                        TextField("选填", text: input(for: field, value: entry.base[keyPath: key]))
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier("food." + field)
@@ -152,10 +173,10 @@ struct MealEditor: View {
             }
             Toggle("计入今天", isOn: $included)
                 .accessibilityIdentifier("includeMeal")
-            if let checked {
+            if let checked, checked.base.kcal != nil {
                 LabeledContent("本餐能量", value: "\(checked.amount.energy) 大卡")
-                let retained = session.food.records.filter { $0.id != checked.id }.map(\.amount)
-                let total = Nutrients.sum(retained + [checked.amount])
+                let retained = session.food.records.filter { $0.id != checked.id }
+                let total = MealDiary.intake(retained + [checked])
                 LabeledContent("确认后摄入", value: "\(total.energy) 大卡")
                 LabeledContent("确认后蛋白质", value: Nutrients.grams(total.protein))
             }
@@ -169,8 +190,13 @@ struct MealEditor: View {
     var body: some View {
         Form {
             mealSection
-            nutrientsSection
-            amountSection
+            if showNutrition || entry.dish != nil {
+                nutrientsSection
+                amountSection
+                if included && checked == nil && !loading && (!numbers.isEmpty || weight != nil) {
+                    Text("请检查餐食内容、克重和能量数值。").foregroundStyle(Palette.muted)
+                }
+            }
             if let dish = entry.dish {
                 Section {
                     Text(dish.warning)
@@ -185,16 +211,22 @@ struct MealEditor: View {
                 Button("删除记录", role: .destructive) { deleting = true }
             }
         }
-        .navigationTitle(editing ? "核对餐食" : "记录餐食")
+        .navigationTitle(editing ? "编辑记录" : "记录")
+        .onAppear {
+            if editing && entry.dish == nil && entry.base.kcal != nil { showNutrition = true }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("确认") {
+                Button("保存", systemImage: "checkmark") {
                     guard let checked else { return }
                     session.food.save(checked)
                     finish()
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(Palette.sun)
+                .foregroundStyle(checked == nil ? Color.secondary : Palette.ink)
                 .accessibilityIdentifier("confirmMeal")
                 .disabled(checked == nil)
             }
@@ -205,160 +237,6 @@ struct MealEditor: View {
                 finish()
             }
             Button("取消", role: .cancel) {}
-        }
-    }
-}
-
-struct MealCamera: View {
-    let finish: () -> Void
-    @Environment(FrontendSession.self) private var session
-    @Environment(\.dynamicTypeSize) private var size
-    @State private var selected: PhotosPickerItem?
-    @State private var image: UIImage?
-    @State private var choice: Dish?
-    @State private var loading = false
-    @State private var failed = false
-    @State private var checking = false
-    @State private var takingPhoto = false
-    @State private var cameraUnavailable = false
-
-    var body: some View {
-        let dishes = session.food.choices()
-        let current = choice ?? session.food.choices(for: session.food.selectedSlot).first ?? dishes.first
-        ScrollView {
-            VStack(spacing: 18) {
-                Color.black
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        if loading { ProgressView().tint(.white) }
-                        else if let image {
-                            Image(uiImage: image).resizable().scaledToFit()
-                        } else if let current { MealPhoto(dish: current) }
-                        else { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white) }
-                    }
-                    .clipShape(.rect(cornerRadius: 24))
-                    .accessibilityLabel(image == nil ? (current?.name ?? "未选照片") : "选取的照片")
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 10) {
-                        ForEach(dishes) { dish in
-                            Button {
-                                selected = nil
-                                image = nil
-                                choice = dish
-                                failed = false
-                            } label: {
-                                MealPhoto(dish: dish)
-                                    .frame(width: 66, height: 66)
-                                    .clipShape(.rect(cornerRadius: 14))
-                                    .overlay {
-                                        if image == nil && current?.id == dish.id {
-                                            RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.sun, lineWidth: 4)
-                                        }
-                                    }
-                            }
-                            .accessibilityLabel(dish.name)
-                        }
-                    }
-                }.scrollIndicators(.hidden)
-                if failed { Text("无法打开照片，请重新选择或手动记录。").foregroundStyle(Palette.muted) }
-                let controls = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-                controls {
-                    Button {
-                        #if targetEnvironment(simulator)
-                        cameraUnavailable = true
-                        #else
-                        Task {
-                            guard UIImagePickerController.isSourceTypeAvailable(.camera),
-                                  await AVCaptureDevice.requestAccess(for: .video) else {
-                                cameraUnavailable = true
-                                return
-                            }
-                            takingPhoto = true
-                        }
-                        #endif
-                    } label: {
-                        Label("拍一张", systemImage: "camera").frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("takeMealPhoto")
-                    .disabled(loading)
-                    PhotosPicker(selection: $selected, matching: .images) {
-                        Label("选图", systemImage: "photo.on.rectangle").frame(minHeight: 44)
-                    }
-                    if size < .xxLarge { Spacer(minLength: 0) }
-                    Button("核对餐食") { checking = true }
-                        .buttonStyle(PrimaryAction(fillsWidth: false))
-                        .disabled(loading || (image == nil && current == nil) || failed)
-                        .accessibilityIdentifier("reviewPhoto")
-                }
-                Text("照片仅供本机核对，不上传。").font(.subheadline).foregroundStyle(Palette.muted)
-            }.padding(16)
-        }
-        .navigationTitle("拍照记录")
-        .fullScreenCover(isPresented: $takingPhoto) {
-            MealCapture { captured in
-                selected = nil
-                image = captured
-                failed = false
-            }
-            .ignoresSafeArea()
-        }
-        .alert("无法使用相机", isPresented: $cameraUnavailable) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text("可在系统设置检查相机权限，也可以选取照片或手动记录。")
-        }
-        .navigationDestination(isPresented: $checking) {
-            MealEditor(entry: image == nil ? current.map(MealEntry.init) ?? MealEntry(slot: .current)
-                                           : MealEntry(slot: .current), image: image, finish: finish)
-        }
-        .task(id: selected) {
-            guard let selected else { loading = false; return }
-            loading = true
-            failed = false
-            let data = try? await selected.loadTransferable(type: Data.self)
-            guard !Task.isCancelled else { return }
-            image = data.flatMap(Self.thumbnail)
-            failed = image == nil
-            loading = false
-        }
-    }
-
-    private static func thumbnail(_ data: Data) -> UIImage? {
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                       kCGImageSourceCreateThumbnailWithTransform: true,
-                       kCGImageSourceThumbnailMaxPixelSize: 1200] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return UIImage(cgImage: thumbnail)
-    }
-}
-
-private struct MealCapture: UIViewControllerRepresentable {
-    let onPhoto: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let camera = UIImagePickerController()
-        camera.sourceType = .camera
-        camera.cameraCaptureMode = .photo
-        camera.delegate = context.coordinator
-        return camera
-    }
-
-    func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let capture: MealCapture
-        init(_ capture: MealCapture) { self.capture = capture }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { capture.dismiss() }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { capture.onPhoto(image) }
-            capture.dismiss()
         }
     }
 }

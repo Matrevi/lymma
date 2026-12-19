@@ -19,7 +19,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-overview-dark.jpg">
-  <img src="assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma on iPhone with the daily activity ring, exercise library, meals, community and badges">
+  <img src="assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma on iPhone with a space for your avatar, today’s metrics, exercises, meals, community and badges">
 </picture>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <a href="assets/previews/lymma-iphone/lymma-overview-dark.jpg">Dark mode</a>
 </p>
 
-<p align="center"><sub>Captured in the iPhone simulator. The app uses Simplified Chinese, sample records and AI-generated photos.</sub></p>
+<p align="center"><sub>Captured in the iPhone simulator. The app uses Simplified Chinese, sample records and AI-generated photos. <a href="assets/media/lymma-iphone-interactions.mp4">Watch the 29-second demo</a></sub></p>
 
 ## Try it on iPhone
 

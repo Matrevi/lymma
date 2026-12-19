@@ -1,5 +1,9 @@
 # Lymma · iPhone 视觉交接
 
+## 形象区和紧凑指标
+
+[浅深色首页稿](lymma-home-stage-design.png)由内置 ImageGen 根据上一个版本的两张运行截图生成。要求保留小马、日期和原生五项标签，保留全宽空白窗口，增高至略高于正方形，将四行指标整体下移到紧邻原生底栏的位置。火焰与圆体 335/500 大卡下方使用橙黄细刻度，右侧晴天 18°。去掉调节按钮和箭头。今日计划只显示训练方向与启动入口。本周训练用 0/3 天与周一到周日的标记，金圈表示今天。补充蓝色水杯与下次提醒。右上角的粗斜体日号带一笔金色短线，旁边上下排月份和星期。玻璃限于操作。实际外观见[运行截图](index.html)，下文的早期稿件保留用于对照。
+
 ## 关注、推荐与圈子
 
 内置 ImageGen 参考上一版社群两种外观，生成[三分区效果稿](lymma-community-circles-design.png)。人物、文字、控件间距以[模拟器截图](index.html)为准。运动员照片另见[摄影原图](photography.md)。
@@ -89,7 +93,7 @@ Crisp distinct easily recognizable forms, refined real metal collectible aesthet
 
 ## 饮食独立入口
 
-[饮食页效果图](lymma-nutrition-design.png)由 ImageGen 生成。参考[运动浅色](lymma-library.png)、[运动深色](lymma-library-dark.png)、[首页浅色](lymma-home-light.png)和[首页深色](lymma-home-dark.png)的系统控件与配色。生成图内的三份食物照片均为合成素材。菜品、营养数据、分时推荐与过敏原说明见[饮食设计规格](../../../docs/specs/pf-nutrition-design.md)。
+[饮食与首页效果图](lymma-nutrition-design.png)由 ImageGen 参考运行截图，按两排三列给出首页、饮食与记录编辑页的浅深色设计。要求首页留出形象窗口，加入蓝色饮水杯，饮食页只保留一个「记录」入口。编辑页默认显示多行正文、可选附件和餐次，营养详情按需展开。数字和文字以[运行截图](index.html)为准。下方为早期两栏构图记录。
 
 ```text
 Redesign the attached Lymma iPhone screenshots to show the NEW DIET tab of the very same app, presented as a single polished near-square comparison image. Exactly TWO equal-size full portrait iPhone screen captures directly side by side, slender neutral divider. LEFT = light appearance. RIGHT = dark appearance. Identical layouts and values. The first two references show the precise native toolbar and floating tab bar style. The last two show Lymma's warm palette and black calorie surface. Replace all page content and the tab bar items with the diet content specified below. No device hardware, no outer captions, no page titles outside the phones, no logo, no perspective. Full screen top to bottom including both tab bars.

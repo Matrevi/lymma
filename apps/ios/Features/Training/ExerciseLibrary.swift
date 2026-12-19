@@ -4,6 +4,10 @@ struct ExerciseLibrary: View {
     let start: (Exercise) -> Void
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cartFrame: CGRect = .zero
+    @State private var drop: CartDrop?
+    @State private var arrivals = 0
     @State private var query = ""
     @State private var category = ExerciseCategory.frequent
     @State private var region: String?
@@ -49,17 +53,7 @@ struct ExerciseLibrary: View {
                             NavigationLink(value: PhoneRoute.preparation(PlanEntry(exercise: exercise))) {
                                 ExerciseLabel(exercise: exercise, detail: exercise.detail)
                             }.buttonStyle(.plain)
-                            let added = session.cart.entries.contains { $0.exercise == exercise }
-                            Button {
-                                searching = false
-                                session.cart.add(exercise)
-                            } label: {
-                                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
-                                    .font(.title2).foregroundStyle(added ? Palette.success : .primary)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .disabled(added).accessibilityIdentifier("add." + exercise.rawValue)
-                            .accessibilityLabel(exercise.title + (added ? "已加入计划车" : "加入计划车"))
+                            addButton(for: exercise)
                         }.padding(.vertical, 9)
                         Divider()
                     }
@@ -71,9 +65,46 @@ struct ExerciseLibrary: View {
         .scrollDismissesKeyboard(.interactively)
         .cartBar {
             if !searching {
-                cartLink.padding(.bottom, 8)
+                cartLink
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cartFrame = $0 }
+                    .padding(.bottom, 8)
             }
         }
+        .overlay {
+            if let drop, !reduceMotion {
+                CartDropOverlay(drop: drop) { id in
+                    guard self.drop?.id == id else { return }
+                    self.drop = nil
+                    arrivals += 1
+                }
+                .id(drop.id)
+            }
+        }
+        .onChange(of: reduceMotion) { drop = nil }
+        .onChange(of: searching) { if searching { drop = nil } }
+        .onDisappear { drop = nil }
+    }
+
+    private func addButton(for exercise: Exercise) -> some View {
+        let added = session.cart.entries.contains { $0.exercise == exercise }
+        return GeometryReader { frame in
+            Button {
+                let before = session.cart.entries.count
+                let destination = searching ? CGRect.zero : cartFrame
+                searching = false
+                session.cart.add(exercise)
+                guard session.cart.entries.count > before else { return }
+                drop = CartDrop(source: frame.frame(in: .global), target: destination, reduceMotion: reduceMotion)
+            } label: {
+                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.title2).foregroundStyle(added ? Palette.success : .primary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(added).accessibilityIdentifier("add." + exercise.rawValue)
+            .accessibilityLabel(exercise.title + (added ? "已加入计划车" : "加入计划车"))
+        }
+        .frame(width: 44, height: 44)
     }
 
     private var searchAndPlan: some View {
@@ -119,10 +150,15 @@ struct ExerciseLibrary: View {
                 if size.isAccessibilitySize {
                     Text("训练计划车")
                 } else {
-                    Label("训练计划车", systemImage: "bag")
+                    Label {
+                        Text("训练计划车")
+                    } icon: {
+                        SelectionMark(kind: .bag, selected: true, trigger: arrivals)
+                    }
                 }
                 if count > 0 {
                     Text("\(count)").monospacedDigit()
+                        .rollingNumber(count)
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 7).frame(minWidth: 26, minHeight: 26)
                         .background(Palette.sun, in: Capsule())

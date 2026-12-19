@@ -19,7 +19,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma 的今日消耗圆环、动作库、饮食、社群和个人徽章">
+  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma 的个人形象预留区、今日指标、动作库、饮食、社群和徽章">
 </picture>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">深色模式</a>
 </p>
 
-<p align="center"><sub>截图来自 iPhone 模拟器，界面为简体中文，记录为合成数据，应用内配图由 AI 生成。</sub></p>
+<p align="center"><sub>截图来自 iPhone 模拟器，界面为简体中文，记录为合成数据，应用内配图由 AI 生成。 <a href="../../assets/media/lymma-iphone-interactions.mp4">看 29 秒操作实录</a></sub></p>
 
 ## 在 iPhone 上试一试
 

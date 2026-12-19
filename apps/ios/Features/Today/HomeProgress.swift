@@ -43,15 +43,25 @@ struct TrainingGoals: Codable, Equatable {
 }
 
 struct WeekProgress {
-    let days: Int
+    struct Day {
+        let title: String
+        let trained: Bool
+        let isToday: Bool
+    }
+
+    let weekdays: [Day]
+    var days: Int { weekdays.filter(\.trained).count }
     let focus: TrainingFocus
 
     init(_ records: [SavedSet], on date: Date, goals: TrainingGoals = TrainingGoals(), calendar: Calendar = .current) {
-        let start = TrainingDates.week(date, calendar: calendar).start
+        let week = TrainingDates.week(date, calendar: calendar)
         let today = calendar.startOfDay(for: date)
         let trained = Set(records.lazy.map { calendar.startOfDay(for: $0.draft.finishedAt) }.filter { $0 <= today })
-        days = trained.filter { $0 >= start }.count
-        // 周环按周清零。循环只在新的训练日推进，不随周一重新开始。
+        weekdays = zip("一二三四五六日", TrainingDates.days(in: week, calendar: calendar)).map { title, date in
+            let day = calendar.startOfDay(for: date)
+            return Day(title: String(title), trained: trained.contains(day), isToday: day == today)
+        }
+        // 本周天数按周清零。循环只在新的训练日推进，不随周一重新开始。
         let anchor = goals.start.map { calendar.startOfDay(for: $0) } ?? .distantPast
         let offset = trained.filter { $0 >= anchor && $0 < today }.count
         focus = goals.cycle[offset % goals.cycle.count]

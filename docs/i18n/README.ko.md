@@ -19,7 +19,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma의 활동량 링, 운동 목록, 식단, 커뮤니티와 프로필 배지 화면">
+  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma의 아바타 공간, 오늘의 활동 요약, 운동 목록, 식단, 커뮤니티와 배지 화면">
 </picture>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">다크 모드</a>
 </p>
 
-<p align="center"><sub>iPhone 시뮬레이터에서 촬영한 중국어 간체 화면입니다. 기록은 예시 데이터이며 앱 안의 사진은 AI로 생성했습니다.</sub></p>
+<p align="center"><sub>iPhone 시뮬레이터에서 촬영한 중국어 간체 화면입니다. 기록은 예시 데이터이며 앱 안의 사진은 AI로 생성했습니다. <a href="../../assets/media/lymma-iphone-interactions.mp4">29초 시연 영상</a></sub></p>
 
 ## iPhone에서 둘러보기
 

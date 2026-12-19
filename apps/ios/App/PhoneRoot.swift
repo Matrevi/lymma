@@ -34,10 +34,7 @@ struct PhoneRoot: View {
         TabView(selection: $page) {
             Tab("首页", systemImage: "house", value: .home) {
                 stack($homePath) {
-                    TodayView(today: today, progress: progress) { route in
-                        exercisePath = route == .goals ? [.week, .goals] : [route]
-                        page = .exercise
-                    }
+                    TodayView(today: today, progress: progress)
                 }
             }
             Tab("运动", systemImage: "dumbbell", value: .exercise) {

@@ -5,6 +5,8 @@ struct CommunityDetail: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bookmarkPulse = 0
     @State private var writing = false
     @State private var added: UUID?
     private var following: Bool { session.followedAuthors.contains(post.author) }
@@ -66,11 +68,16 @@ struct CommunityDetail: View {
                         if following { session.followedAuthors.remove(post.author) }
                         else { session.followedAuthors.insert(post.author) }
                     } label: {
-                        if size >= .xxLarge {
-                            Image(systemName: following ? "person.badge.minus" : "person.badge.plus")
-                        } else {
-                            Text(following ? "已关注" : "关注")
+                        HStack(spacing: 4) {
+                            Image(systemName: following ? "checkmark" : "plus")
+                                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            if size < .xLarge {
+                                Text(following ? "已关注" : "关注").lineLimit(1).fixedSize()
+                            }
                         }
+                        .font(.subheadline.weight(.semibold))
+                        .animation(reduceMotion ? nil : .snappy(duration: 0.32, extraBounce: 0.10),
+                                   value: following)
                     }
                     .accessibilityIdentifier("followAuthor")
                     .accessibilityLabel(following ? "取消关注" : "关注作者")
@@ -112,8 +119,11 @@ struct CommunityDetail: View {
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("查看 \(post.comments.count) 条评论")
-            Button { post.bookmarked.toggle() } label: {
-                Image(systemName: post.bookmarked ? "bookmark.fill" : "bookmark")
+            Button {
+                post.bookmarked.toggle()
+                if post.bookmarked { bookmarkPulse += 1 }
+            } label: {
+                SelectionMark(kind: .bookmark, selected: post.bookmarked, trigger: bookmarkPulse)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityIdentifier("bookmark." + post.id)

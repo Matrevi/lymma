@@ -19,7 +19,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Pantallas de Lymma con el anillo de actividad, los ejercicios, las comidas, la comunidad y las insignias">
+  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma con espacio para el avatar, el resumen del día, los ejercicios, las comidas, la comunidad y las insignias">
 </picture>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">Modo oscuro</a>
 </p>
 
-<p align="center"><sub>Capturas del simulador de iPhone con la interfaz en chino simplificado, datos de ejemplo y fotos generadas por IA.</sub></p>
+<p align="center"><sub>Capturas del simulador de iPhone con la interfaz en chino simplificado, datos de ejemplo y fotos generadas por IA. <a href="../../assets/media/lymma-iphone-interactions.mp4">Ver la demo de 29 segundos</a></sub></p>
 
 ## Pruébalo en el iPhone
 

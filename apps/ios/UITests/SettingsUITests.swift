@@ -65,7 +65,10 @@ import XCTest
         app.tabBars.buttons["首页"].tap()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.descendants(matching: .any)["todayWeather"].exists)
-        XCTAssertGreaterThan(app.buttons["startWorkout"].frame.width, app.frame.width / 2)
+        let energy = app.descendants(matching: .any)["energyReading"]
+        XCTAssertLessThan(energy.frame.minY - app.images["homeBrand"].frame.maxY, 100)
+        XCTAssertGreaterThan(energy.frame.width, app.frame.width / 2)
+        XCTAssertTrue(app.buttons["startWorkout"].isHittable)
     }
 
     func testSettingsGroupsAndReset() {

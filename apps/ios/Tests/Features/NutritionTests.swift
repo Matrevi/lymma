@@ -101,3 +101,75 @@ import UIKit
     let cooked = Ingredient(name: "食材", grams: 100, cooked: true)
     #expect(fresh.id != cooked.id)
 }
+
+@Test func notesAndPicturesDoNotInventNutrition() {
+    var food = MealDiary()
+    var note = MealEntry(slot: .lunch)
+    note.name = "  \n"
+    #expect(!note.valid)
+    note.name = "跑完吃了一碗面"
+    food.save(note)
+    #expect(food.total.kcal == 926 && food.total.protein == 77.1)
+    #expect(MealDiary.intake([note]).kcal == nil)
+    note.photos = [MealAttachment(data: Data([1, 2]))]
+    note.name = ""
+    food.save(note)
+    #expect(food.records.last?.photos.count == 1)
+    #expect(food.records.filter { $0.id == note.id }.count == 1)
+    note.base.fat = 5
+    #expect(!note.valid)
+    note.base.kcal = 230
+    food.save(note)
+    #expect(food.total.kcal == 1156 && food.total.carbs == nil)
+    note.photos = (0...MealAttachment.limit).map { _ in MealAttachment(data: Data([3])) }
+    #expect(!note.valid)
+    food.remove(note.id)
+    #expect(food.total.kcal == 926)
+}
+
+@Test func hydrationAdvancesOnlyWithTodaysDrinks() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(secondsFromGMT: 28800))
+    let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18)))
+    func at(_ minute: Int) -> Date { start.addingTimeInterval(Double(minute * 60)) }
+    let plan = try #require(HydrationPlan(goal: 2000, minutes: [900, 480, 480]))
+    #expect(plan.minutes == [480, 900])
+    #expect(HydrationPlan(goal: 0, minutes: []) == nil)
+    #expect(HydrationPlan(goal: 2000, minutes: [1440]) == nil)
+    var log = HydrationLog(sampleDay: start)
+    func prompt(_ minute: Int) -> String { plan.prompt(for: log, at: at(minute), calendar: calendar) }
+    #expect(prompt(475) == "下次 08:00")
+    #expect(prompt(480) == "该喝水了")
+    #expect(prompt(495) == "下次 15:00")
+    #expect(plan.remainingFraction(after: 1250) == 0.375)
+    log.add(250, at: at(480))
+    #expect(prompt(481) == "下次 15:00")
+    #expect(prompt(900) == "该喝水了")
+    log.add(500, at: at(901))
+    #expect(prompt(901) == "今日达标")
+    log.add(250, at: at(902))
+    #expect(log.amount(on: at(902), calendar: calendar) == 2250)
+    #expect(plan.remainingFraction(after: 2250) == 0)
+    log.undo(on: at(903), calendar: calendar)
+    log.undo(on: at(903), calendar: calendar)
+    #expect(prompt(903) == "该喝水了")
+    #expect(prompt(916) == "明天 08:00")
+    let quiet = try #require(HydrationPlan(goal: 2000, minutes: []))
+    #expect(quiet.prompt(for: log, at: at(920), calendar: calendar) == "完成 75%")
+    #expect(log.amount(on: at(1440), calendar: calendar) == 0)
+    log.undo(on: at(1440), calendar: calendar)
+    #expect(log.amount(on: at(1439), calendar: calendar) == 1500)
+}
+
+@MainActor @Test func hydrationSavesOnlyThePlan() throws {
+    let name = "test.water." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let session = FrontendSession(defaults: defaults)
+    let plan = try #require(HydrationPlan(goal: 1800, minutes: [480, 600]))
+    session.saveWaterPlan(plan)
+    session.food.drink(250)
+    let reopened = FrontendSession(defaults: defaults)
+    #expect(reopened.waterPlan == plan)
+    #expect(reopened.food.water == 1250)
+}

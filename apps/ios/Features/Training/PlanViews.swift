@@ -74,6 +74,8 @@ struct CartView: View {
 
 struct WeeklyPlanView: View {
     @Environment(FrontendSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var showEnergy = false
     @State private var date: Date
     @Binding private var records: [SavedSet]?
     init(day: Date, records: Binding<[SavedSet]?>) {
@@ -92,6 +94,15 @@ struct WeeklyPlanView: View {
                             .font(.subheadline).foregroundStyle(Palette.muted)
                     }
                 }.accessibilityIdentifier("weekGoals")
+                Button { showEnergy = true } label: {
+                    LabeledContent {
+                        Text(session.energy.value(on: .now).map { "\($0) 大卡" } ?? "—")
+                            .monospacedDigit()
+                    } label: {
+                        Label("今日消耗", systemImage: "flame")
+                    }
+                }
+                .accessibilityIdentifier("editEnergy")
             }
             DatePicker("选择日期", selection: $date, displayedComponents: .date)
             ForEach(TrainingDates.days(in: TrainingDates.week(date)), id: \.self) { day in
@@ -114,6 +125,10 @@ struct WeeklyPlanView: View {
             }
         }
         .navigationTitle("周计划")
+        .sheet(isPresented: $showEnergy) {
+            EnergyEditor(day: .now, reading: session.energy)
+                .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+        }
         .toolbar {
             NavigationLink(value: PhoneRoute.cart) { Label("训练计划车", systemImage: "bag") }
         }

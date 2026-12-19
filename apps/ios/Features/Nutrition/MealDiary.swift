@@ -127,11 +127,18 @@ struct FoodFilters {
     }
 }
 
+struct MealAttachment: Identifiable {
+    static let limit = 4
+    let id = UUID()
+    let data: Data
+}
+
 struct MealEntry: Identifiable {
     let id = UUID()
     var slot: MealSlot
     var dish: Dish?
     var name = ""
+    var photos: [MealAttachment] = []
     var grams = 100
     var base = Nutrients()
 
@@ -148,10 +155,16 @@ struct MealEntry: Identifiable {
     var baseWeight: Int { dish?.grams ?? 100 }
     var ratio: Double { Double(grams) / Double(baseWeight) }
     var amount: Nutrients { base.scaled(by: ratio) }
+    var title: String {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? (dish?.name ?? "餐食照片") : text
+    }
     var valid: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            (1...10000).contains(grams) && base.kcal != nil &&
-            [base.kcal, base.protein, base.carbs, base.fat].compactMap { $0 }.allSatisfy { (0...10000).contains($0) }
+        guard dish != nil || !photos.isEmpty || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              photos.count <= MealAttachment.limit, (1...10000).contains(grams) else { return false }
+        let values = [base.kcal, base.protein, base.carbs, base.fat].compactMap { $0 }
+        if values.isEmpty { return dish == nil }
+        return base.kcal != nil && values.allSatisfy { (0...10000).contains($0) }
     }
 }
 
@@ -176,13 +189,18 @@ struct MealDiary {
     var filters = FoodFilters()
     var selectedSlot: MealSlot = .dinner
     private(set) var records = Dish.catalog.filter { $0.photo == 0 || $0.photo == 5 }.map(MealEntry.init)
-    private(set) var drinks: [Int] = []
+    private(set) var hydration = HydrationLog()
     private(set) var plans: [ScheduledDish] = []
     private var previous: [ScheduledDish]?
     var checked: Set<Ingredient.ID> = []
 
-    var water: Int { 1250 + drinks.reduce(0, +) }
-    var total: Nutrients { Nutrients.sum(records.map(\.amount)) }
+    var water: Int { hydration.amount(on: .now) }
+    var total: Nutrients { Self.intake(records) }
+
+    static func intake(_ entries: [MealEntry]) -> Nutrients {
+        let values = entries.compactMap { $0.base.kcal == nil ? nil : $0.amount }
+        return values.isEmpty && !entries.isEmpty ? Nutrients() : Nutrients.sum(values)
+    }
     var canUndoPlan: Bool { previous != nil }
 
     func choices(for slot: MealSlot? = nil) -> [Dish] {
@@ -193,11 +211,8 @@ struct MealDiary {
         }
     }
 
-    mutating func drink(_ ml: Int) {
-        if ml == 250 || ml == 500 { drinks.append(ml) }
-    }
-
-    mutating func undoDrink() { _ = drinks.popLast() }
+    mutating func drink(_ ml: Int) { hydration.add(ml, at: .now) }
+    mutating func undoDrink() { hydration.undo(on: .now) }
 
     mutating func save(_ entry: MealEntry) {
         guard entry.valid else { return }

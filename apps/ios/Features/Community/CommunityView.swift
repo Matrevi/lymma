@@ -208,20 +208,21 @@ private struct CommunityCard: View {
 
 struct PostLike: View {
     @Environment(FrontendSession.self) private var session
+    @State private var burst = 0
     let post: CommunityPost
     var showCount = true
 
     var body: some View {
         Button {
             post.liked.toggle()
+            if post.liked { burst += 1 }
             if session.preferences.haptics && post.liked {
                 UISelectionFeedbackGenerator().selectionChanged()
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: post.liked ? "heart.fill" : "heart")
-                    .foregroundStyle(post.liked ? Palette.amber : .primary)
-                if showCount { Text("\(post.likes)").monospacedDigit() }
+                SelectionMark(kind: .heart, selected: post.liked, trigger: burst)
+                if showCount { Text("\(post.likes)").monospacedDigit().rollingNumber(post.likes) }
             }
             .frame(minWidth: 48, minHeight: 44)
             .contentShape(Rectangle())

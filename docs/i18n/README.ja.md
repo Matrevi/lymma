@@ -19,7 +19,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma の消費カロリーリング、種目一覧、食事、コミュニティ、バッジの画面">
+  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma のアバター用スペース、今日の記録、種目一覧、食事、コミュニティ、バッジの画面">
 </picture>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">ダークモード</a>
 </p>
 
-<p align="center"><sub>iPhone シミュレータで撮影した簡体字中国語の画面です。記録はサンプルで、アプリ内の写真は AI 生成です。</sub></p>
+<p align="center"><sub>iPhone シミュレータで撮影した簡体字中国語の画面です。記録はサンプルで、アプリ内の写真は AI 生成です。 <a href="../../assets/media/lymma-iphone-interactions.mp4">29 秒の操作動画</a></sub></p>
 
 ## iPhone で試す
 

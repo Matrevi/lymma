@@ -28,11 +28,11 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["startManual"].waitForExistence(timeout: 5))
         app.tabBars.buttons["首页"].tap()
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
-        XCTAssertTrue(app.buttons["weeklyProgress"].label.contains("已训练0天"))
+        XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].label.contains("已训练0天"))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["weeklyProgress"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["weeklyProgress"].label.contains("已训练0天"))
+        XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["weeklyProgress"].label.contains("已训练0天"))
         openHistory(app)
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))
     }
@@ -46,10 +46,10 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["savedSet"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        let week = app.buttons["weeklyProgress"]
+        let week = app.descendants(matching: .any)["weeklyProgress"]
         XCTAssertTrue(week.waitForExistence(timeout: 10))
         XCTAssertTrue(week.label.contains("已训练1天"))
-        XCTAssertTrue(app.buttons["energyReading"].label.contains("335"))
+        XCTAssertTrue(app.descendants(matching: .any)["energyReading"].label.contains("335"))
         openHistory(app)
         let record = app.staticTexts["historySet"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
@@ -69,7 +69,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
         XCTAssertTrue(week.label.contains("已训练0天"))
-        XCTAssertTrue(app.buttons["energyReading"].label.contains("335"))
+        XCTAssertTrue(app.descendants(matching: .any)["energyReading"].label.contains("335"))
         app.terminate()
         app.launch()
         openHistory(app)

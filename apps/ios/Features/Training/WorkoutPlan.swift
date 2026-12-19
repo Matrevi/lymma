@@ -152,6 +152,7 @@ final class FrontendSession {
     private let defaults: UserDefaults?
     private static let goalsKey = "lymma.trainingGoals.v1"
     private(set) var goals = TrainingGoals()
+    private(set) var waterPlan: HydrationPlan
     var preferences: PhonePreferences {
         didSet { preferences.save(to: defaults) }
     }
@@ -167,10 +168,16 @@ final class FrontendSession {
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
         preferences = PhonePreferences.load(from: defaults)
+        waterPlan = HydrationPlan.load(from: defaults)
         if let data = defaults?.data(forKey: Self.goalsKey),
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
             goals = saved
         }
+    }
+
+    func saveWaterPlan(_ plan: HydrationPlan) {
+        plan.save(to: defaults)
+        waterPlan = plan
     }
 
     func saveGoals(_ changes: TrainingGoals) {
