@@ -106,12 +106,12 @@ private struct ProfileShowcase: View {
         let preview = BadgeStack(badges: badges.featured(for: session.badgeDisplay))
         let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            window("我的形象") {
-                MochiStage { MochiPortrait() }.padding(.bottom, 6)
+            CharacterPickerButton {
+                window("我的形象", navigates: true) {
+                    MochiStage { MochiPortrait() }.padding(.bottom, 6)
+                }
             }
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel("我的形象")
-            .accessibilityValue("墨驰")
             .accessibilityIdentifier("profileAvatarSlot")
 
             NavigationLink(value: PhoneRoute.badges) {

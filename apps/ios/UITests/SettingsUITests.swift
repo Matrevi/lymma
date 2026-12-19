@@ -66,6 +66,7 @@ import XCTest
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.descendants(matching: .any)["todayWeather"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["homeMochi"].exists)
+        XCTAssertFalse(app.buttons["changeCharacter"].exists)
         let energy = app.descendants(matching: .any)["energyReading"]
         XCTAssertLessThan(energy.frame.minY - app.images["homeBrand"].frame.maxY, 100)
         XCTAssertGreaterThan(energy.frame.width, app.frame.width / 2)

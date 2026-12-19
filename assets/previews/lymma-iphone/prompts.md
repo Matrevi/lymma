@@ -2,7 +2,7 @@
 
 ## 墨驰 R94
 
-[首页浅色](lymma-home-light.png)、[首页深色](lymma-home-dark.png)、[侧面](lymma-mochi-side.png)与[背面](lymma-mochi-back.png)展示从原始 Blender 文件导出的角色。通过手机前端原生渲染，详见[墨驰接入说明](../../../docs/specs/pf-mochi.md)。个人页小窗使用同一角色的正面渲染。下方旧概念稿用于对照角色接入前的留白布局。
+[首页浅色](lymma-home-light.png)、[首页深色](lymma-home-dark.png)、[侧面](lymma-mochi-side.png)与[背面](lymma-mochi-back.png)展示从原始 Blender 文件导出的角色。通过手机前端原生渲染，详见[墨驰接入说明](../../../docs/specs/pf-mochi.md)。个人页小窗使用同一角色的正面渲染。通过[选择形象](lymma-characters.png)可以[预览候选头像](lymma-character-preview-dark.png)，复用已有 12 张 256 像素的[角色资源](../../avatars/README.md#社区头像参考)。下方旧概念稿用于对照角色接入前的留白布局。
 
 ## 形象区和紧凑指标
 

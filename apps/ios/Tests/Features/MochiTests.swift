@@ -3,6 +3,17 @@ import Testing
 import UIKit
 @testable import LymmaPhone
 
+@MainActor @Test func characterPreviewsMatchTheTwelveBundledPortraits() throws {
+    let portraits = CharacterPreview.catalog
+    #expect(portraits.map(\.name) == ["青柠", "布丁", "莓桃", "海盐", "云杉", "栗金",
+                                    "轻羽", "芋圆", "霜刃", "赤焰", "抹茶", "蓝莓"])
+    for (index, item) in portraits.enumerated() {
+        #expect(item.imageName == String(format: "avatar-community-%02d", index + 1))
+        let image = try #require(UIImage(named: item.imageName)?.cgImage)
+        #expect(image.width == 256 && image.height == 256)
+    }
+}
+
 @MainActor @Test func mochiLoadsTheMobileModelAndMatchingPoster() async throws {
     let url = try #require(MochiModel.url)
     let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0

@@ -435,6 +435,48 @@ final class FrontendTests: XCTestCase {
         XCTAssertEqual(card.frame.minY, before, accuracy: 3)
     }
 
+    @MainActor func testCharacterPicker() {
+        let app = launch()
+        let change = app.buttons["changeCharacter"]
+        XCTAssertTrue(change.waitForExistence(timeout: 12))
+        XCTAssertGreaterThanOrEqual(change.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(change.frame.height, 44)
+        change.tap()
+        let current = app.staticTexts["characterPreview"].firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 4))
+        XCTAssertEqual(current.label, "墨驰，正在使用")
+        capture(app, "characters")
+        let first = app.buttons["previewCharacter-1"]
+        XCTAssertTrue(first.isHittable)
+        first.tap()
+        XCTAssertEqual(current.label, "青柠，暂不可用")
+        let last = app.buttons["previewCharacter-12"]
+        if !last.isHittable { app.swipeUp() }
+        last.tap()
+        XCTAssertEqual(current.label, "蓝莓，暂不可用")
+        capture(app, "character-preview")
+        app.buttons["returnMochi"].tap()
+        XCTAssertEqual(current.label, "墨驰，正在使用")
+        first.tap()
+        app.buttons["closeCharacters"].tap()
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        let model = app.descendants(matching: .any)["homeMochi"].firstMatch
+        XCTAssertEqual(model.label, "墨驰")
+        app.tabBars.buttons["我的"].tap()
+        let slot = app.buttons["profileAvatarSlot"]
+        XCTAssertTrue(slot.waitForExistence(timeout: 5))
+        XCTAssertEqual(slot.value as? String, "墨驰")
+        capture(app, "profile-character")
+        slot.tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 5))
+        XCTAssertEqual(current.label, "墨驰，正在使用")
+        first.tap()
+        app.buttons["closeCharacters"].tap()
+        XCTAssertTrue(slot.waitForExistence(timeout: 5))
+        XCTAssertEqual(slot.value as? String, "墨驰")
+        XCTAssertEqual(app.buttons["profileIdentity"].label, "查看头像")
+    }
+
     @MainActor func testTrainingYear() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
@@ -479,7 +521,7 @@ final class FrontendTests: XCTestCase {
         XCTAssertLessThan(identity.frame.maxY, slot.frame.minY)
         XCTAssertEqual(slot.label, "我的形象")
         XCTAssertEqual(slot.value as? String, "墨驰")
-        XCTAssertFalse(app.buttons["我的形象"].exists)
+        XCTAssertTrue(app.buttons["profileAvatarSlot"].isHittable)
         XCTAssertEqual(slot.frame.width, slot.frame.height, accuracy: 1)
         XCTAssertEqual(badges.frame.width, badges.frame.height, accuracy: 1)
         XCTAssertEqual(slot.frame.width, badges.frame.width, accuracy: 1)

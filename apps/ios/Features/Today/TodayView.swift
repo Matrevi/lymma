@@ -26,6 +26,18 @@ struct TodayView: View {
                             .frame(minHeight: max(0, stageMinimum), maxHeight: .infinity)
                             .overlay { MochiViewer(isCurrent: isCurrent) }
                             .clipShape(.rect(cornerRadius: 32))
+                            .overlay(alignment: .topTrailing) {
+                                CharacterPickerButton {
+                                    Image(systemName: "arrow.left.arrow.right")
+                                        .font(.body.weight(.semibold))
+                                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                        .frame(width: 44, height: 44)
+                                        .actionSurface(in: Circle(), interactive: true)
+                                }
+                                .accessibilityLabel("切换形象")
+                                .accessibilityIdentifier("changeCharacter")
+                                .padding(12)
+                            }
                     }
                     VStack(spacing: 0) {
                         EnergyLine(progress: energy, weather: session.preferences.weather ? .today : nil, stacked: stacked)
