@@ -31,6 +31,49 @@ ALLOWED_WEIGHT_UNITS: frozenset[str] = frozenset({'kg', 'lb', 'unknown'})
 ALLOWED_LOAD_SCOPES: frozenset[str] = frozenset({'per_hand', 'total', 'unknown'})
 ALLOWED_PLAN_OPS: frozenset[str] = frozenset({'add', 'remove', 'reorder', 'update_target', 'set_rest_day'})
 ALLOWED_FRAMING_STATUS: frozenset[str] = frozenset({'good', 'adjust_distance', 'adjust_angle', 'lighting_low'})
+ALLOWED_MEAL_SLOTS: frozenset[str] = frozenset({'breakfast', 'lunch', 'afternoon_refuel', 'dinner', 'late_light_snack'})
+MEAL_SLOT_ALIASES: dict[str, str] = {
+    'breakfast': 'breakfast',
+    'bf': 'breakfast',
+    'lunch': 'lunch',
+    'lu': 'lunch',
+    'afternoon_refuel': 'afternoon_refuel',
+    'ar': 'afternoon_refuel',
+    'snack': 'afternoon_refuel',
+    'dinner': 'dinner',
+    'dn': 'dinner',
+    'late_light_snack': 'late_light_snack',
+    'ls': 'late_light_snack',
+    'late': 'late_light_snack',
+}
+
+# 24 道标准种子菜谱目录（与 packages/training-core RecipeSeedCatalog 及 apps/ios/Resources/recipes_v1.json 一一对应）
+CURATED_RECIPE_CATALOG: dict[str, dict[str, Any]] = {
+    'bf_01_oats_whey_banana': {'slot': 'breakfast', 'name': '香蕉燕麦碗', 'kcal': 427, 'protein': 33.5},
+    'bf_02_egg_corn_soymilk': {'slot': 'breakfast', 'name': '鸡蛋玉米豆浆', 'kcal': 445, 'protein': 28.3},
+    'bf_03_chicken_pumpkin_millet': {'slot': 'breakfast', 'name': '鸡胸小米粥', 'kcal': 421, 'protein': 40.5},
+    'bf_04_wholewheat_egg_avocado': {'slot': 'breakfast', 'name': '牛油果滑蛋吐司', 'kcal': 468, 'protein': 34.0},
+    'bf_05_vegan_pea_berry_oats': {'slot': 'breakfast', 'name': '蓝莓燕麦杯', 'kcal': 507, 'protein': 37.8},
+    'lu_01_chicken_rice_broccoli': {'slot': 'lunch', 'name': '黑椒鸡胸饭', 'kcal': 499, 'protein': 43.6},
+    'lu_02_braised_beef_sweetpotato': {'slot': 'lunch', 'name': '卤牛腱红薯', 'kcal': 483, 'protein': 45.0},
+    'lu_03_shrimp_soba_cucumber': {'slot': 'lunch', 'name': '鲜虾荞麦面', 'kcal': 428, 'protein': 47.9},
+    'lu_04_tofu_edamame_quinoa': {'slot': 'lunch', 'name': '毛豆豆腐碗', 'kcal': 565, 'protein': 43.8},
+    'lu_05_vegan_chickpea_lentil_bowl': {'slot': 'lunch', 'name': '鹰嘴豆南瓜碗', 'kcal': 602, 'protein': 31.7},
+    'ar_01_greek_yogurt_berry_almond': {'slot': 'afternoon_refuel', 'name': '蓝莓酸奶杯', 'kcal': 389, 'protein': 32.5},
+    'ar_02_convenience_chicken_sweetpotato': {'slot': 'afternoon_refuel', 'name': '鸡胸配红薯', 'kcal': 313, 'protein': 34.7},
+    'ar_03_tuna_riceball_seaweed': {'slot': 'afternoon_refuel', 'name': '金枪鱼饭团', 'kcal': 294, 'protein': 27.4},
+    'ar_04_vegan_pea_banana_shake': {'slot': 'afternoon_refuel', 'name': '香蕉奶昔', 'kcal': 324, 'protein': 32.0},
+    'dn_01_salmon_quinoa_asparagus': {'slot': 'dinner', 'name': '香煎三文鱼', 'kcal': 521, 'protein': 40.5},
+    'dn_02_stirfry_beef_broccoli_rice': {'slot': 'dinner', 'name': '西兰花牛柳饭', 'kcal': 530, 'protein': 42.2},
+    'dn_03_steamed_chicken_yam_bokchoy': {'slot': 'dinner', 'name': '蒸鸡胸山药', 'kcal': 399, 'protein': 41.9},
+    'dn_04_tomato_egg_tofu_soup': {'slot': 'dinner', 'name': '番茄蛋花豆腐锅', 'kcal': 496, 'protein': 47.9},
+    'dn_05_vegan_lentil_mushroom_quinoa': {'slot': 'dinner', 'name': '菌菇藜麦饭', 'kcal': 540, 'protein': 32.7},
+    'ls_01_cottage_cheese_cucumber': {'slot': 'late_light_snack', 'name': '芝士黄瓜盅', 'kcal': 171, 'protein': 26.0},
+    'ls_02_warm_soymilk_tofu_cup': {'slot': 'late_light_snack', 'name': '温豆浆豆腐羹', 'kcal': 202, 'protein': 20.4},
+    'ls_03_steamed_eggwhite_custard': {'slot': 'late_light_snack', 'name': '滑嫩蒸蛋', 'kcal': 166, 'protein': 28.1},
+    'ls_04_chicken_strips_tomato': {'slot': 'late_light_snack', 'name': '鸡丝小番茄', 'kcal': 161, 'protein': 26.3},
+    'ls_05_warm_pea_protein_cinnamon': {'slot': 'late_light_snack', 'name': '肉桂香蕉饮', 'kcal': 176, 'protein': 24.7},
+}
 
 # 精选 18 动作默认白名单（与 packages/training-core ExerciseCatalog 保持一致）
 CURATED_EXERCISE_IDS: frozenset[str] = frozenset(
@@ -49,6 +92,7 @@ CURATED_EXERCISE_IDS: frozenset[str] = frozenset(
         'plank',
         'glute_bridge',
         'jumping_jack',
+        'jump_rope',
         'crunch',
         'push_up',
         'standing_calf_raise',

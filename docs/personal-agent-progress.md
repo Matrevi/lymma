@@ -18,6 +18,8 @@
 | **7. 类型化决策卡与端侧事务执行器（TypedCard）** | ✅ 已完成 | 100% | 云端 `/v1/agent/cards/{id}/decide`（含取消 Run/过期 409 保护）+ 端侧 `DecisionCardExecutor.swift`（887 动作库校验、过敏原二次硬过滤、`expectedRevision` 乐观锁原子提交）均已完成 |
 | **8. 主动关怀（Proactive）与夜间规则学习（Dreaming）** | ✅ 已完成 | 100% | `/v1/agent/proactive/evaluate`（SHA-256 同日去重、22:00–08:00 静默、不适熔断、每日 1 条）与 `/v1/agent/dreaming/run`（显式 1 次/隐式 2 次、上限 20 条）均已完成 |
 | **9. iOS 端侧 Agent 适配层（PB）** | ✅ 已完成 | 100% | 已落地 `PhoneAgent.swift`、`AgentContextProjector.swift`、`LocalAgentStore.swift`、`DecisionCardExecutor.swift`、`CloudAgentAdapter.swift`、`P4PersonalAgentTests.swift` 并装配至 `PhoneWatchRuntime.swift`（待 macOS Xcode 加 target 跑真机单测） |
+| **10. Agent 日历排期卡片与健康日历 UI 双向同步（PB-P4.1）** | ✅ 已完成 | 100% | 见 [pb-p4-agent-calendar-sync.md](specs/pb-p4-agent-calendar-sync.md)：已打通云端 `calendar_plan` 决策卡与 Guardrail、端侧 `DecisionCardExecutor` 乐观锁写入 `LocalPlanStore`、`MochiChatWindow` 日历草案预览与 `FrontendSession`/`SportCalendarView` 实时双向同步 |
+| **11. 健康餐定制排餐同步、减脂平台期与薄弱肌群洞察（PB-P4.2）** | ✅ 已完成 | 100% | 见 [pb-p4-meal-plateau-muscles.md](specs/pb-p4-meal-plateau-muscles.md)：已打通云端/离线 `meal_plan` 决策卡与端侧过敏原原子提交、`MealPlanner`/`MealEditor`/`CartView` 与本地真源双向同步、`TrainingInsightEngine` 脱敏平台期/薄弱肌群评估、`SportTrends` 高亮展示、`MochiChatWindow` 快捷胶囊/动作预览/透明记忆管理页及跨 Tab 一键唤起墨驰 |
 
 ---
 

@@ -463,6 +463,9 @@ class AgentStore:
         payload_json = json.dumps(
             {
                 'operations': card.get('operations', []),
+                'calendarPlans': card.get('calendarPlans', []),
+                'expectedCalendarRevision': card.get('expectedCalendarRevision'),
+                'mealPlans': card.get('mealPlans', []),
                 'mealSwap': card.get('mealSwap'),
                 'sourceMode': card.get('sourceMode', 'local_tier1'),
             },
@@ -1106,6 +1109,9 @@ def _row_to_card(row: sqlite3.Row) -> dict[str, Any]:
         'actionLabel': str(row['action_label']),
         'sourceMode': payload.get('sourceMode', 'local_tier1'),
         'operations': payload.get('operations', []),
+        'calendarPlans': payload.get('calendarPlans', []),
+        'expectedCalendarRevision': payload.get('expectedCalendarRevision'),
+        'mealPlans': payload.get('mealPlans', []),
         'mealSwap': payload.get('mealSwap'),
         'expectedPlanRevision': row['expected_plan_revision'],
         'expectedCartRevision': row['expected_cart_revision'],

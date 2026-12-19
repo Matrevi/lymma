@@ -91,3 +91,67 @@ import TrainingCore
     let restDayNoon = MochiRoomDispatcher.resolve(localHour: 12, isRestDayToday: true)
     #expect(restDayNoon.activity == .game)
 }
+
+@Test func trainingInsightEngineDetectsPlateauProgressingAndWeakMuscleGroups() {
+    let today = "2026-12-20"
+
+    // 1. 样本不足返回 insufficientData
+    let fewSamples = [
+        DailyBodyMetricInput(localDate: "2026-12-18", weightKg: 70.0),
+        DailyBodyMetricInput(localDate: "2026-12-20", weightKg: 70.0)
+    ]
+    let sparse = TrainingInsightEngine.evaluatePlateau(
+        todayLocalDate: today,
+        bodyMetrics: fewSamples,
+        activeTrainingDaysLast14: 4,
+        recentDailyIntakeKcal: [],
+        dailyCalorieGoal: 1800
+    )
+    #expect(sparse.status == .insufficientData)
+    #expect(sparse.calorieBand == .unknown)
+
+    // 2. 连续 20 天体重横盘且规律训练 -> suspectedPlateau
+    let flatMetrics = [
+        DailyBodyMetricInput(localDate: "2026-12-01", weightKg: 70.0),
+        DailyBodyMetricInput(localDate: "2026-12-05", weightKg: 70.1),
+        DailyBodyMetricInput(localDate: "2026-12-10", weightKg: 69.9),
+        DailyBodyMetricInput(localDate: "2026-12-15", weightKg: 70.0),
+        DailyBodyMetricInput(localDate: "2026-12-20", weightKg: 70.0)
+    ]
+    let plateau = TrainingInsightEngine.evaluatePlateau(
+        todayLocalDate: today,
+        bodyMetrics: flatMetrics,
+        activeTrainingDaysLast14: 6,
+        recentDailyIntakeKcal: [1780, 1810, 1790],
+        dailyCalorieGoal: 1800
+    )
+    #expect(plateau.status == .suspectedPlateau)
+    #expect(plateau.calorieBand == .nearMaintenance)
+    #expect(!plateau.actionableTips.isEmpty)
+
+    // 3. 体重稳步下降 -> progressing
+    let droppingMetrics = [
+        DailyBodyMetricInput(localDate: "2026-12-01", weightKg: 71.0),
+        DailyBodyMetricInput(localDate: "2026-12-06", weightKg: 70.6),
+        DailyBodyMetricInput(localDate: "2026-12-12", weightKg: 70.0),
+        DailyBodyMetricInput(localDate: "2026-12-19", weightKg: 69.4)
+    ]
+    let progressing = TrainingInsightEngine.evaluatePlateau(
+        todayLocalDate: today,
+        bodyMetrics: droppingMetrics,
+        activeTrainingDaysLast14: 5,
+        recentDailyIntakeKcal: [1550, 1600, 1580],
+        dailyCalorieGoal: 1800
+    )
+    #expect(progressing.status == .progressing)
+    #expect(progressing.calorieBand == .deficit)
+
+    // 4. 薄弱肌群识别（尊重 avoidZones 不误报避开部位）
+    let balance = TrainingInsightEngine.evaluateMuscleBalance(
+        zoneSets: [.chest: 14, .arms: 10, .shoulders: 8, .abs: 6, .back: 1, .legs: 0],
+        avoidZones: [.legs]
+    )
+    #expect(balance.undertrainedZones == [.back])
+    #expect(!balance.undertrainedZones.contains(.legs))
+    #expect(balance.dominantZones.contains(.chest))
+}

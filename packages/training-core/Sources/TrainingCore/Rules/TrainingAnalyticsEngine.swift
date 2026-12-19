@@ -375,3 +375,332 @@ public enum TrainingAnalyticsEngine {
         return cal.date(from: DateComponents(year: y, month: m, day: d))
     }
 }
+
+// MARK: - 端侧脱敏体态与薄弱肌群洞察引擎（PB-P4.2）
+
+/// 减脂平台期脱敏评估档位（绝不包含精确体重、体脂率或医学诊断语义）。
+public enum FatLossPlateauStatus: String, Codable, Sendable, Equatable {
+    case insufficientData = "insufficient_data"
+    case progressing = "progressing"
+    case suspectedPlateau = "suspected_plateau"
+    case rebounding = "rebounding"
+
+    public var displayBadge: String {
+        switch self {
+        case .insufficientData: return "样本积累中"
+        case .progressing: return "稳步推进"
+        case .suspectedPlateau: return "疑似平台期"
+        case .rebounding: return "小幅波动"
+        }
+    }
+}
+
+/// 脱敏热量平衡档位（端侧按近 7 日摄入均值与目标估算，绝不上传精确千卡数字）。
+public enum CalorieBalanceBand: String, Codable, Sendable, Equatable {
+    case unknown = "unknown"
+    case deficit = "deficit"
+    case nearMaintenance = "near_maintenance"
+    case surplus = "surplus"
+
+    public var displayLabel: String {
+        switch self {
+        case .unknown: return "热量样本不足"
+        case .deficit: return "温和热量缺口"
+        case .nearMaintenance: return "接近维持热量"
+        case .surplus: return "略高于目标热量"
+        }
+    }
+}
+
+/// 端侧减脂趋势与平台期评估结果（供趋势页卡片展示与 Agent 脱敏投影）。
+public struct FatLossPlateauAssessment: Sendable, Codable, Equatable {
+    public let status: FatLossPlateauStatus
+    public let calorieBand: CalorieBalanceBand
+    public let trackedBodyDaysLast28: Int
+    public let activeTrainingDaysLast14: Int
+    public let headline: String
+    public let actionableTips: [String]
+
+    public init(
+        status: FatLossPlateauStatus,
+        calorieBand: CalorieBalanceBand,
+        trackedBodyDaysLast28: Int,
+        activeTrainingDaysLast14: Int,
+        headline: String,
+        actionableTips: [String]
+    ) {
+        self.status = status
+        self.calorieBand = calorieBand
+        self.trackedBodyDaysLast28 = trackedBodyDaysLast28
+        self.activeTrainingDaysLast14 = activeTrainingDaysLast14
+        self.headline = headline
+        self.actionableTips = actionableTips
+    }
+}
+
+/// 单部位肌群训练均衡度档位。
+public enum MuscleBalanceLevel: String, Codable, Sendable, Equatable {
+    case undertrained
+    case balanced
+    case dominant
+}
+
+public struct MuscleBalanceEntry: Identifiable, Sendable, Codable, Equatable {
+    public let zone: AvatarMuscleZone
+    public let displayName: String
+    public let sets: Int
+    public let level: MuscleBalanceLevel
+    public var id: String { zone.rawValue }
+
+    public init(zone: AvatarMuscleZone, sets: Int, level: MuscleBalanceLevel) {
+        self.zone = zone
+        self.displayName = MuscleZoneSetCount.label(for: zone)
+        self.sets = sets
+        self.level = level
+    }
+}
+
+public struct MuscleBalanceAssessment: Sendable, Codable, Equatable {
+    public let totalSets: Int
+    public let entries: [MuscleBalanceEntry]
+    public let undertrainedZones: [AvatarMuscleZone]
+    public let dominantZones: [AvatarMuscleZone]
+
+    public init(
+        totalSets: Int,
+        entries: [MuscleBalanceEntry],
+        undertrainedZones: [AvatarMuscleZone],
+        dominantZones: [AvatarMuscleZone]
+    ) {
+        self.totalSets = totalSets
+        self.entries = entries
+        self.undertrainedZones = undertrainedZones
+        self.dominantZones = dominantZones
+    }
+}
+
+/// 纯确定性端侧体态平台期与薄弱肌群识别引擎（零网络依赖、缺测不填零、绝不作医疗诊断）。
+public enum TrainingInsightEngine {
+    /// 评估近 28 天减脂趋势与平台期信号。
+    public static func evaluatePlateau(
+        todayLocalDate: String,
+        bodyMetrics: [DailyBodyMetricInput],
+        activeTrainingDaysLast14: Int,
+        recentDailyIntakeKcal: [Double],
+        dailyCalorieGoal: Int?
+    ) -> FatLossPlateauAssessment {
+        let calorieBand = evaluateCalorieBand(
+            recentDailyIntakeKcal: recentDailyIntakeKcal,
+            dailyCalorieGoal: dailyCalorieGoal
+        )
+        let keys28 = TrainingAnalyticsEngine.windowDateKeys(endingAt: todayLocalDate, count: 28)
+        let keySet28 = Set(keys28)
+        let dateIndex = Dictionary(uniqueKeysWithValues: keys28.enumerated().map { ($1, $0) })
+
+        var weightSamples: [(index: Int, value: Double)] = []
+        var fatSamples: [(index: Int, value: Double)] = []
+        var trackedDays = Set<String>()
+
+        for row in bodyMetrics where keySet28.contains(row.localDate) {
+            guard let idx = dateIndex[row.localDate] else { continue }
+            if let w = row.weightKg, w.isFinite, w > 10.0 {
+                weightSamples.append((idx, w))
+                trackedDays.insert(row.localDate)
+            }
+            if let bf = row.bodyFatPercent, bf.isFinite, bf >= 1.0, bf < 80.0 {
+                fatSamples.append((idx, bf))
+                trackedDays.insert(row.localDate)
+            }
+        }
+        weightSamples.sort { $0.index < $1.index }
+        fatSamples.sort { $0.index < $1.index }
+
+        let activeDays = max(0, activeTrainingDaysLast14)
+        guard trackedDays.count >= 4,
+              let span = maxSpanDays(weightSamples: weightSamples, fatSamples: fatSamples),
+              span >= 10 else {
+            return FatLossPlateauAssessment(
+                status: .insufficientData,
+                calorieBand: calorieBand,
+                trackedBodyDaysLast28: trackedDays.count,
+                activeTrainingDaysLast14: activeDays,
+                headline: "体征样本仍在积累中，建议连续记录 2 周以上晨重或体脂再判断趋势。",
+                actionableTips: [
+                    "尽量固定早晨空腹记录体重，减少水分波动干扰。",
+                    "同步记录每日正餐热量与蛋白质，方便定位热量缺口。"
+                ]
+            )
+        }
+
+        let weightChangeRatio = relativeHalfDelta(samples: weightSamples)
+        let fatPointDelta = absoluteHalfDelta(samples: fatSamples)
+
+        let isWeightDropping = (weightChangeRatio ?? 0) <= -0.003
+        let isFatDropping = (fatPointDelta ?? 0) <= -0.3
+        let isWeightRising = (weightChangeRatio ?? 0) >= 0.003
+        let isFatRising = (fatPointDelta ?? 0) >= 0.3
+
+        if isWeightDropping || isFatDropping {
+            return FatLossPlateauAssessment(
+                status: .progressing,
+                calorieBand: calorieBand,
+                trackedBodyDaysLast28: trackedDays.count,
+                activeTrainingDaysLast14: activeDays,
+                headline: "近两周体态趋势稳步推进，当前节奏有效，无需激进压低热量。",
+                actionableTips: [
+                    "保持现有蛋白质摄入与力量训练频率，优先保住瘦体重。",
+                    "每周关注 7 日均值趋势，忽略单日水分波动。"
+                ]
+            )
+        }
+
+        if isWeightRising || isFatRising {
+            return FatLossPlateauAssessment(
+                status: .rebounding,
+                calorieBand: calorieBand,
+                trackedBodyDaysLast28: trackedDays.count,
+                activeTrainingDaysLast14: activeDays,
+                headline: "近期体征均值有轻微回升，可能与饮食隐形热量、外食高盐或恢复波动有关。",
+                actionableTips: [
+                    "核对零食、饮品与烹饪用油等隐形热量来源。",
+                    "保证每日步数与睡眠时长，再观察一周均值变化。"
+                ]
+            )
+        }
+
+        // 变化幅度落在 (-0.3%, +0.3%) 区间且保持规律训练 -> 疑似平台期
+        if activeDays >= 3 {
+            var tips = [
+                "检查酱料、坚果与加餐等隐形热量，确认日均蛋白质充足。",
+                "在不盲目砍大卡的前提下，每天增加 1500–2500 步日常非运动消耗（NEAT）。",
+                "对连续重复的训练动作微调组次或替换刺激角度，必要时安排 1–2 天温和减量恢复。"
+            ]
+            if calorieBand == .surplus || calorieBand == .nearMaintenance {
+                tips[0] = "近期摄入接近或略高于目标，建议先精准核对主食与烹调用油份量，微调 150–250 大卡缺口。"
+            }
+            return FatLossPlateauAssessment(
+                status: .suspectedPlateau,
+                calorieBand: calorieBand,
+                trackedBodyDaysLast28: trackedDays.count,
+                activeTrainingDaysLast14: activeDays,
+                headline: "近两周在保持规律训练的情况下体征曲线趋平，疑似进入减脂平台期。",
+                actionableTips: tips
+            )
+        }
+
+        return FatLossPlateauAssessment(
+            status: .rebounding,
+            calorieBand: calorieBand,
+            trackedBodyDaysLast28: trackedDays.count,
+            activeTrainingDaysLast14: activeDays,
+            headline: "近期体征变化较平缓且有效训练频次偏低，建议先稳住每周训练节奏。",
+            actionableTips: [
+                "先恢复每周 3 次以上规律力量或有氧安排。",
+                "搭配高蛋白均衡三餐，再观察两周趋势。"
+            ]
+        )
+    }
+
+    /// 基于窗口内 6 大肌群累计组数识别薄弱（欠练）与高频肌群，自动尊重用户主动避开部位。
+    public static func evaluateMuscleBalance(
+        zoneSets: [AvatarMuscleZone: Int],
+        avoidZones: Set<AvatarMuscleZone> = []
+    ) -> MuscleBalanceAssessment {
+        let total = AvatarMuscleZone.allCases.reduce(0) { $0 + max(0, zoneSets[$1] ?? 0) }
+        guard total >= 6 else {
+            let entries = AvatarMuscleZone.allCases.map {
+                MuscleBalanceEntry(zone: $0, sets: max(0, zoneSets[$0] ?? 0), level: .balanced)
+            }
+            return MuscleBalanceAssessment(
+                totalSets: total,
+                entries: entries,
+                undertrainedZones: [],
+                dominantZones: []
+            )
+        }
+
+        let eligibleZones = AvatarMuscleZone.allCases.filter { !avoidZones.contains($0) }
+        let eligibleTotal = eligibleZones.reduce(0) { $0 + max(0, zoneSets[$1] ?? 0) }
+        let average = eligibleZones.isEmpty ? 0.0 : Double(eligibleTotal) / Double(eligibleZones.count)
+
+        var entries: [MuscleBalanceEntry] = []
+        var undertrained: [AvatarMuscleZone] = []
+        var dominant: [AvatarMuscleZone] = []
+
+        for zone in AvatarMuscleZone.allCases {
+            let count = max(0, zoneSets[zone] ?? 0)
+            let level: MuscleBalanceLevel
+            if avoidZones.contains(zone) {
+                level = .balanced
+            } else if average >= 1.0 && (count == 0 || Double(count) < average * 0.5) {
+                level = .undertrained
+                undertrained.append(zone)
+            } else if average >= 1.0 && count >= 4 && Double(count) >= average * 1.4 {
+                level = .dominant
+                dominant.append(zone)
+            } else {
+                level = .balanced
+            }
+            entries.append(MuscleBalanceEntry(zone: zone, sets: count, level: level))
+        }
+
+        undertrained.sort { (zoneSets[$0] ?? 0) < (zoneSets[$1] ?? 0) }
+        dominant.sort { (zoneSets[$0] ?? 0) > (zoneSets[$1] ?? 0) }
+        return MuscleBalanceAssessment(
+            totalSets: total,
+            entries: entries,
+            undertrainedZones: undertrained,
+            dominantZones: dominant
+        )
+    }
+
+    private static func evaluateCalorieBand(
+        recentDailyIntakeKcal: [Double],
+        dailyCalorieGoal: Int?
+    ) -> CalorieBalanceBand {
+        let valid = recentDailyIntakeKcal.filter { $0.isFinite && $0 > 0 }
+        guard valid.count >= 2, let goal = dailyCalorieGoal, goal > 0 else {
+            return .unknown
+        }
+        let avg = valid.reduce(0, +) / Double(valid.count)
+        let ratio = avg / Double(goal)
+        if ratio <= 0.92 { return .deficit }
+        if ratio <= 1.05 { return .nearMaintenance }
+        return .surplus
+    }
+
+    private static func maxSpanDays(
+        weightSamples: [(index: Int, value: Double)],
+        fatSamples: [(index: Int, value: Double)]
+    ) -> Int? {
+        var best: Int?
+        if let first = weightSamples.first, let last = weightSamples.last {
+            best = max(best ?? 0, last.index - first.index)
+        }
+        if let first = fatSamples.first, let last = fatSamples.last {
+            best = max(best ?? 0, last.index - first.index)
+        }
+        return best
+    }
+
+    private static func relativeHalfDelta(samples: [(index: Int, value: Double)]) -> Double? {
+        guard samples.count >= 4 else { return nil }
+        let mid = samples.count / 2
+        let early = samples[..<mid].map(\.value)
+        let recent = samples[mid...].map(\.value)
+        let earlyAvg = early.reduce(0, +) / Double(early.count)
+        let recentAvg = recent.reduce(0, +) / Double(recent.count)
+        guard earlyAvg > 0 else { return nil }
+        return (recentAvg - earlyAvg) / earlyAvg
+    }
+
+    private static func absoluteHalfDelta(samples: [(index: Int, value: Double)]) -> Double? {
+        guard samples.count >= 4 else { return nil }
+        let mid = samples.count / 2
+        let early = samples[..<mid].map(\.value)
+        let recent = samples[mid...].map(\.value)
+        let earlyAvg = early.reduce(0, +) / Double(early.count)
+        let recentAvg = recent.reduce(0, +) / Double(recent.count)
+        return recentAvg - earlyAvg
+    }
+}

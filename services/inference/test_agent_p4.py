@@ -374,6 +374,304 @@ class PersonalAgentP4Tests(unittest.TestCase):
         self.assertGreater(captured[0]['timeout'], 8.0)
         self.assertEqual(res['sourceMode'], 'cloud_personalized')
 
+    def test_calendar_plan_llm_guardrail_and_persistence(self) -> None:
+        captured_messages: list[list[dict[str, Any]]] = []
+
+        def fake_http(_url: str, _headers: dict[str, str], body: bytes, _timeout: float) -> tuple[int, bytes]:
+            parsed = json.loads(body.decode('utf-8'))
+            captured_messages.append(parsed['messages'])
+            return 200, _llm_json_bytes(
+                {
+                    'reply': '已为你排好未来两天的健康日历，确认后会直接同步到日历。',
+                    'cardKind': 'calendar_plan',
+                    'cardTitle': '两天定制排期',
+                    'cardRationale': '胸肩力量结合一天主动恢复',
+                    'operations': [],
+                    'calendarPlans': [
+                        {
+                            'localDate': '2026-12-20',
+                            'title': '胸肩训练',
+                            'note': '保持肩胛稳定',
+                            'isRestDay': False,
+                            'items': [
+                                {'exerciseId': 'dumbbell_bench_press', 'targetSets': 15, 'targetReps': 10},
+                                {'exerciseId': 'fake_laser_squat', 'targetSets': 3, 'targetReps': 12},
+                            ],
+                        },
+                        {
+                            'localDate': '2026-02-30',  # 非法公历日期必须丢弃
+                            'title': '非法日期',
+                            'note': '',
+                            'isRestDay': False,
+                            'items': [{'exerciseId': 'push_up', 'targetSets': 3, 'targetReps': 12}],
+                        },
+                        {
+                            'localDate': '2026-12-21',
+                            'title': '休息日',
+                            'note': '轻度拉伸',
+                            'isRestDay': True,
+                            'items': [{'exerciseId': 'push_up', 'targetSets': 3, 'targetReps': 12}],
+                        },
+                    ],
+                    'memorySummary': '用户偏好按日期排课',
+                }
+            )
+
+        provider = OpenAICompatibleProvider(
+            base_url='https://llm.example.invalid/v1',
+            api_key='sk-test-cal',
+            http_executor=fake_http,
+        )
+        svc = PersonalAgentService(store=self.store, provider=provider, daily_cap=50)
+        res = svc.handle_turn(
+            'sub_cal',
+            {
+                'scene': 'plan_coach',
+                'userMessage': '帮我把明后天训练写入健康日历',
+                'clientContext': {
+                    'goal': 'muscle_gain',
+                    'daysPerWeek': 4,
+                    'equipmentEnvironment': 'dumbbell_home',
+                    'localDate': '2026-12-20',
+                    'localHour': 10,
+                    'calendarScheduleRevision': 5,
+                },
+            },
+            idempotency_key='cal-llm-1',
+        )
+
+        # 验证 clientContext 携带了 localDate 与 calendarScheduleRevision
+        self.assertIn('"localDate": "2026-12-20"', captured_messages[0][1]['content'])
+        self.assertIn('"calendarScheduleRevision": 5', captured_messages[0][1]['content'])
+
+        self.assertEqual(len(res['cards']), 1)
+        card = res['cards'][0]
+        self.assertEqual(card['kind'], 'calendar_plan')
+        self.assertEqual(card['actionLabel'], '确认写入日历')
+        self.assertEqual(card['expectedCalendarRevision'], 5)
+
+        days = card['calendarPlans']
+        self.assertEqual(len(days), 2)
+        self.assertEqual(days[0]['localDate'], '2026-12-20')
+        self.assertEqual(len(days[0]['items']), 1)
+        self.assertEqual(days[0]['items'][0]['exerciseId'], 'dumbbell_bench_press')
+        self.assertEqual(days[0]['items'][0]['targetSets'], 10)  # 钳位至 1..10
+        self.assertEqual(days[1]['localDate'], '2026-12-21')
+        self.assertTrue(days[1]['isRestDay'])
+        self.assertEqual(days[1]['items'], [])
+
+        # 从 SQLite 读回确认持久化完整
+        persisted = self.store.get_card('sub_cal', card['cardId'])
+        self.assertIsNotNone(persisted)
+        assert persisted is not None
+        self.assertEqual(persisted['expectedCalendarRevision'], 5)
+        self.assertEqual(len(persisted['calendarPlans']), 2)
+
+    def test_calendar_plan_deterministic_fallback_7_days(self) -> None:
+        res = self.service.handle_turn(
+            'sub_cal_fb',
+            {
+                'scene': 'plan_coach',
+                'userMessage': '帮我把本周训练排进健康日历',
+                'clientContext': {
+                    'goal': 'fat_loss',
+                    'daysPerWeek': 4,
+                    'equipmentEnvironment': 'dumbbell_home',
+                    'localDate': '2026-12-20',
+                    'localHour': 9,
+                    'calendarScheduleRevision': 2,
+                },
+            },
+            idempotency_key='cal-fb-1',
+        )
+        self.assertEqual(res['sourceMode'], 'local_tier1')
+        self.assertEqual(len(res['cards']), 1)
+        card = res['cards'][0]
+        self.assertEqual(card['kind'], 'calendar_plan')
+        self.assertEqual(card['expectedCalendarRevision'], 2)
+        days = card['calendarPlans']
+        self.assertEqual(len(days), 7)
+        self.assertEqual(days[0]['localDate'], '2026-12-20')
+        self.assertEqual(days[-1]['localDate'], '2026-12-26')
+        self.assertEqual(sum(1 for d in days if not d['isRestDay']), 4)
+        self.assertEqual(sum(1 for d in days if d['isRestDay']), 3)
+
+    def test_meal_plan_llm_guardrail_allergen_whitelist_and_persistence(self) -> None:
+        captured_messages: list[list[dict[str, Any]]] = []
+
+        def fake_http(_url: str, _headers: dict[str, str], body: bytes, _timeout: float) -> tuple[int, bytes]:
+            parsed = json.loads(body.decode('utf-8'))
+            captured_messages.append(parsed['messages'])
+            return 200, _llm_json_bytes(
+                {
+                    'reply': '已避开大豆过敏原为你定制今日高蛋白减脂餐，点击确认后同步到一周排餐。',
+                    'cardKind': 'meal_plan',
+                    'cardTitle': '今日无豆减脂餐单',
+                    'cardRationale': '严格从安全菜谱白名单筛选',
+                    'operations': [],
+                    'calendarPlans': [],
+                    'mealPlans': [
+                        {'localDate': '2026-12-20', 'slot': 'bf', 'recipeId': 'bf_03_chicken_pumpkin_millet', 'servings': 9.0},
+                        {'localDate': '2026-12-20', 'slot': 'lunch', 'recipeId': 'lu_04_tofu_edamame_quinoa', 'servings': 1.0},  # 含大豆，不在安全白名单中必须拦截
+                        {'localDate': '2026-02-30', 'slot': 'dinner', 'recipeId': 'dn_03_steamed_chicken_yam_bokchoy', 'servings': 1.0},  # 非法日期必须拦截
+                        {'localDate': '2026-12-20', 'slot': 'dinner', 'recipeId': 'dn_03_steamed_chicken_yam_bokchoy', 'servings': 1.5},
+                    ],
+                    'memorySummary': '用户需要无大豆高蛋白减脂餐',
+                }
+            )
+
+        provider = OpenAICompatibleProvider(
+            base_url='https://llm.example.invalid/v1',
+            api_key='sk-test-meal',
+            http_executor=fake_http,
+        )
+        svc = PersonalAgentService(store=self.store, provider=provider, daily_cap=50)
+        res = svc.handle_turn(
+            'sub_meal',
+            {
+                'scene': 'nutrition',
+                'userMessage': '帮我定制今天减脂健康餐',
+                'clientContext': {
+                    'goal': 'fat_loss',
+                    'localDate': '2026-12-20',
+                    'localHour': 9,
+                    'excludedAllergens': ['soy'],
+                    'safeCandidateRecipeIDs': [
+                        'bf_03_chicken_pumpkin_millet',
+                        'lu_01_chicken_rice_broccoli',
+                        'dn_03_steamed_chicken_yam_bokchoy',
+                    ],
+                    'plateauStatus': 'suspected_plateau',
+                    'calorieBalanceBand': 'near_maintenance',
+                    'undertrainedZones': ['mat_legs', 'mat_back'],
+                },
+            },
+            idempotency_key='meal-llm-1',
+        )
+
+        # 验证脱敏体态与肌群信号已注入上下文
+        ctx_blob = captured_messages[0][1]['content']
+        self.assertIn('"plateauStatus": "suspected_plateau"', ctx_blob)
+        self.assertIn('"undertrainedZones": ["mat_legs", "mat_back"]', ctx_blob)
+
+        self.assertEqual(len(res['cards']), 1)
+        card = res['cards'][0]
+        self.assertEqual(card['kind'], 'meal_plan')
+        self.assertEqual(card['actionLabel'], '确认写入排餐')
+        meals = card['mealPlans']
+        self.assertEqual(len(meals), 2)
+        self.assertEqual(meals[0]['slot'], 'breakfast')  # bf 归一化为 breakfast
+        self.assertEqual(meals[0]['recipeId'], 'bf_03_chicken_pumpkin_millet')
+        self.assertEqual(meals[0]['servings'], 5.0)  # 钳位至 0.5..5.0
+        self.assertEqual(meals[1]['recipeId'], 'dn_03_steamed_chicken_yam_bokchoy')
+        self.assertEqual(meals[1]['servings'], 1.5)
+
+        # SQLite 持久化读回验证
+        persisted = self.store.get_card('sub_meal', card['cardId'])
+        self.assertIsNotNone(persisted)
+        assert persisted is not None
+        self.assertEqual(len(persisted['mealPlans']), 2)
+
+    def test_meal_plan_plateau_and_weak_muscle_deterministic_fallbacks(self) -> None:
+        safe_recipes = [
+            'bf_03_chicken_pumpkin_millet',
+            'lu_01_chicken_rice_broccoli',
+            'dn_03_steamed_chicken_yam_bokchoy',
+        ]
+        # 1. 健康餐定制兜底
+        r_meal = self.service.handle_turn(
+            'sub_fb_insights',
+            {
+                'scene': 'nutrition',
+                'userMessage': '帮我定制今天减脂健康餐',
+                'clientContext': {
+                    'goal': 'fat_loss',
+                    'localDate': '2026-12-20',
+                    'safeCandidateRecipeIDs': safe_recipes,
+                    'excludedAllergens': ['soy', 'dairy'],
+                },
+            },
+            idempotency_key='fb-meal-1',
+        )
+        self.assertEqual(len(r_meal['cards']), 1)
+        self.assertEqual(r_meal['cards'][0]['kind'], 'meal_plan')
+        self.assertEqual(len(r_meal['cards'][0]['mealPlans']), 3)
+        self.assertTrue(all(m['recipeId'] in safe_recipes for m in r_meal['cards'][0]['mealPlans']))
+
+        # 2. 减脂平台期分析兜底
+        r_plateau = self.service.handle_turn(
+            'sub_fb_insights',
+            {
+                'scene': 'weekly_review',
+                'userMessage': '最近两周体重不动，我是不是进入减脂平台期了？',
+                'clientContext': {
+                    'goal': 'fat_loss',
+                    'localDate': '2026-12-20',
+                    'plateauStatus': 'suspected_plateau',
+                    'calorieBalanceBand': 'near_maintenance',
+                    'safeCandidateRecipeIDs': safe_recipes,
+                },
+            },
+            idempotency_key='fb-plateau-1',
+        )
+        self.assertIn('平台期', r_plateau['reply'])
+        self.assertEqual(len(r_plateau['cards']), 1)
+        self.assertEqual(r_plateau['cards'][0]['kind'], 'meal_plan')
+
+        # 3. 薄弱肌群分析与补强草案兜底
+        r_weak = self.service.handle_turn(
+            'sub_fb_insights',
+            {
+                'scene': 'plan_coach',
+                'userMessage': '帮我看看最近哪些肌群比较薄弱',
+                'clientContext': {
+                    'goal': 'muscle_gain',
+                    'localDate': '2026-12-20',
+                    'undertrainedZones': ['mat_legs', 'mat_back'],
+                    'recent30dMuscleSets': {'mat_chest': 16, 'mat_arms': 12, 'mat_legs': 1, 'mat_back': 0},
+                },
+            },
+            idempotency_key='fb-weak-1',
+        )
+        self.assertIn('腿部', r_weak['reply'])
+        self.assertIn('背部', r_weak['reply'])
+        self.assertEqual(len(r_weak['cards']), 1)
+        op_ids = [o['exerciseId'] for o in r_weak['cards'][0]['operations']]
+        self.assertIn('bodyweight-squat', op_ids)
+        self.assertIn('single_arm_dumbbell_row', op_ids)
+
+    def test_weekday_muscle_calendar_schedule_parsing(self) -> None:
+        # 2026-12-20 是周日（isoweekday = 7），接下来 14 天中应精确命中 2 个周一、2 个周三、2 个周五
+        res = self.service.handle_turn(
+            'sub_weekday_cal',
+            {
+                'scene': 'plan_coach',
+                'userMessage': '我周一练胸，周三练背，周五练腿，帮我写进日历',
+                'clientContext': {
+                    'goal': 'muscle_gain',
+                    'localDate': '2026-12-20',
+                    'localWeekday': 7,
+                    'calendarScheduleRevision': 1,
+                },
+            },
+            idempotency_key='wd-cal-1',
+        )
+        self.assertEqual(len(res['cards']), 1)
+        card = res['cards'][0]
+        self.assertEqual(card['kind'], 'calendar_plan')
+        days = card['calendarPlans']
+        self.assertEqual(len(days), 6)
+        by_date = {d['localDate']: d for d in days}
+        # 周一 2026-12-21 & 2026-12-28 -> 胸部训练
+        self.assertEqual(by_date['2026-12-21']['title'], '胸部训练')
+        self.assertEqual(by_date['2026-12-28']['title'], '胸部训练')
+        # 周三 2026-12-23 & 2026-12-30 -> 背部训练
+        self.assertEqual(by_date['2026-12-23']['title'], '背部训练')
+        self.assertEqual(by_date['2026-12-30']['title'], '背部训练')
+        # 周五 2026-12-25 & 2027-01-01 -> 腿部训练
+        self.assertEqual(by_date['2026-12-25']['title'], '腿部训练')
+        self.assertEqual(by_date['2027-01-01']['title'], '腿部训练')
+
 
 if __name__ == '__main__':
     unittest.main()
