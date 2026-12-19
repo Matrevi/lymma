@@ -187,3 +187,4 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 - 2026-12-19，首次整合时 `testShareInOneCircle` 通过，第二轮在第 385 行失败。检查回放确认 67 秒时目录仍显示骑行摘要，68 秒时夜跑列表完成显示，未含原帖。核对 `CommunityCircles` 使用最新标题做摘要，`posts(in:)` 仍按目标圈筛选。只调整界面测试的定位和判定时机。
 - `6c81cb3` 上用 iPhone 18 Pro Max 模拟器重跑 `PhoneTests`、`testCircleMembershipAndStories` 和 `testShareInOneCircle`，Xcode 在测试运行前返回 `TEST INTERRUPTED`。随后 `xcrun simctl list runtimes` 与设备清单均为空。用 iOS Simulator SDK 对 `apps/ios/UITests/*.swift` 执行 Swift 6 严格并发类型检查通过。修订后的圈子断言尚未在模拟器重新执行。
 - 后续按本机真机规则核对 iPhone 15 Pro Max（iOS 27.4）。既有签名缺少 PhoneUITests 运行器描述文件，真机未执行。跟进 `18599a0` 后，通用 iOS 目标 `build-for-testing` 未签名编译、测试包与 Watch 嵌入验证通过。运行结果仍待真机或 CI 节点补齐。
+- 2026-12-19 22:23，`a57351f` 在 iPhone 15 Pro Max（iOS 27.4）补齐真机复测。使用 Xcode 27.3 自动签名运行器和独立测试日记，`testCircleMembershipAndStories` 与 `testShareInOneCircle` 均通过。此次检查覆盖本地合成数据的页面隔离，未连接线上社区。见[真机交接](main-device-handoff.md)。

@@ -222,16 +222,19 @@ import XCTest
         field.typeText(value)
     }
 
-    // 保留产品的密码自动填充。模拟器不保存这组测试输入。
+    // 保留产品的密码自动填充，测试不保存合成账号的密码。
     private func declinePasswordSave(_ app: XCUIApplication) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = NSPredicate(format: "label IN %@", ["Not Now", "暂不", "以后再说", "现在不"])
         // 首次写入钥匙串时，底栏可能先于系统提示变得可点。
         let systemButton = springboard.buttons.matching(later).firstMatch
         let appButton = app.buttons.matching(later).firstMatch
+        // 真机也会显示「以后」，只在保存密码的弹窗内点击这个通用按钮。
+        let passwordSheetButtons = [app, springboard].map { $0.sheets["保存密码？"].buttons["以后"] }
+        let dismissButtons = [systemButton, appButton] + passwordSheetButtons
         let deadline = ContinuousClock.now.advanced(by: .seconds(45))
         while ContinuousClock.now < deadline {
-            if let dismiss = [systemButton, appButton].first(where: { $0.exists && $0.isHittable }) {
+            if let dismiss = dismissButtons.first(where: { $0.exists && $0.isHittable }) {
                 dismiss.tap()
                 XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
                 break
@@ -243,7 +246,6 @@ import XCTest
 
     private func enterNewPassword(_ app: XCUIApplication, value: String) {
         let password = app.secureTextFields["loginPassword"]
-        password.tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fill = NSPredicate(format: "label IN %@", ["Fill Strong Password", "填充强密码", "使用强密码"])
         let close = NSPredicate(format: "label IN %@", ["Close", "关闭"])
@@ -330,7 +332,8 @@ import XCTest
         app.buttons["switchAccountMode"].tap()
         let email = app.textFields["loginEmail"]
         let password = app.secureTextFields["loginPassword"]
-        enter(email, "runner@example.org")
+        // 从邮箱按「下一项」，避免第一次点密码框被「隐藏邮件地址」浮层拦截。
+        enter(email, "runner@example.org\n")
         enterNewPassword(app, value: "Running09")
         let start = app.buttons["startWorkout"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
