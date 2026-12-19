@@ -24,3 +24,6 @@
 - 来源依次为 dev-iphone-backend1 `752eecf80bcb80b2bc0944a17ee1f77c3ec007b2`、codex/iphone-frontend-v3 `410c52aaf936f1b9d159e4b5b4f152d512df4c24`。初查后端有 3 个重叠路径，前端与原主干有 6 个，重点核对两代通信适配器与唯一 WCSession 委托。
 - 主干基线 make check 发现头像目录、徽章展示、Watch 旧代码迁移链接和旧规格文件名问题。先按现有检查规则修复文档，保留旧实现引用，旧规格改名以区分 Logo 素材。
 - 基线文档修复后 make check 通过 38 项。
+- 按用户最新顺序，先完成两个合并、提交检查、远端快进与安全清理，再做生产文档复审和稳定性优化。合并期间的失败如实列出，合并本身不代表发布。
+- 后端冲突处理约定：主干原始腕部遥测仍为 WristMotionSample，PB 纠偏值命名为 WristPoseSample；主干 PhoneConnectivityAdapter 保留，PB 日记出站端命名为 JournalSyncAdapter。保留两组测试。关联组首次确认默认从完成起算 60 秒，改数沿用原截止时间且不产生新的倒计时。未关联、过期、倒退不得新建休息。兼容旧记录，拒绝未关联却有休息的坏记录。首次 swift test 复现腕部类型重复声明。
+- 后端合并前 make check 通过 38 项，git diff --cached --check 通过。
