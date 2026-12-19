@@ -1,4 +1,5 @@
 import Foundation
+import TrainingCore
 
 enum SportMetric: String, CaseIterable, Identifiable {
     case weight = "体重", fat = "体脂率"
@@ -48,6 +49,7 @@ struct SportHistory {
     }
 
     private let days: [Day]
+    private let liveSnapshot: TrainingTrendsSnapshot?
     let journalAvailable: Bool
 
     static func confirmedDays(_ records: [SavedSet]?, today: Date, calendar: Calendar) -> Set<Date> {
@@ -70,8 +72,9 @@ struct SportHistory {
     }
 
     init(today: Date, records: [SavedSet]?, calendar: Calendar = SportDates.calendar,
-         fixtures: Bool = true) {
-        journalAvailable = records != nil
+         fixtures: Bool = true, liveSnapshot: TrainingTrendsSnapshot? = nil) {
+        self.liveSnapshot = liveSnapshot
+        journalAvailable = liveSnapshot?.journalAvailable ?? (records != nil)
         let end = calendar.startOfDay(for: today)
         let counts = Self.repetitions(records, through: today, calendar: calendar)
         days = (0..<90).reversed().compactMap { offset -> Day? in
@@ -82,13 +85,34 @@ struct SportHistory {
                 day.readings[.days] = 1
             }
             #if DEBUG
-            if fixtures { Self.populate(&day, offset: offset) }
+            if fixtures && liveSnapshot == nil { Self.populate(&day, offset: offset) }
             #endif
             return day
         }
     }
 
     func points(_ metric: SportMetric, days range: Int) -> [SportPoint] {
+        if let liveSnapshot, liveSnapshot.windowDays == range {
+            let coreMetric: SportTrendMetric = switch metric {
+            case .weight: .weight
+            case .fat: .fat
+            case .duration: .duration
+            case .volume: .volume
+            case .days: .days
+            case .reps: .reps
+            }
+            let raw = liveSnapshot.points(for: coreMetric)
+            if !raw.isEmpty {
+                return raw.map { pt in
+                    SportPoint(
+                        id: pt.id,
+                        date: Self.parseLocalDate(pt.startLocalDate) ?? .now,
+                        end: Self.parseLocalDate(pt.endLocalDate) ?? .now,
+                        value: pt.value
+                    )
+                }
+            }
+        }
         let window = Array(days.suffix(range))
         let step = metric.isBody || range <= 30 ? 1 : 7
         return stride(from: 0, to: window.count, by: step).map { lower in
@@ -101,10 +125,18 @@ struct SportHistory {
 
     /// 只有确认没有训练时，累计量才从零开始。有训练但未采集的指标仍然缺测。
     func hasNoTraining(days range: Int) -> Bool {
-        journalAvailable && days.suffix(range).allSatisfy { $0.readings[.days] == nil }
+        if let liveSnapshot, liveSnapshot.windowDays == range {
+            return liveSnapshot.hasNoTraining
+        }
+        return journalAvailable && days.suffix(range).allSatisfy { $0.readings[.days] == nil }
     }
 
     func muscles(days range: Int) -> [Muscle] {
+        if let liveSnapshot, liveSnapshot.windowDays == range {
+            return liveSnapshot.muscleSets.map { Muscle(name: $0.displayName, sets: $0.sets) }.sorted {
+                $0.sets == $1.sets ? $0.name < $1.name : $0.sets > $1.sets
+            }
+        }
         var sets = [String: Int]()
         for day in days.suffix(range) {
             for (muscle, count) in day.sets { sets[muscle, default: 0] += count }
@@ -112,6 +144,13 @@ struct SportHistory {
         return sets.map { Muscle(name: $0.key, sets: $0.value) }.sorted {
             $0.sets == $1.sets ? $0.name < $1.name : $0.sets > $1.sets
         }
+    }
+
+    private static func parseLocalDate(_ ymd: String) -> Date? {
+        let parts = ymd.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return nil }
+        return SportDates.calendar.date(from: DateComponents(year: y, month: m, day: d))
     }
 
     #if DEBUG

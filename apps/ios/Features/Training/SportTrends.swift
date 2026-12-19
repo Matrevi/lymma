@@ -1,11 +1,13 @@
 import Charts
 import SwiftUI
+import TrainingCore
 
 struct SportTrends: View {
     let today: Date
     let records: [SavedSet]?
     let compact: Bool
     @Environment(FrontendSession.self) private var session
+    @Environment(\.phoneRuntime) private var runtime
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var range = 7
@@ -13,9 +15,16 @@ struct SportTrends: View {
     @State private var selected: Int?
     @State private var detail: SportMetric?
     @State private var sources = false
+    @State private var liveSnapshot: TrainingTrendsSnapshot?
+    @State private var refreshNonce = UUID()
 
     var body: some View {
-        let history = SportHistory(today: today, records: records, fixtures: session.previewContent)
+        let history = SportHistory(
+            today: today,
+            records: records,
+            fixtures: session.previewContent,
+            liveSnapshot: session.previewContent ? nil : liveSnapshot
+        )
         let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         VStack(spacing: compact ? 9 : 12) {
             SectionHeading(title: "历史趋势") {
@@ -36,7 +45,21 @@ struct SportTrends: View {
         .sensoryFeedback(.selection, trigger: range) { _, _ in session.preferences.haptics }
         .sensoryFeedback(.selection, trigger: metric) { _, _ in session.preferences.haptics }
         .sheet(item: $detail) { value in
-            BodyTrendDetail(metric: value, history: history, days: range)
+            BodyTrendDetail(
+                metric: value,
+                history: history,
+                today: today,
+                days: range,
+                bodyMetricsStore: session.previewContent ? nil : runtime?.bodyMetricsStore,
+                onSaved: { refreshNonce = UUID() }
+            )
+        }
+        .task(id: "\(range)-\(SportDates.key(today))-\(records?.count ?? -1)-\(refreshNonce.uuidString)") {
+            guard !session.previewContent, let runtime else {
+                liveSnapshot = nil
+                return
+            }
+            liveSnapshot = try? await runtime.analytics.trends(today: today, windowDays: range)
         }
         .sheet(isPresented: $sources) {
             NavigationStack {
@@ -293,8 +316,14 @@ private struct BodyCurve: View {
 private struct BodyTrendDetail: View {
     let metric: SportMetric
     let history: SportHistory
+    let today: Date
     @State var days: Int
+    var bodyMetricsStore: LocalBodyMetricsStore? = nil
+    var onSaved: () -> Void = {}
     @State private var selected: Int?
+    @State private var enteringValue = false
+    @State private var inputText = ""
+    @State private var saveError: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -341,8 +370,56 @@ private struct BodyTrendDetail: View {
             .navigationTitle(metric.rawValue + "趋势")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if bodyMetricsStore != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("记录") {
+                            inputText = current?.value.map { metric.formatted($0) } ?? ""
+                            enteringValue = true
+                        }
+                        .accessibilityIdentifier("recordBodyMetric")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }.accessibilityIdentifier("closeTrend")
+                }
+            }
+            .alert("记录今日\(metric.rawValue)（\(metric.unit)）", isPresented: $enteringValue) {
+                TextField(metric == .weight ? "例如 68.5" : "例如 18.2", text: $inputText)
+                    .keyboardType(.decimalPad)
+                Button("取消", role: .cancel) {}
+                Button("保存") { saveTodayMetric() }
+            } message: {
+                Text("保存到本机隔离体征库，立即更新趋势曲线。")
+            }
+            .alert("未能保存", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button("好") { saveError = nil }
+            } message: { Text(saveError ?? "") }
+        }
+    }
+
+    private func saveTodayMetric() {
+        guard let store = bodyMetricsStore else { return }
+        let normalized = inputText.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "，", with: ".")
+        guard let value = Double(normalized), value.isFinite else {
+            saveError = "请输入有效数字。"
+            return
+        }
+        let comps = SportDates.calendar.dateComponents([.year, .month, .day], from: today)
+        let dateKey = String(format: "%04d-%02d-%02d", comps.year ?? 2026, comps.month ?? 1, comps.day ?? 1)
+        Task {
+            do {
+                if metric == .weight {
+                    _ = try await store.saveWeight(value, for: dateKey)
+                } else {
+                    _ = try await store.saveBodyFatPercent(value, for: dateKey)
+                }
+                await MainActor.run {
+                    onSaved()
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    saveError = metric == .weight ? "体重需在 10–400 kg 之间。" : "体脂率需在 1–80% 之间。"
                 }
             }
         }

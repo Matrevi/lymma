@@ -1,15 +1,36 @@
 import SwiftUI
+import TrainingCore
 
 struct TodayView: View {
     let today: Date
     let progress: WeekProgress?
     let isCurrent: Bool
+    var enhancement: AvatarEnhancementSnapshot? = nil
 
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
 
     @Environment(\.displayScale) private var scale
     @State private var voice = MochiVoice()
+
+    private var resolvedMoment: MochiRoomMoment? {
+        guard let decision = enhancement?.roomMoment else { return nil }
+        let light: RoomLight = switch decision.light {
+        case .day: .day
+        case .sunset: .sunset
+        case .night: .night
+        }
+        let activity: RoomActivity = switch decision.activity {
+        case .mat: .mat
+        case .stretch: .stretch
+        case .sleep: .sleep
+        case .weights: .weights
+        case .game: .game
+        case .skip: .skip
+        case .window: .window
+        }
+        return MochiRoomMoment(light: light, activity: activity)
+    }
 
     var body: some View {
         let plan = session.dayPlan(today, today: today, focus: progress?.focus)
@@ -27,7 +48,30 @@ struct TodayView: View {
                             .fill(Palette.group)
                             // 沿用原有小屋的可用高度，消息只在下面的操作区更新。
                             .frame(minHeight: max(0, stageMinimum), maxHeight: .infinity)
-                            .overlay { MochiViewer(isCurrent: isCurrent).allowsHitTesting(!voice.capturing) }
+                            .overlay {
+                                MochiViewer(isCurrent: isCurrent, input: resolvedMoment)
+                                    .allowsHitTesting(!voice.capturing)
+                            }
+                            .overlay(alignment: .topLeading) {
+                                if let enhancement {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: enhancement.watchActiveMinutesToday > 0 ? "applewatch" : "bolt.fill")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(Palette.honey)
+                                        Text(enhancement.watchActiveMinutesToday > 0
+                                             ? "Lv.\(enhancement.growth.currentTier.rawValue) · 手表 \(enhancement.watchActiveMinutesToday) 分钟充能"
+                                             : "Lv.\(enhancement.growth.currentTier.rawValue) · XP \(enhancement.growth.effectiveXP)")
+                                            .font(.caption.weight(.semibold))
+                                            .monospacedDigit()
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .padding(12)
+                                    .allowsHitTesting(false)
+                                    .accessibilityIdentifier("mochi.enhancementBadge")
+                                }
+                            }
                             .clipShape(.rect(cornerRadius: 32))
                     }
                     MochiControls(chat: session.conversation, voice: voice, today: today,

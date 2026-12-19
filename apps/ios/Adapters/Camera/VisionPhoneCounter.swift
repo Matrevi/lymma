@@ -216,6 +216,12 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         await stopCurrentSession()
     }
 
+    #if canImport(AVFoundation) && canImport(Vision)
+    func currentPreviewSession() -> AVCaptureSession? {
+        (source as? AVFoundationVisionPoseSource)?.activePreviewSession()
+    }
+    #endif
+
     private func handle(_ event: PoseStreamEvent, generation eventGeneration: UInt64) -> Bool {
         guard eventGeneration == generation, let continuation else { return false }
 
@@ -351,8 +357,15 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
     private let queue = DispatchQueue(label: "org.lymma.camera.vision", qos: .userInitiated)
     private let minimumIntervalNs: UInt64 = 80_000_000 // 80 ms
 
+    private let sessionLock = NSLock()
     private var session: AVCaptureSession?
     private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
+
+    func activePreviewSession() -> AVCaptureSession? {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        return session
+    }
     private var interruptionObservers: [NSObjectProtocol] = []
     private var startTimeNs: UInt64 = 0
     private var lastInferenceNs: UInt64 = 0
@@ -453,7 +466,9 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
         captureSession.addOutput(output)
         captureSession.commitConfiguration()
 
+        sessionLock.lock()
         self.session = captureSession
+        sessionLock.unlock()
         installInterruptionObservers(for: captureSession)
         captureSession.startRunning()
     }
@@ -514,8 +529,11 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
             NotificationCenter.default.removeObserver(observer)
         }
         interruptionObservers.removeAll()
-        session?.stopRunning()
+        sessionLock.lock()
+        let activeSession = session
         session = nil
+        sessionLock.unlock()
+        activeSession?.stopRunning()
         continuation?.finish()
         continuation = nil
     }

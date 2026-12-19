@@ -6,8 +6,10 @@ struct CommunityView: View {
     @Binding var scope: CommunityScope
     @State private var composing: ComposeStart?
     @State private var chatting = false
+    @State private var showingGuidance = false
     @Binding var joinedOnly: Bool
     @Environment(\.colorScheme) private var colors
+    @Environment(\.phoneRuntime) private var runtime
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,7 +19,8 @@ struct CommunityView: View {
             } else {
                 CommunityFeedView(scope: scope == .following ? .following : .recommended,
                                   composing: $composing,
-                                  showRecommendations: scope == .following ? { scope = .recommended } : nil)
+                                  showRecommendations: scope == .following ? { scope = .recommended } : nil,
+                                  onOpenGuidance: { showingGuidance = true })
             }
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
@@ -26,6 +29,9 @@ struct CommunityView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $chatting) { CommunityChatEntry() }
+        .sheet(isPresented: $showingGuidance) {
+            CommunityGuidanceSheet(runtime: runtime)
+        }
         .onChange(of: session.preferences.community) {
             scope = session.preferences.community
         }
@@ -120,6 +126,7 @@ struct CommunityFeedView: View {
     let scope: CommunityFeed
     @Binding var composing: ComposeStart?
     var showRecommendations: (() -> Void)?
+    var onOpenGuidance: (() -> Void)? = nil
     @Environment(PhoneAccount.self) private var account
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
@@ -129,7 +136,25 @@ struct CommunityFeedView: View {
 
     var body: some View {
         ScrollView {
-            Group {
+            VStack(spacing: 10) {
+                if let onOpenGuidance {
+                    Button(action: onOpenGuidance) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "lightbulb.max.fill")
+                                .foregroundStyle(Palette.honey)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("社区动作指导与求助").font(.subheadline.bold()).foregroundStyle(.primary)
+                                Text("查看深蹲、弯举、划船等动作精讲，或发帖求姿势建议").font(.caption).foregroundStyle(Palette.muted)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(Palette.group, in: .rect(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("communityGuidance")
+                }
                 let visible = session.posts(in: scope)
                 if visible.isEmpty {
                     ContentUnavailableView {
@@ -252,5 +277,136 @@ struct PostLike: View {
         .accessibilityLabel(post.liked ? "取消点赞" : "点赞")
         .accessibilityValue("\(post.likes) 个赞")
         .accessibilityAddTraits(post.liked ? .isSelected : [])
+    }
+}
+
+/// 社区训练技术指导知识卡与动作求助发帖页（对接 `runtime.communityService`）。
+private struct CommunityGuidanceSheet: View {
+    let runtime: PhoneWatchRuntime?
+    @Environment(PhoneAccount.self) private var account
+    @Environment(FrontendSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var cards: [CommunityKnowledgeCardRecord] = []
+    @State private var exerciseName = "徒手深蹲"
+    @State private var questionText = ""
+    @State private var submitting = false
+    @State private var notice: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("发布动作姿势求助") {
+                    TextField("动作名称（如 徒手深蹲 / 哑铃弯举）", text: $exerciseName)
+                    TextField("描述你的困惑或动作体感…", text: $questionText, axis: .vertical)
+                        .lineLimit(2...5)
+                    Button {
+                        submitAdviceRequest()
+                    } label: {
+                        if submitting {
+                            ProgressView()
+                        } else {
+                            Label("发布求助到力量圈", systemImage: "paperplane.fill")
+                        }
+                    }
+                    .disabled(submitting || exerciseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || questionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let notice {
+                        Text(notice).font(.footnote).foregroundStyle(Palette.success)
+                    }
+                }
+
+                Section("精选动作技术指导卡") {
+                    ForEach(cards) { card in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(card.title).font(.headline)
+                                Spacer(minLength: 4)
+                                Text(card.muscles.joined(separator: "·"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            Text(card.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Text(card.creator)
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .navigationTitle("社区建议指导")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .task {
+                if let runtime, let loaded = try? await runtime.communityService.listKnowledgeCards(category: nil) {
+                    cards = loaded
+                } else {
+                    cards = [
+                        CommunityKnowledgeCardRecord(
+                            id: "offline_squat",
+                            category: "训练技术",
+                            muscles: ["腿", "核心"],
+                            title: "徒手深蹲：膝盖顺脚尖与下蹲深度要点",
+                            creator: "Lymma 精选动作指导",
+                            url: nil,
+                            summary: "双脚略宽于肩，下蹲时膝盖顺脚尖方向打开防内扣，大腿接近平行地面后匀速站起。"
+                        ),
+                        CommunityKnowledgeCardRecord(
+                            id: "offline_curl",
+                            category: "训练技术",
+                            muscles: ["臂"],
+                            title: "哑铃二头弯举：固定大臂与控制离心",
+                            creator: "Lymma 精选动作指导",
+                            url: nil,
+                            summary: "大臂贴身不前甩，顶峰掌心微旋外挤压，下放控制 2 秒避免借力。"
+                        )
+                    ]
+                }
+            }
+        }
+    }
+
+    private func submitAdviceRequest() {
+        let ex = exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = questionText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ex.isEmpty, !q.isEmpty else { return }
+        submitting = true
+        let author = account.author(nickname: session.nickname)
+        let authorID = account.session?.accountID.uuidString ?? "local-user"
+        Task {
+            if let runtime {
+                _ = try? await runtime.communityService.publishAdviceRequest(
+                    exerciseName: ex,
+                    question: q,
+                    mediaIDs: [],
+                    circleID: .strength,
+                    authorID: authorID,
+                    authorName: author.name
+                )
+            }
+            await MainActor.run {
+                let localPost = CommunityPost(
+                    id: "advice-" + UUID().uuidString,
+                    author: author,
+                    title: "【动作求助】\(ex)",
+                    text: q,
+                    cover: nil,
+                    feed: .recommended,
+                    alsoIn: .strength,
+                    visibility: .everyone
+                )
+                session.posts.insert(localPost, at: 0)
+                questionText = ""
+                submitting = false
+                notice = "已发布动作求助帖，可回到广场查看大家的建议"
+            }
+        }
     }
 }

@@ -133,9 +133,12 @@ enum PhoneData {
         case .device:
             let folder = URL.applicationSupportDirectory.appending(path: "Accounts").appending(path: id)
             let preferences = UserDefaults(suiteName: "lymma.account." + id)
-            let runtime = PhoneWatchRuntime.live(folder: folder, issued: session.issued)
+            let cloud = Self.resolvedCloudConfiguration()
+            let runtime = PhoneWatchRuntime.live(folder: folder, issued: session.issued, cloud: cloud)
             return PhoneContent(journal: runtime.journal,
-                                session: FrontendSession(defaults: preferences, conversationFolder: folder),
+                                session: FrontendSession(defaults: preferences,
+                                                         conversationFolder: folder,
+                                                         personalAgent: runtime.personalAgent),
                                 space: PersonalSpace(directory: folder.appending(path: "Profile")),
                                 runtime: runtime)
         #if DEBUG
@@ -148,5 +151,38 @@ enum PhoneData {
             return PhoneContent(journal: JournalStub(), session: FrontendSession(), space: PersonalSpace())
         #endif
         }
+    }
+
+    private static func resolvedCloudConfiguration() -> PhoneCloudConfiguration {
+        let env = ProcessInfo.processInfo.environment
+        let defaults = UserDefaults.standard
+        let info = Bundle.main.infoDictionary
+
+        func resolveURL(envKey: String, defaultsKey: String, plistKey: String) -> URL? {
+            let candidates = [
+                env[envKey],
+                defaults.string(forKey: defaultsKey),
+                info?[plistKey] as? String
+            ]
+            for raw in candidates {
+                let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, let url = URL(string: trimmed), url.scheme != nil {
+                    return url
+                }
+            }
+            return nil
+        }
+
+        let communityURL = resolveURL(
+            envKey: "LYMMA_COMMUNITY_URL",
+            defaultsKey: "lymma.cloud.communityURL",
+            plistKey: "LymmaCommunityBaseURL"
+        )
+        let inferenceURL = resolveURL(
+            envKey: "LYMMA_INFERENCE_URL",
+            defaultsKey: "lymma.cloud.inferenceURL",
+            plistKey: "LymmaInferenceBaseURL"
+        )
+        return PhoneCloudConfiguration(communityBaseURL: communityURL, inferenceBaseURL: inferenceURL)
     }
 }

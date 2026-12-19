@@ -44,6 +44,18 @@ enum Exercise: String, CaseIterable, Identifiable, Codable {
     /// 只有已接入的项目允许向日记申请草稿，UI 标识不能代替存储标识。
     var journalID: String? { self == .squat ? "bodyweight-squat" : nil }
 
+    /// 支持真机视觉姿态计次与纠偏的动作标识（深蹲 + 4 大哑铃动作）。
+    var cameraExerciseID: String? {
+        switch self {
+        case .squat: "bodyweight-squat"
+        case .curl: "dumbbell_bicep_curl"
+        case .row: "single_arm_dumbbell_row"
+        case .press: "dumbbell_bench_press"
+        case .raise: "dumbbell_lateral_raise"
+        default: nil
+        }
+    }
+
     static func recordTitle(for id: String) -> String {
         #if DEBUG
         if id.hasPrefix("demo."), let exercise = Exercise(rawValue: String(id.dropFirst(5))) {
@@ -177,8 +189,17 @@ final class FrontendSession {
         }
     }
 
-    init(defaults: UserDefaults? = nil, previewContent: Bool = false, conversationFolder: URL? = nil) {
-        conversation = MochiConversation(folder: conversationFolder, preview: previewContent)
+    init(
+        defaults: UserDefaults? = nil,
+        previewContent: Bool = false,
+        conversationFolder: URL? = nil,
+        personalAgent: (any PhonePersonalAgent)? = nil
+    ) {
+        conversation = MochiConversation(
+            folder: conversationFolder,
+            preview: previewContent,
+            agent: previewContent ? nil : personalAgent
+        )
         self.defaults = defaults
         self.previewContent = previewContent
         communityChat = CommunityChatStore(previewContent: previewContent)

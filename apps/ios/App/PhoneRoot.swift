@@ -33,6 +33,8 @@ struct PhoneRoot: View {
     @State private var message: String?
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
+    @State private var liveBadges: BadgeCollection?
+    @State private var avatarEnhancement: AvatarEnhancementSnapshot?
 
     init(content: PhoneContent, account: PhoneAccount, ready: Bool) {
         self.ready = ready
@@ -59,7 +61,8 @@ struct PhoneRoot: View {
         }
         .environment(session)
         .environment(session.communityChat)
-        .environment(\.profileBadges, session.previewContent ? .preview : .empty)
+        .environment(\.profileBadges, session.previewContent ? .preview : (liveBadges ?? .empty))
+        .environment(\.phoneRuntime, session.previewContent ? nil : content.runtime)
         .environment(content.space)
         .environment(account)
         .fullScreenCover(isPresented: $account.presenting) {
@@ -134,6 +137,14 @@ struct PhoneRoot: View {
                     message = "未能读取日记，原文件已保留。请解锁设备后重试。"
                 }
             }
+            if !session.previewContent, let runtime = content.runtime, !Task.isCancelled {
+                if let dashboard = try? await runtime.achievementDashboard() {
+                    if !Task.isCancelled { liveBadges = BadgeCollection.from(dashboard) }
+                }
+                if let enhancement = try? await runtime.avatarEnhancement(for: now) {
+                    if !Task.isCancelled { avatarEnhancement = enhancement }
+                }
+            }
         }
         .safeAreaInset(edge: .top) {
             if let lastSave {
@@ -195,7 +206,8 @@ struct PhoneRoot: View {
         case .home:
             TodayView(today: today, progress: progress,
                       isCurrent: preview || (ready && page == .home && homePath.isEmpty
-                          && review == nil && !account.presenting))
+                          && review == nil && !account.presenting),
+                      enhancement: session.previewContent ? nil : avatarEnhancement)
         case .health:
             HealthDashboard(today: today, records: records, focus: progress?.focus, expanded: $reading.expanded)
         case .community:
@@ -335,6 +347,10 @@ struct PhoneRoot: View {
             }
         }
     }
+}
+
+extension EnvironmentValues {
+    @Entry var phoneRuntime: PhoneWatchRuntime? = nil
 }
 
 #if DEBUG

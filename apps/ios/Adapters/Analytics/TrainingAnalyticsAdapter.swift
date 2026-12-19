@@ -292,7 +292,7 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
             roomMoment: roomMoment,
             growth: snapshot.growth,
             muscleZoneLevels48h: snapshot.muscleZoneLevels,
-            muscleZoneSets7d: weeklyTrends.muscleZones,
+            muscleZoneSets7d: weeklyTrends.muscleSets,
             watchSessionsTodayCount: watchToday.count,
             watchActiveMinutesToday: watchMinutesToday,
             watchBoostXP7d: watchOnlyGrowth.rawEarnedXP,

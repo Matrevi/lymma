@@ -85,10 +85,19 @@ struct MochiChatWindow: View {
                     ForEach(chat.messages) { message in
                         bubble(message).id(message.id)
                     }
+                    if let notice = chat.cardNotice {
+                        Label(notice, systemImage: "checkmark.circle.fill")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Palette.success)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(chat.pendingCards) { card in
+                        decisionCardView(card)
+                    }
                     if chat.busy {
                         HStack {
                             ProgressView().controlSize(.small)
-                            Text("墨驰正在回复…").foregroundStyle(Palette.muted)
+                            Text(chat.statusPhase ?? "墨驰正在回复…").foregroundStyle(Palette.muted)
                             Spacer()
                             Button("停止") { chat.stop() }.frame(minHeight: 44)
                         }.font(.callout)
@@ -206,5 +215,36 @@ struct MochiChatWindow: View {
             .accessibilityIdentifier("mochi.send")
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    private func decisionCardView(_ card: AgentDecisionCard) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(Palette.honey)
+                Text(card.title).font(.headline)
+                Spacer(minLength: 4)
+                Text(card.sourceMode == .cloudPersonalized ? "云端墨驰" : "本机建议")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Palette.muted.opacity(0.14), in: Capsule())
+            }
+            Text(card.rationale)
+                .font(.subheadline)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("确认应用") { chat.applyCard(card) }
+                    .buttonStyle(PrimaryAction())
+                    .accessibilityIdentifier("mochi.card.apply.\(card.id.uuidString)")
+                Button("暂不需要") { chat.dismissCard(card) }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("mochi.card.dismiss.\(card.id.uuidString)")
+            }
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 18))
     }
 }

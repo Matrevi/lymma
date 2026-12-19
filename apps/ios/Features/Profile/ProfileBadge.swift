@@ -1,4 +1,5 @@
 import SwiftUI
+import TrainingCore
 
 /// 编号对应 assets/badges/achievements/README.md。界面只消费获得状态，不发放奖励。
 enum ProfileBadge: Int, CaseIterable, Identifiable {
@@ -117,6 +118,26 @@ struct BadgeCollection {
         .discipline: [.init(2, of: 4, unit: "周")],
         .allRound: [.init(16, of: 30, unit: "天"), .init(4, of: 5, unit: "种动作")]
     ])
+
+    /// 将 PB 后端 `AchievementDashboardSnapshot` 投影为前端 13 枚徽章展示集合。
+    static func from(_ snapshot: AchievementDashboardSnapshot) -> BadgeCollection {
+        func mapID(_ id: AchievementID) -> ProfileBadge? {
+            let suffix = id.rawValue.replacingOccurrences(of: "badge-", with: "")
+            return Int(suffix).flatMap(ProfileBadge.init(rawValue:))
+        }
+        var earnedSet = Set<ProfileBadge>()
+        var progressMap: [ProfileBadge: [BadgeProgress]] = [:]
+        for item in snapshot.items {
+            guard let badge = mapID(item.id) else { continue }
+            if item.isUnlocked {
+                earnedSet.insert(badge)
+            }
+            if !item.progressItems.isEmpty {
+                progressMap[badge] = item.progressItems.map { BadgeProgress($0.value, of: $0.goal, unit: $0.unit) }
+            }
+        }
+        return BadgeCollection(earned: earnedSet, progress: progressMap)
+    }
 }
 
 extension EnvironmentValues {
