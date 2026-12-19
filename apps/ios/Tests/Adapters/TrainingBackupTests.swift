@@ -120,6 +120,43 @@ final class TrainingBackupTests: XCTestCase {
         print("LYMMA_ANONYMOUS_HTTP=\(http.code)")
     }
 
+    func testStrictRehearsalEnvelopeAndReceipt() throws {
+        let packet: [String: Any] = [
+            "kind": "lymma.qa.recording.v1", "run": "qa-1234567890abcdef", "counts": [0, 4, 8],
+            "item": ["schema": 1, "id": "00000000-0000-4000-8000-000000000001",
+                     "exercise": "bodyweight-squat", "finishedAt": "2026-01-01T00:00:00Z", "reps": 8]
+        ]
+        let data = try XCTUnwrap(PairedReplay.decode(packet))
+        XCTAssertNil(PairedReplay.decode(packet.merging(["health": true], uniquingKeysWith: { _, b in b })))
+        XCTAssertNil(PairedReplay.decode(packet.merging(["counts": [0, 4, 7]], uniquingKeysWith: { _, b in b })))
+        let challenge = UUID()
+        let url = try data.address(state: challenge)
+        XCTAssertEqual(url.host, "atomhouse.cn")
+        XCTAssertEqual(url.path, "/api/v1/site-auth")
+        let destination = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
+        XCTAssertEqual(URL(string: destination)?.host, "hbi2cm7g-lymmadevice.web.atomhouse.cn")
+        let result = try XCTUnwrap(URL(string: "lymma-qa://receipt?run=qa-1234567890abcdef&state=" + challenge.uuidString + "&version=5"))
+        XCTAssertTrue(data.accepts(result, state: challenge))
+        XCTAssertFalse(data.accepts(result, state: UUID()))
+        XCTAssertFalse(data.accepts(try XCTUnwrap(URL(string: result.absoluteString + "&version=5")), state: challenge))
+    }
+
+    @MainActor func testPairedReplay() async throws {
+        let opts = ProcessInfo.processInfo.environment
+        guard opts["LYMMA_STAGING_DEVICE_CHECK"] == "1" else { throw XCTSkip("仅指定双端合成联测") }
+        let client = PairedCloudRehearsal()
+        let root = try folder()
+        let received = try await client.receive(folder: root)
+        XCTAssertTrue(received.valid)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
+        print("LYMMA_WATCH_REPLAY=" + received.run)
+        if opts["LYMMA_INTERACTIVE_CLOUD"] == "1" {
+            let sent = try await client.send()
+            XCTAssertEqual(sent, .sent)
+        }
+        await client.close()
+    }
+
     @MainActor func testMealSlotMapping() {
         XCTAssertEqual(MealSlot.allCases.map(\.coreSlot), [.breakfast, .lunch, .afternoonRefuel, .dinner, .lateLightSnack])
     }

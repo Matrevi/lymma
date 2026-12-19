@@ -85,6 +85,30 @@ assert.equal(send(list).code,409)
 assert.equal(send({...list,generation:2}).code,403)
 actor='b'
 assert.equal(send(list).items[0].item.reps,21)
+actor='device'
+const phase=(step,reps)=>write('phase',step,{step,reps})
+assert.equal(send(phase(1,0)).code,403)
+assert.equal(send(write('allow',0)).code,200)
+assert.equal(send(phase(2,4)).code,409)
+assert.equal(send(phase(1,1)).code,400)
+assert.equal(send({...phase(1,0),heartRate:80}).code,400)
+assert.equal(send(phase(1,0)).code,200)
+assert.equal(send(phase(1,0)).replayed,true)
+assert.equal(send({...phase(1,0),operation_id:'another-call'}).code,409)
+const devicePut={...put,operation_id:'device-put'}
+assert.equal(send(devicePut).code,409)
+assert.equal(send({...phase(2,4),run:'qa-fedcba9876543210'}).code,409)
+assert.equal(send(phase(2,4)).step,2)
+assert.equal(send(phase(3,8)).step,3)
+assert.equal(send({...devicePut,item:{...item,reps:7}}).code,400)
+assert.equal(send(devicePut).code,201)
+assert.equal(send(devicePut).replayed,true)
+assert.equal(send(list).items.length,1)
+assert.equal(send(list).step,3)
+assert.equal(send(list).version,5)
+assert.equal(send(write('erase',9)).code,202)
+assert.equal(send(phase(3,8)).code,409)
+assert.equal(send({action:'session'}).allowed,false)
 """
         result = subprocess.run(['node', '-'], input=program, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -126,3 +150,48 @@ assert.equal(send(list).items[0].item.reps,21)
             with self.assertRaises(ValueError):
                 check.cleanup(run)
             cli.assert_not_called()
+
+    @unittest.skipUnless(shutil.which('node'), '需要 Node')
+    def test_private_page_and_function_together(self):
+        from tools.atomhouse.device_site import source
+        script = source().split('<script>')[1].split('</script>')[0]
+        program = release.build()[1]['training'] + '\n' + script + r"""
+const assert = require('node:assert/strict')
+const payload = {run:'qa-1234567812345678',counts:[0,4,8],item:{
+  schema:1,id:'00000000-0000-4000-8000-000000000001',exercise:'bodyweight-squat',
+  finishedAt:'2026-01-01T00:00:00Z',reps:8}}
+const state='12345678-1234-4234-8234-123456789012'
+const query=v=>'?state='+state+'&replay='+Buffer.from(JSON.stringify(v)).toString('base64url')
+const decoded=packet(query(payload))
+assert.deepEqual(decoded,{...payload,state})
+assert.throws(()=>packet(query({...payload,real:true})))
+assert.throws(()=>packet(query({...payload,item:{...payload.item,heartRate:1}})))
+assert.throws(()=>packet(query({...payload,counts:[0,4,7]})))
+assert.throws(()=>packet(query(payload)+'&replay=extra'))
+const rowsDB=[]
+const atomhouse={caller:()=>({id:'accountA'}),
+  query:()=>({rows:rowsDB.slice(-3).map(x=>[x.seq,x.part,x.snapshot])}),
+  insertMany:(name,rows)=>rowsDB.push(...rows)}
+let simulateLostReply=true
+const call=async(body,code)=>{
+  const reply=handler({body})
+  assert.equal(reply.revision,revision)
+  assert.equal(reply.code,code)
+  if(body.step===2 && simulateLostReply){simulateLostReply=false;throw Error('lost')}
+  return reply
+}
+;(async()=>{
+  await assert.rejects(sync(decoded,call))
+  assert.equal(rowsDB.length,9)
+  const expected='lymma-qa://receipt?run='+payload.run+'&state='+state+'&version=5'
+  assert.equal(await sync(decoded,call),expected)
+  assert.equal(await sync(decoded,call),expected)
+  assert.equal(rowsDB.length,15)
+  await assert.rejects(sync(decoded,async(body,code)=>{
+    const value=await call(body,code)
+    return body.action==='list'?{...value,items:[]}:value
+  }))
+})().catch(err=>{console.error(err);process.exitCode=1})
+"""
+        result = subprocess.run(['node', '-'], input=program, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

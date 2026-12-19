@@ -15,6 +15,14 @@ struct ProfileView: View {
                 ProfileShowcase()
                 TrainingYearView(records: records, today: today)
                 menu
+                #if DEBUG
+                NavigationLink {
+                    CloudRehearsalView()
+                } label: {
+                    Label("云端联测 · 仅模拟数据", systemImage: "applewatch.radiowaves.left.and.right")
+                        .frame(minHeight: 44)
+                }
+                #endif
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -172,3 +180,52 @@ struct OutfitPreview: View {
         .onAppear { selection = session.outfit }
     }
 }
+
+#if DEBUG
+private struct CloudRehearsalView: View {
+    @State private var controller = PairedCloudRehearsal()
+    @State private var status = "请在手表上打开 Lymma，保持在首页。"
+    @State private var ready = false
+    @State private var sent = false
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        Form {
+            Section {
+                Label("模拟深蹲 · 8 次", systemImage: "figure.strengthtraining.traditional")
+                Text("这次演练只使用手表生成的固定样本。不会读取你的训练记录或健康数据。")
+                Text(status).foregroundStyle(.secondary).accessibilityIdentifier("rehearsalStatus")
+            } header: { Text("预发布环境") }
+            Section {
+                Button(ready ? "前往 AtomHouse 确认" : "接收手表样本") {
+                    task = Task {
+                        defer { task = nil }
+                        do {
+                            if ready {
+                                let result = try await controller.send()
+                                sent = result == .sent
+                                status = sent ? "网页已确认云端回读。请核对服务器验收结果。" : "尚未收到有效回执，请稍后重试。"
+                            } else {
+                                status = "等待手表回复…"
+                                let data = try await controller.receive(folder: FileManager.default.temporaryDirectory)
+                                ready = true
+                                status = "收到 0、4、8 次三个阶段。演练编号 " + data.run
+                            }
+                        } catch {
+                            status = ready ? "尚未确认。可重新登录并重试同一份样本。" : "未收到演练样本。请确认手表在前台，并使用最新测试版。"
+                        }
+                    }
+                }
+                .disabled(task != nil || sent)
+            } footer: {
+                Text("确认后，通过系统浏览器登录 AtomHouse。只有在网页上点击写入才会保存样本。退出此页面会关闭本次本地演练。")
+            }
+        }
+        .navigationTitle("云端联测")
+        .onDisappear {
+            task?.cancel()
+            Task { await controller.close() }
+        }
+    }
+}
+#endif

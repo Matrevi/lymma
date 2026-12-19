@@ -4,7 +4,7 @@ import argparse
 import shutil
 import subprocess
 import sys
-from . import deploy, core_release
+from . import deploy, core_release, device_site
 
 
 def run(action):
@@ -13,16 +13,19 @@ def run(action):
     if action == 'verify':
         deploy.run('verify')
         core_release.release('verify')
+        device_site.publish('verify')
         return
     for suite in ('test_repository_atomhouse.py', 'test_repository_cloud.py', 'test_repository_training.py'):
         subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', suite],
                        cwd=deploy.ROOT, check=True)
     deploy.run('check')
     core_release.release('check')
+    device_site.publish('check')
     if action == 'apply':
         # 单独入口也有预检，二次校验可发现操作过程中发生的目标变化。
         core_release.release('apply')
         deploy.run('apply')
+        device_site.publish('apply')
 
 
 if __name__ == '__main__':

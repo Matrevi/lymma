@@ -699,3 +699,16 @@ import Testing
     window = WorkoutCaptureWindow()
     #expect(take(1))
 }
+
+#if DEBUG
+@Test func rehearsalIsFreshAndSeparateFromWorkoutCommands() throws {
+    #expect(WatchCloudRehearsal.reply(to: ["kind": "lsCmd", "cmd": "status"]) == nil)
+    #expect(WatchCloudRehearsal.reply(to: ["kind": "lymma.qa.replay.v1", "extra": 1]) == nil)
+    let request = ["kind": "lymma.qa.replay.v1"]
+    let first = try #require(WatchCloudRehearsal.reply(to: request))
+    let other = try #require(WatchCloudRehearsal.reply(to: request))
+    #expect(first["run"] as? String != other["run"] as? String)
+    #expect(first["counts"] as? [Int] == [0, 4, 8])
+    #expect((first["item"] as? [String: Any])?["reps"] as? Int == 8)
+}
+#endif

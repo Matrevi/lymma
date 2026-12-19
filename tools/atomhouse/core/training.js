@@ -13,6 +13,8 @@ function trainingCommand(b) {
   const fields = ['action','generation','operation_id','run']
   if (!b || !validId(b.operation_id) || typeof b.run !== 'string' || !/^qa-[0-9a-f]{16}$/.test(b.run) ||
       !Number.isSafeInteger(b.generation) || b.generation < 1) return false
+  if (b.action === 'phase') return exact(b, fields.concat(['step','reps'])) &&
+    Number.isInteger(b.step) && b.step >= 1 && b.step <= 3 && b.reps === (b.step - 1) * 4
   if (b.action === 'allow' || b.action === 'erase') return exact(b, fields)
   if (!['put','delete'].includes(b.action) || typeof b.condition !== 'string' ||
       !/^(\*|"[1-9][0-9]*-[1-9][0-9]*")$/.test(b.condition) || b.condition.length > 32) return false
@@ -32,6 +34,7 @@ function loadTraining(owner) {
   const state = JSON.parse(live || backup)
   if (state.seq !== seq || !Number.isSafeInteger(seq) || seq < 1 ||
       !Number.isSafeInteger(state.generation) || state.generation < 1 ||
+      (state.step !== undefined && (![1,2,3].includes(state.step) || !state.allowed)) ||
       typeof state.allowed !== 'boolean' || !Array.isArray(state.receipts) ||
       !Array.isArray(state.items) || !state.items.every(r => trainingID(r.id) &&
         (r.deleted === true ? !r.item : trainingRecord(r.item) && r.item.id === r.id)) ||
@@ -61,15 +64,16 @@ function handler(req) {
     if (session) return response({code:200, authenticated:true, native_login:false,
       generation:s.generation, version:s.seq, allowed:s.allowed, degraded})
     if (b.generation !== s.generation) return response({code:409,error:'generation_changed'})
-    if (list) return s.allowed ? response({code:200,items:s.items,version:s.seq,generation:s.generation,degraded})
+    if (list) return s.allowed ? response({code:200,items:s.items,version:s.seq,generation:s.generation,degraded,step:s.step || 0})
       : response({code:403,error:'consent_required'})
     if (degraded) return response({code:503,error:'repair_required'})
     if (s.run && b.run !== s.run) return response({code:409,error:'run_mismatch'})
     const id = b.action === 'put' ? b.item.id : b.id
     // 其余字段为固定常量，规范化后不依赖 JSON 对象键顺序。
     const signature = JSON.stringify([b.action,id,b.condition,b.item && b.item.reps])
+    const fingerprint = b.action === 'phase' ? JSON.stringify([b.action,b.step,b.reps]) : signature
     const prior = s.receipts.find(r => r.op === b.operation_id)
-    if (prior) return prior.signature === signature ? response({...prior.reply,replayed:true})
+    if (prior) return prior.signature === fingerprint ? response({...prior.reply,replayed:true})
       : response({code:409,error:'operation_mismatch'})
     if (s.seq >= 127 && b.action !== 'erase') return response({code:507,error:'capacity'})
     if (!s.allowed && b.action !== 'allow') return response({code:403,error:'consent_required'})
@@ -78,13 +82,20 @@ function handler(req) {
     const reply = {code:200,version:seq,generation:s.generation}
     if (b.action === 'allow') {
       s.allowed = true
+    } else if (b.action === 'phase') {
+      if (s.items.length || b.step !== (s.step || 0) + 1) return response({code:409,error:'phase_order'})
+      reply.step = s.step = b.step
     } else if (b.action === 'erase') {
+      delete s.step
       s.items = []
       s.receipts = []
       s.allowed = false
       reply.generation = ++s.generation
       reply.code = 202
     } else {
+      if (s.step && s.step !== 3) return response({code:409,error:'in_progress'})
+      if (s.step && (id !== '00000000-0000-4000-8000-000000000001' ||
+          (b.action === 'put' && b.item.reps !== 8))) return response({code:400,error:'fixture_mismatch'})
       const index = s.items.findIndex(r => r.id === id)
       const old = s.items[index]
       if (old && old.deleted) return response({code:b.action === 'delete' ? 204 : 410,version:s.seq,generation:s.generation})
@@ -102,7 +113,7 @@ function handler(req) {
       else s.items[index] = entry
     }
     s.seq = seq
-    if (b.action !== 'erase') s.receipts.push({op:b.operation_id,signature,reply})
+    if (b.action !== 'erase') s.receipts.push({op:b.operation_id,signature:fingerprint,reply})
     commitTraining(owner,s)
     return response(reply)
   } catch (_) {

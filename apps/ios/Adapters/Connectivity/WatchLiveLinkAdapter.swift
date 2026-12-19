@@ -751,15 +751,15 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
 
 #if canImport(WatchConnectivity)
 /// 线程安全一次性 Continuation 包装，防止 `sendMessage` 的 `replyHandler` / `errorHandler` 重复恢复。
-private final class OnceStatusContinuation: @unchecked Sendable {
+final class WatchCommandContinuation<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuation: CheckedContinuation<WatchLiveLink.WatchStatus?, Never>?
+    private var continuation: CheckedContinuation<Value?, Never>?
 
-    init(_ continuation: CheckedContinuation<WatchLiveLink.WatchStatus?, Never>) {
+    init(_ continuation: CheckedContinuation<Value?, Never>) {
         self.continuation = continuation
     }
 
-    func resume(with value: WatchLiveLink.WatchStatus?) {
+    func resume(with value: Value?) {
         lock.lock()
         let cont = continuation
         continuation = nil
@@ -825,7 +825,9 @@ final class SystemWatchLiveLinkTransport: NSObject, WatchLiveLinkTransport, WCSe
         guard WCSession.isSupported() else { return nil }
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return nil }
         return await withCheckedContinuation { continuation in
-            let once = OnceStatusContinuation(continuation)
+            let once = WatchCommandContinuation(continuation)
+            // WCSession 的迟到回调只消费一次，超时也不能补发暂停、结束等指令。
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { once.resume(with: nil) }
             let payload = WatchLiveLink.message(command)
             WCSession.default.sendMessage(
                 payload,
