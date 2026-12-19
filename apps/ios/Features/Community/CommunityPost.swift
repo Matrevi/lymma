@@ -27,6 +27,12 @@ enum CommunityFeed: Hashable {
     }
 }
 
+extension PhoneAccount {
+    func author(nickname: String) -> PostAuthor {
+        PostAuthor(!isGuest && !nickname.isEmpty ? nickname : "我")
+    }
+}
+
 struct PostAuthor: Hashable {
     let name: String
     let avatar: String?

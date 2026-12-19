@@ -14,5 +14,6 @@
 | [iPhone 模拟器图集](previews/lymma-iphone/index.html) | 首页、运动、饮食、社群、我的及操作详情。可离线放大、切换浅深色截图。页面顶部单独列出设计参考，见[设计交接与验证](../docs/specs/pf-iphone-design-preview.md) |
 | [黄橙色卡](previews/warm-palette.svg) | 白底训练界面与手表黑底示例，见[配色规范与色值对照](../docs/specs/warm-palette.md) |
 | [`avatars/`](avatars/README.md) | 数字角色、服装与装备图层 |
+| [墨驰的小屋](avatars/mochi/lymma-mochi-room.md) | [睡眠与热身概念图](previews/lymma-iphone/lymma-mochi-room-design.png) · [小屋母版](avatars/mochi/lymma-mochi-room.blend) · [电脑与家具遮挡](avatars/mochi/lymma-mochi-room.md#镜头与坐标) · [交互规格](../docs/specs/pf-mochi-room.md) |
 | [`content/`](content/README.md) | 动作示范、肌群图与菜谱封面 |
 | [`media/`](media/README.md) | [iPhone 操作录屏](media/lymma-iphone-interactions.mp4)、宣讲稿与海报说明 |

@@ -4,12 +4,15 @@ struct EnergyLine: View {
     let progress: EnergyProgress
     let weather: LocalWeather?
     let stacked: Bool
+    var showGoal = true
+    var showWeather = true
+    @ScaledMetric(relativeTo: .headline) private var weatherWidth: CGFloat = 106
 
     private var current: String { progress.consumed.map(String.init) ?? "—" }
 
     private var reading: some View {
         let amount = Text(current).font(.system(.largeTitle, design: .rounded, weight: .bold))
-        let goal = Text(verbatim: "/\(progress.goal) 大卡").font(.headline.weight(.medium))
+        let goal = Text(verbatim: showGoal ? "/\(progress.goal) 大卡" : " 大卡").font(.headline.weight(.medium))
             .foregroundStyle(Palette.muted)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -28,11 +31,12 @@ struct EnergyLine: View {
                 .monospacedDigit()
                 .rollingNumber(progress.consumed)
             }
-            CalorieGauge(fraction: progress.fraction)
+            CalorieGauge(fraction: showGoal ? progress.fraction : nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((progress.consumed == nil ? "今日消耗暂无读数" : "已消耗\(current)大卡") + "，目标\(progress.goal)大卡")
+        .accessibilityLabel((progress.consumed == nil ? "今日消耗暂无读数" : "已消耗\(current)大卡")
+                            + (showGoal ? "，目标\(progress.goal)大卡" : ""))
         .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("energyReading")
     }
@@ -43,18 +47,21 @@ struct EnergyLine: View {
             AnyLayout(HStackLayout(spacing: 16))
         layout {
             reading
-            if let weather {
+            if showWeather {
                 if !separate { Divider().frame(height: 38) }
                 HStack(spacing: 6) {
-                    Image(systemName: weather.condition.symbol)
+                    Image(systemName: weather?.condition.symbol ?? "thermometer.medium")
                         .font(.title)
-                        .foregroundStyle(weather.condition == .sunny ? Palette.sun : Color.primary)
-                    Text(weather.degrees).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
-                    Text(weather.condition.rawValue).font(.headline)
+                        .foregroundStyle(weather?.condition == .sunny ? Palette.sun : Color.primary)
+                        .frame(minWidth: 34)
+                    Text(weather?.degrees ?? "—°").font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
+                    if let weather { Text(weather.condition.rawValue).font(.headline) }
                 }
+                .frame(minWidth: separate ? nil : weatherWidth, alignment: .leading)
                 .fixedSize(horizontal: !separate, vertical: true)
+                .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(weather.spokenValue)
+                .accessibilityLabel(weather?.spokenValue ?? "暂无天气")
                 .accessibilityIdentifier("todayWeather")
             }
         }
@@ -88,14 +95,15 @@ private struct CalorieGauge: View {
 
 struct WeekLine: View {
     let progress: WeekProgress?
-    let goals: TrainingGoals
+    let goals: TrainingGoals?
     let stacked: Bool
+    @ScaledMetric(relativeTo: .body) private var countWidth: CGFloat = 104
 
     private var spokenValue: String {
-        guard let progress else { return "本周训练天数未知，目标\(goals.days)天" }
+        guard let progress else { return "本周训练天数未知" }
         let dates = progress.weekdays.filter(\.trained).map { "周" + $0.title }
-        return (["本周已训练\(progress.days)天", "目标\(goals.days)天", goals.split.rawValue,
-                 progress.focus.rawValue] + dates).joined(separator: "，")
+        let cycle = goals.map { ["目标\($0.days)天", $0.split.rawValue, progress.focus.rawValue] } ?? []
+        return (["本周已训练\(progress.days)天"] + cycle + dates).joined(separator: "，")
     }
 
     var body: some View {
@@ -106,9 +114,11 @@ struct WeekLine: View {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text("本周").font(.body).foregroundStyle(Palette.muted)
                 let amount = Text(days).font(.system(.title, design: .rounded, weight: .bold))
-                let target = Text("/\(goals.days) 天").font(.headline.weight(.medium)).foregroundStyle(Palette.muted)
+                let target = Text(verbatim: (goals.map { "/\($0.days)" } ?? "") + " 天")
+                    .font(.headline.weight(.medium)).foregroundStyle(Palette.muted)
                 Text("\(amount)\(target)").monospacedDigit().rollingNumber(progress?.days)
             }
+            .frame(minWidth: stacked ? nil : countWidth, alignment: .leading)
             .fixedSize(horizontal: !stacked, vertical: true)
             if let progress {
                 HStack(spacing: 0) {

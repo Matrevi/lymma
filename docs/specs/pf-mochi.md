@@ -2,9 +2,11 @@
 
 涉及范围 `apps`、`repo`
 
+> 本文记录 R94 静态展示版与形象选择。当前造型、选择面板转向及问候见[预渲染角色规格](pf-mochi-frames.md)。历史骨骼动画见[v1 规格](pf-mochi-performance.md)和[开发计划](../superpowers/plans/2026-12-19-mochi-performance.md)。
+
 ## 需求与边界
 
-[首页](pf-home-overview.md)与[我的形象](pf-profile-showcase.md)使用同一份团队提供的[墨驰 R94](../../assets/avatars/README.md#墨驰-r94--黑白训练服)。按[三视图](../../assets/avatars/mochi/mochi-r94-turnaround.png)核对外形。保留原有窗口和五入口结构。仅做静态姿态的三维展示与视角交互，头像仍是本人照片。此次不实现换装联动、成长、传感器追踪、肌群着色、账号同步或手表显示。
+[首页](pf-home-overview.md)与[我的形象](pf-profile-showcase.md)使用同一份团队提供的[墨驰 R94](../../assets/avatars/README.md#墨驰-r94--黑白训练服)。按三视图（`2cb2af9:assets/avatars/mochi/mochi-r94-turnaround.png`）核对外形。保留原有窗口和五入口结构。仅做静态姿态的三维展示与视角交互，头像仍是本人照片。此次不实现换装联动、成长、传感器追踪、肌群着色、账号同步或手表显示。
 
 ## 行为与异常
 
@@ -14,6 +16,8 @@
 - 「我的形象」沿用标题与方形比例，居中展示同一角色正面，点击整块进入形象选择，不跟随首页角度或开关变化。避免两个渲染器常驻。徽章、头像、签名、训练统计和下方入口顺序不变。
 
 ### 形象选择
+
+> 下列双入口仅记录 R94 历史。现行[小屋](pf-mochi-room.md)已将选择入口收在「我的 → 我的形象」，头像预览规则不变。
 
 - 首页只在形象窗口右上角提供 44 pt 圆形玻璃切换按钮。保留触摸旋转、回正和原有比例，不挤压角色与指标。关闭形象开关时一起隐藏。点击「我的形象」整块也可打开同一个系统面板，昵称和本人头像仍独立编辑。
 - 首次打开上方为墨驰的同源正面和「正在使用」。下方共 13 个头像，首位使用[墨驰正面头像](../../assets/avatars/mochi/mochi-portrait.png)的 256 × 256 手机版，其余按[角色编号](../../assets/avatars/README.md#社区头像参考)复用 `avatar-community-01` 至 `12`。常规字号五列三行，浅深色都用白色圆底。高清母图、背面和其他模型不随包分发。
@@ -34,7 +38,7 @@
 ### 移动资源与复核
 
 - 使用 Blender 5.2.6 LTS 的 `bpy` 在临时目录以 `use_scripts=False` 读取母版。仅对单体副本固定造型与姿势，按细分曲面调整控制点，在发辫与侧发减面，修正两耳朝内的法线。合并成一个网格，保留原材质的 `st` 采样，再单独展开 UV。用原棚灯、柔光补光与 Cycles 24 采样烘焙外观，接缝边界向内收约一个像素。移动网格在 Y 轴向上的米制空间三角化。骨架、肌群和挂点均保持在原始母版，当前 USDZ 用于观察造型与转身。
-- [手机模型](../../apps/ios/Resources/mochi-r94.usdz)为 3,434,600 字节。使用 `usdchecker apps/ios/Resources/mochi-r94.usdz` 校验通过，`unzip -l` 查到单个 USDC 与一张 2048 × 2048 PNG。用 Blender 重新导入确认 29,659 个三角面。浅、深色共用同一份 `UnlitMaterial`，防止烘焙光与环境灯叠加。独立导出的[正面静帧](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-front.imageset/lymma-mochi-front.png)为 768 × 1024，关闭棚拍地板和另外两个实例后以透明背景渲染。
+- [手机模型](../../assets/avatars/mochi/mochi-r94.usdz)为 3,434,600 字节。使用 `usdchecker assets/avatars/mochi/mochi-r94.usdz` 校验通过，`unzip -l` 查到单个 USDC 与一张 2048 × 2048 PNG。用 Blender 重新导入确认 29,659 个三角面。浅、深色共用同一份 `UnlitMaterial`，防止烘焙光与环境灯叠加。独立导出的[正面静帧](../../apps/ios/Resources/Photography.xcassets/lymma-mochi-front.imageset/lymma-mochi-front.png)为 768 × 1024，关闭棚拍地板和另外两个实例后以透明背景渲染。
 - 第一轮运行时角色仅占窗口约 44%，脚部离开了投影。修正正交相机半高与窗口内边距，角色高度归一化为 1，垂直半高 0.53，首页使用窗口高度的 98.5%，竖屏下约占 93%。角色始终按原比例缩放。旋转绕角色自身的竖轴，窗口内左右拖动一个宽度转一圈。首页开关和进后台会移除实时视图。个人页只用静帧。
 
 ### 首次集成检查

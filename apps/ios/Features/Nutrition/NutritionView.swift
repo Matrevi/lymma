@@ -126,43 +126,57 @@ struct NutritionView: View {
 
     private var records: some View {
         VStack(spacing: 0) {
-            ForEach(MealSlot.allCases, id: \.self) { slot in
-                ForEach(session.food.records.filter { $0.slot == slot }) { entry in
-                    Button { panel = .entry(entry) } label: {
-                        HStack(spacing: 12) {
-                            if let photo = entry.photos.first, let image = UIImage(data: photo.data) {
-                                Image(uiImage: image).resizable().scaledToFill()
-                                    .frame(width: 58, height: 52)
-                                    .clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
-                            } else if let dish = entry.dish {
-                                MealPhoto(dish: dish).frame(width: 58, height: 52)
-                                    .clipShape(.rect(cornerRadius: 12))
-                            } else {
-                                Image(systemName: "fork.knife").font(.title2).frame(width: 58, height: 52)
-                                    .background(Palette.homeCanvas, in: .rect(cornerRadius: 12))
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(slot.label).font(.headline)
-                                Text(entry.title).font(.subheadline).foregroundStyle(Palette.muted)
-                                    .lineLimit(size.isAccessibilitySize ? 3 : 2)
-                                if size >= .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡") }
-                            }
-                            Spacer(minLength: 0)
-                            if size < .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡").font(.body.weight(.medium)).fixedSize() }
-                            Image(systemName: "chevron.right").font(.subheadline).foregroundStyle(Palette.muted)
-                        }
-                        .padding(.vertical, 9)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("logged." + (entry.dish?.id ?? entry.id.uuidString))
-                    Divider()
+            // 两条常规餐食的高度，新增记录和大字号可自然扩展。
+            VStack(spacing: 0) {
+                if session.food.records.isEmpty {
+                    Label("暂无餐食记录", systemImage: "fork.knife")
+                        .font(.body).foregroundStyle(Palette.muted)
+                        .accessibilityIdentifier("emptyMeals")
+                } else {
+                    mealRows
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: 140)
+            Divider()
             waterControls
         }
         .padding(.horizontal, 12)
         .background(Palette.group, in: .rect(cornerRadius: 20))
+    }
+
+    private var mealRows: some View {
+        let meals = MealSlot.allCases.flatMap { slot in session.food.records.filter { $0.slot == slot } }
+        return ForEach(meals) { entry in
+            Button { panel = .entry(entry) } label: {
+                HStack(spacing: 12) {
+                    if let photo = entry.photos.first, let image = UIImage(data: photo.data) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 58, height: 52)
+                            .clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
+                    } else if let dish = entry.dish {
+                        MealPhoto(dish: dish).frame(width: 58, height: 52)
+                            .clipShape(.rect(cornerRadius: 12))
+                    } else {
+                        Image(systemName: "fork.knife").font(.title2).frame(width: 58, height: 52)
+                            .background(Palette.homeCanvas, in: .rect(cornerRadius: 12))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.slot.label).font(.headline)
+                        Text(entry.title).font(.subheadline).foregroundStyle(Palette.muted)
+                            .lineLimit(size.isAccessibilitySize ? 3 : 2)
+                        if size >= .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡") }
+                    }
+                    Spacer(minLength: 0)
+                    if size < .xxLarge, entry.base.kcal != nil { Text("\(entry.amount.energy) 大卡").font(.body.weight(.medium)).fixedSize() }
+                    Image(systemName: "chevron.right").font(.subheadline).foregroundStyle(Palette.muted)
+                }
+                .padding(.vertical, 9)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("logged." + (entry.dish?.id ?? entry.id.uuidString))
+            if entry.id != meals.last?.id { Divider() }
+        }
     }
 
     private var waterControls: some View {
@@ -171,7 +185,7 @@ struct NutritionView: View {
         return layout {
             Button { panel = .water } label: {
                 HStack(spacing: 12) {
-                    WaterGlass(amount: session.food.water, plan: session.waterPlan)
+                    WaterGlass(amount: session.food.water, plan: session.waterPlan, showsLevel: session.hasWaterPlan)
                         .frame(width: 58)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
@@ -219,40 +233,49 @@ struct NutritionView: View {
     private var recommendation: some View {
         @Bindable var session = session
         let slot = session.food.selectedSlot
-        let options = session.food.choices(for: slot)
+        let dish = session.food.recommendation
         return VStack(spacing: 6) {
-            if let dish = options.first {
-                Button { panel = .recipe(dish) } label: {
-                    let vertical = size >= .xxLarge
-                    let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-                    layout {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(slot.label + "推荐").font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
+            Button {
+                if let dish { panel = .recipe(dish) }
+                else { panel = .catalog }
+            } label: {
+                let vertical = size >= .xxLarge
+                let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(dish == nil ? slot.label : slot.label + "推荐")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
+                        if let dish {
                             Text(dish.name).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
                             Text("\(dish.minutes) 分钟 · \(dish.base.energy) 大卡").font(.subheadline)
                             Label(dish.warning, systemImage: "info.circle").font(.subheadline)
                                 .foregroundStyle(Palette.muted)
+                        } else {
+                            Text("暂无推荐").font(.title3.bold())
                         }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        MealPhoto(dish: dish)
-                            .frame(maxWidth: .infinity, minHeight: vertical ? 186 : 138)
                     }
-                    .contentShape(Rectangle())
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        if let dish {
+                            MealPhoto(dish: dish)
+                        } else {
+                            Color.secondary.opacity(0.06).overlay {
+                                Image(systemName: "fork.knife.circle").font(.system(size: 46, weight: .light))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: vertical ? 186 : 138)
                 }
-                .buttonStyle(.plain)
-                .background(Palette.group)
-                .clipShape(.rect(cornerRadius: 20))
-                .accessibilityIdentifier("mealRecommendation")
-            } else {
-                ContentUnavailableView {
-                    Label("没有匹配的菜谱", systemImage: "fork.knife")
-                } description: {
-                    Text("已保留排除项，可换个时段或调整筛选。")
-                } actions: {
-                    Button("调整筛选") { panel = .filters }
-                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .background(Palette.group)
+            .clipShape(.rect(cornerRadius: 20))
+            .accessibilityIdentifier("mealRecommendation")
+            .accessibilityHint(dish == nil ? "浏览菜谱库" : "查看菜谱")
             HStack {
                 Menu {
                     Picker("推荐餐次", selection: $session.food.selectedSlot) {
@@ -320,16 +343,16 @@ private struct IntakeSummary: View {
             .accessibilityIdentifier("intakeGoal")
             .accessibilityLabel("今日摄入 \(total.energy) 大卡")
             .accessibilityValue(Text(verbatim: goal.map { "目标 " + String($0) + " 大卡" } ?? "未设置目标"))
-            if let goal, let energy = total.kcal {
-                Capsule().fill(.white.opacity(0.22)).frame(height: 9)
-                    .overlay(alignment: .leading) {
+            Capsule().fill(.white.opacity(0.22)).frame(height: 9)
+                .overlay(alignment: .leading) {
+                    if let goal, let energy = total.kcal {
                         GeometryReader { proxy in
                             Capsule().fill(Palette.sun)
                                 .frame(width: proxy.size.width * min(1, energy / Double(goal)))
                         }
                     }
-                    .accessibilityHidden(true)
-            }
+                }
+                .accessibilityHidden(true)
             let vertical = size >= .xxLarge
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {

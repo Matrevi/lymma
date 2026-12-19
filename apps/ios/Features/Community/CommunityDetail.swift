@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CommunityDetail: View {
     let post: CommunityPost
+    @Environment(PhoneAccount.self) private var account
     @Environment(FrontendSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -49,7 +50,7 @@ struct CommunityDetail: View {
                 }
             }) {
                 CommentComposer { input in
-                    added = post.addComment(input, by: PostAuthor(session.nickname))?.id
+                    added = post.addComment(input, by: account.author(nickname: session.nickname))?.id
                 }
             }
         }

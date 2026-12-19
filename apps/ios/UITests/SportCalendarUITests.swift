@@ -3,7 +3,7 @@ import XCTest
 final class SportCalendarUITests: XCTestCase {
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
         let tab = app.tabBars.buttons["运动"]
         XCTAssertTrue(tab.waitForExistence(timeout: 16))

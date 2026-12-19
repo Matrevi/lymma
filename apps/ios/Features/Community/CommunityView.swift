@@ -107,6 +107,7 @@ struct CommunityFeedView: View {
     @Binding var composing: Bool
     @Binding var bookmarksOnly: Bool
     var showRecommendations: (() -> Void)?
+    @Environment(PhoneAccount.self) private var account
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State private var position = ScrollPosition(edge: .top)
@@ -150,7 +151,7 @@ struct CommunityFeedView: View {
         .onChange(of: scope) { showFirstPost() }
         .onChange(of: bookmarksOnly) { showFirstPost() }
         .sheet(isPresented: $composing) {
-            CommunityComposer(author: PostAuthor(session.nickname), scope: scope) { post in
+            CommunityComposer(author: account.author(nickname: session.nickname), scope: scope) { post in
                 session.posts.insert(post, at: 0)
                 bookmarksOnly = false
                 showFirstPost()

@@ -144,6 +144,7 @@ struct SportDashboard: View {
             if let plan, !plan.entries.isEmpty {
                 NavigationLink(value: plan.startRoute) {
                     Label("开始训练", systemImage: "play.fill")
+                        .frame(minWidth: stacked ? nil : 96)
                 }
                 .buttonStyle(PrimaryAction(fillsWidth: stacked))
                 .fixedSize(horizontal: !stacked, vertical: true)
@@ -151,7 +152,9 @@ struct SportDashboard: View {
             } else {
                 NavigationLink(value: PhoneRoute.library) {
                     Label("选动作", systemImage: "plus")
+                        .frame(minWidth: stacked ? nil : 96)
                 }.buttonStyle(PrimaryAction(fillsWidth: stacked))
+                .fixedSize(horizontal: !stacked, vertical: true)
             }
         }
     }

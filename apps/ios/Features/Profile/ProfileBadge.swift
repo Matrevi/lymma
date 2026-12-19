@@ -75,6 +75,7 @@ enum BadgeDisplay: Equatable {
 }
 
 struct BadgeCollection {
+    static let empty = BadgeCollection(earned: [])
     static let regular = ProfileBadge.allCases.filter { $0 != .hero }
     let earned: Set<ProfileBadge>
     let progress: [ProfileBadge: [BadgeProgress]]
@@ -119,5 +120,5 @@ struct BadgeCollection {
 }
 
 extension EnvironmentValues {
-    @Entry var profileBadges = BadgeCollection.preview
+    @Entry var profileBadges = BadgeCollection.empty
 }

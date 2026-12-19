@@ -1,16 +1,28 @@
 import SwiftUI
 import TrainingCore
 
-struct PhoneRoot: View {
+@MainActor
+struct PhoneContent {
     let journal: any PhoneJournal
+    let session: FrontendSession
+    let space: PersonalSpace
+}
+
+struct PhoneRoot: View {
+    let ready: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colors
     @State private var page: PhonePage
     @State private var homePath: [PhoneRoute] = []
     @State private var exercisePath: [PhoneRoute] = []
     @State private var profilePath: [PhoneRoute] = []
-    @State private var session: FrontendSession
-    @State private var space: PersonalSpace
+    @State private var content: PhoneContent
+    #if DEBUG
+    @State private var localContent: PhoneContent?
+    #endif
+    private var session: FrontendSession { content.session }
+    private var journal: any PhoneJournal { content.journal }
+    @Bindable private var account: PhoneAccount
     @State private var records: [SavedSet]?
     @State private var today = Date.now
     @State private var lastSave: SavedSet?
@@ -20,12 +32,14 @@ struct PhoneRoot: View {
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
 
-    init(journal: any PhoneJournal, preferences: UserDefaults? = nil) {
-        self.journal = journal
-        let session = FrontendSession(defaults: preferences)
+    init(journal: any PhoneJournal, preferences: UserDefaults? = nil,
+         account: PhoneAccount = PhoneAccount(), ready: Bool = true, previewContent: Bool = false) {
+        self.ready = ready
+        self.account = account
+        let session = FrontendSession(defaults: preferences, previewContent: previewContent)
         let folder = preferences == nil ? nil : URL.applicationSupportDirectory.appending(path: "lymma-profile")
-        _space = State(initialValue: PersonalSpace(directory: folder))
-        _session = State(initialValue: session)
+        _content = State(initialValue: PhoneContent(journal: journal, session: session,
+                                                    space: PersonalSpace(directory: folder)))
         _page = State(initialValue: session.preferences.startup)
     }
 
@@ -38,7 +52,8 @@ struct PhoneRoot: View {
             Tab("首页", systemImage: "house", value: .home) {
                 stack($homePath) {
                     TodayView(today: today, progress: progress,
-                              isCurrent: page == .home && homePath.isEmpty && review == nil)
+                              isCurrent: ready && page == .home && homePath.isEmpty
+                                  && review == nil && !account.presenting)
                 }
             }
             Tab("运动", systemImage: "dumbbell", value: .exercise) {
@@ -56,13 +71,47 @@ struct PhoneRoot: View {
                 stack($profilePath) { ProfileView(records: records, today: today) }
             }
         }
+        .id(ObjectIdentifier(session))
         .environment(session)
-        .environment(space)
+        .environment(\.profileBadges, session.previewContent ? .preview : .empty)
+        .environment(content.space)
+        .environment(account)
+        .onChange(of: account.identity) { updateIdentity() }
+        .fullScreenCover(isPresented: $account.presenting) {
+            AccountScreen(identity: account.identity)
+                .environment(account)
+                .preferredColorScheme(session.preferences.appearance.scheme)
+        }
         .preferredColorScheme(session.preferences.appearance.scheme)
         .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
             session.preferences.haptics && new > old
         }
         .tint(colors == .dark ? Palette.sun : Palette.amber)
+    }
+
+    private func updateIdentity() {
+        #if DEBUG
+        if account.identity == .demo || localContent != nil {
+            if let localContent {
+                content = localContent
+                self.localContent = nil
+            } else {
+                localContent = content
+                content = .demo(preferences: session.preferences)
+            }
+            // 切换数据来源后保留当前标签，避免另一身份的记录或编辑路径残留。
+            homePath = []
+            exercisePath = []
+            if profilePath != [.space] { profilePath = [] }
+            records = nil
+            lastSave = nil
+            deletion = nil
+            message = nil
+            refreshID = UUID()
+            return
+        }
+        #endif
+        session.nickname = ""
     }
 
     var body: some View {
@@ -112,7 +161,7 @@ struct PhoneRoot: View {
         .alert("删除这组本机记录？", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
                presenting: deletion) { item in
             Button("删除", role: .destructive) {
-                Task {
+                Task { [journal] in
                     do {
                         lastSave = nil
                         try await journal.delete(setID: item.draft.setID, expectedRevision: item.revision)
@@ -175,12 +224,14 @@ struct PhoneRoot: View {
             return
         }
         loadingDraft = true
-        Task {
+        Task { [journal, session] in
             defer { loadingDraft = false }
             do {
                 let draft = try await journal.manualDraft(exerciseID: id)
+                guard session === self.session else { return }
                 review = ReviewRequest(exercise: exercise, draft: draft)
             } catch {
+                guard session === self.session else { return }
                 message = "未能开始手记，请重试。"
             }
         }
@@ -188,5 +239,5 @@ struct PhoneRoot: View {
 }
 
 #if DEBUG
-#Preview("今日 · 合成数据") { PhoneRoot(journal: JournalStub()) }
+#Preview("今日 · 合成数据") { PhoneRoot(journal: JournalStub(), previewContent: true) }
 #endif

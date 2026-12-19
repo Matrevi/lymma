@@ -1,6 +1,12 @@
 # Lymma · iPhone 视觉交接
 
-## 墨驰 R94
+## 墨驰的小屋
+
+[清晨和白天的概念双联图](lymma-mochi-room-design.png)展示同一间房的两个时刻。左边在窗下的床上熟睡，右边在运动垫上伸展。手机单屏显示其中一个时刻，点家具可以改变活动，形象选择收在「我的 → 我的形象」。
+
+原画、提示、三套灯光和 Blender 母版见[房间资产交接](../../avatars/mochi/lymma-mochi-room.md)。角色有[独立的透明姿势图](../../avatars/mochi/frames/README.md)，与家具对齐需遵守[小屋交互规格](../../../docs/specs/pf-mochi-room.md)。
+
+## 墨驰 R94 历史对照
 
 [首页浅色](lymma-home-light.png)、[首页深色](lymma-home-dark.png)、[侧面](lymma-mochi-side.png)与[背面](lymma-mochi-back.png)展示从原始 Blender 文件导出的角色。通过手机前端原生渲染，详见[墨驰接入说明](../../../docs/specs/pf-mochi.md)。个人页小窗使用同一角色的正面渲染。通过[选择形象](lymma-characters.png)可以[预览候选头像](lymma-character-preview-dark.png)，复用已有 12 张 256 像素的[角色资源](../../avatars/README.md#社区头像参考)。下方旧概念稿用于对照角色接入前的留白布局。
 

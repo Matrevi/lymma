@@ -83,8 +83,8 @@ struct AvatarViewer: View {
 
     @MainActor static func exportImage(_ avatar: UIImage?) -> Data? {
         if let avatar { return avatar.jpegData(compressionQuality: 0.95) }
-        // 默认人像来自运动图集，只导出头像所在的正方形，避免相邻图片和控制一起保存。
-        let portrait = ExercisePhoto(exercise: .raise, portrait: true).frame(width: 720, height: 720)
+        let portrait = DefaultProfileImage().frame(width: 720, height: 720)
+            .background(Color(uiColor: .systemBackground))
         return ImageRenderer(content: portrait).uiImage?.jpegData(compressionQuality: 0.95)
     }
 

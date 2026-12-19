@@ -185,11 +185,25 @@ struct ScheduledDish: Identifiable {
 
 /// 本次前端体验的独立数据。只有已确认的记录参与摄入计算。
 struct MealDiary {
-    var goal: Int? = 2000
+    var goal: Int?
     var filters = FoodFilters()
     var selectedSlot: MealSlot = .dinner
-    private(set) var records = Dish.catalog.filter { $0.photo == 0 || $0.photo == 5 }.map(MealEntry.init)
+    private(set) var records: [MealEntry] = []
     private(set) var hydration = HydrationLog()
+    private let previewContent: Bool
+
+    var recommendation: Dish? {
+        previewContent ? choices(for: selectedSlot).first : nil
+    }
+
+    init(previewContent: Bool = false) {
+        self.previewContent = previewContent
+        if previewContent {
+            goal = 2000
+            records = Dish.catalog.filter { $0.photo == 0 || $0.photo == 5 }.map(MealEntry.init)
+            hydration = HydrationLog(sampleDay: .now)
+        }
+    }
     private(set) var plans: [ScheduledDish] = []
     private var previous: [ScheduledDish]?
     var checked: Set<Ingredient.ID> = []

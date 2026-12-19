@@ -49,7 +49,7 @@ final class LaunchTests: XCTestCase {
         let week = app.descendants(matching: .any)["weeklyProgress"]
         XCTAssertTrue(week.waitForExistence(timeout: 10))
         XCTAssertTrue(week.label.contains("已训练1天"))
-        XCTAssertTrue(app.descendants(matching: .any)["energyReading"].label.contains("335"))
+        XCTAssertEqual(app.descendants(matching: .any)["energyReading"].label, "今日消耗暂无读数")
         openHistory(app)
         let record = app.staticTexts["historySet"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
@@ -69,7 +69,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["savedSet"].exists)
         XCTAssertTrue(week.label.contains("已训练0天"))
-        XCTAssertTrue(app.descendants(matching: .any)["energyReading"].label.contains("335"))
+        XCTAssertEqual(app.descendants(matching: .any)["energyReading"].label, "今日消耗暂无读数")
         app.terminate()
         app.launch()
         openHistory(app)

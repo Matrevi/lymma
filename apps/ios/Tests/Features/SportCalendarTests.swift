@@ -69,6 +69,9 @@ private func testCalendar() -> Calendar {
                 entry(-1, reps: 5), entry(-6, reps: 6), entry(-7, reps: 12),
                 entry(-2, reps: 0), entry(1, reps: 80)]
     let history = SportHistory(today: now, records: rows, calendar: cal, fixtures: false)
+    #expect(!history.hasNoTraining(days: 7))
+    #expect(SportHistory(today: now, records: [], calendar: cal, fixtures: false).hasNoTraining(days: 7))
+    #expect(!SportHistory(today: now, records: nil, calendar: cal, fixtures: false).hasNoTraining(days: 7))
     #expect(history.points(.reps, days: 7).compactMap(\.value).reduce(0, +) == 19)
     #expect(history.points(.days, days: 7).compactMap(\.value).reduce(0, +) == 2)
     #expect(history.points(.days, days: 90).compactMap(\.value).reduce(0, +) == 3)

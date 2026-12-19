@@ -3,7 +3,7 @@ import XCTest
 @MainActor final class NutritionUITests: XCTestCase {
     private func start() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
         let tabs = app.tabBars.firstMatch
         XCTAssertTrue(tabs.buttons["饮食"].waitForExistence(timeout: 10))

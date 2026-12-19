@@ -4,6 +4,7 @@ struct ProfileView: View {
     let records: [SavedSet]?
     let today: Date
     @Environment(FrontendSession.self) private var session
+    @Environment(PhoneAccount.self) private var account
     @Environment(\.dynamicTypeSize) private var size
     @State private var editing = false
     @State private var name = ""
@@ -12,7 +13,11 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 12) {
-                    identity
+                    if account.isGuest {
+                        ProfileAccountLink()
+                    } else {
+                        identity
+                    }
                     Spacer(minLength: 0)
                     NavigationLink(value: PhoneRoute.settings) {
                         Label("设置", systemImage: "gearshape")
@@ -53,19 +58,22 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("查看头像")
             .accessibilityIdentifier("profileIdentity")
-            Button {
-                name = session.nickname
-                editing = true
-            } label: {
-                Text(session.nickname).font(.title.bold())
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    name = session.nickname
+                    editing = true
+                } label: {
+                    Text(session.nickname.isEmpty ? "设置昵称" : session.nickname).font(.title.bold())
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("profileNickname")
+                .accessibilityHint("修改显示昵称")
+                ProfileAccountLink()
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("profileNickname")
-            .accessibilityHint("修改显示昵称")
         }
     }
 

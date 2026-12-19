@@ -124,13 +124,13 @@ struct WorkoutSchedule {
         return book.plans[key] != nil || book.removed.contains(key)
     }
 
-    func day(_ date: Date, today: Date, focus: TrainingFocus?) -> DayPlan? {
+    func day(_ date: Date, today: Date, focus: TrainingFocus?, previewContent: Bool = false) -> DayPlan? {
         let key = SportDates.key(date)
         if let plan = book.plans[key] { return plan }
         let calendar = SportDates.calendar
         if calendar.isDate(date, inSameDayAs: today) { return focus.map(DayPlan.init(focus:)) }
         #if DEBUG
-        if !unreadable, !book.removed.contains(key),
+        if previewContent, !unreadable, !book.removed.contains(key),
            let distance = calendar.dateComponents([.day], from: calendar.startOfDay(for: today),
                                                   to: calendar.startOfDay(for: date)).day,
            (-28...14).contains(distance) {

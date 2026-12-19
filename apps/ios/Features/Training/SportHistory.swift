@@ -95,6 +95,11 @@ struct SportHistory {
         }
     }
 
+    /// 只有确认没有训练时，累计量才从零开始。有训练但未采集的指标仍然缺测。
+    func hasNoTraining(days range: Int) -> Bool {
+        journalAvailable && days.suffix(range).allSatisfy { $0.readings[.days] == nil }
+    }
+
     func muscles(days range: Int) -> [Muscle] {
         var sets = [String: Int]()
         for day in days.suffix(range) {

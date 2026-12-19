@@ -3,7 +3,7 @@ import XCTest
 @MainActor final class SettingsUITests: XCTestCase {
     private func openSettings() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
         app.tabBars.buttons["我的"].tap()
@@ -66,6 +66,10 @@ import XCTest
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.descendants(matching: .any)["todayWeather"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["homeMochi"].exists)
+        let invitation = app.buttons["homeLogin"]
+        XCTAssertTrue(invitation.waitForExistence(timeout: 4))
+        XCTAssertGreaterThanOrEqual(invitation.frame.minY, app.descendants(matching: .any)["homeWater"].frame.maxY)
+        XCTAssertLessThanOrEqual(invitation.frame.maxY, app.tabBars.firstMatch.frame.minY + 1)
         XCTAssertFalse(app.buttons["changeCharacter"].exists)
         let energy = app.descendants(matching: .any)["energyReading"]
         XCTAssertLessThan(energy.frame.minY - app.images["homeBrand"].frame.maxY, 100)

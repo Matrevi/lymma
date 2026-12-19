@@ -82,6 +82,27 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     #expect(TrainingFocus.backAndArms.exercises == [.row, .curl])
 }
 
+@MainActor @Test func firstUseKeepsEditorDefaultsSeparateFromReadings() throws {
+    let session = FrontendSession()
+    let today = Date.now
+    let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: today))
+    #expect(!session.hasGoals && !session.hasWaterPlan)
+    #expect(session.energy.value(on: today) == nil)
+    #expect(session.dayPlan(today, today: today, focus: .legs) == nil)
+    #expect(session.dayPlan(tomorrow, today: today, focus: .legs) == nil)
+    #expect(session.food.water == 0 && session.food.records.isEmpty)
+    #expect(session.nickname.isEmpty)
+    session.food.drink(250)
+    #expect(session.food.water == 250 && !session.hasWaterPlan)
+    session.energy = .manual(day: today, calories: 0)
+    #expect(session.energy.value(on: today) == 0 && !session.hasGoals)
+    #expect(session.saveSchedule([today: .rest]))
+    #expect(session.dayPlan(today, today: today, focus: .back) == .rest)
+    session.saveGoals(TrainingGoals())
+    #expect(session.hasGoals && session.dayPlan(today, today: today, focus: .back) == .rest)
+    #expect(FrontendSession(previewContent: true).energy == .sample)
+}
+
 @MainActor @Test func energyStaysOnItsOwnDate() throws {
     let session = FrontendSession()
     let today = Date.now
@@ -101,7 +122,8 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     first.saveGoals(goals)
     let next = FrontendSession(defaults: store)
     #expect(next.goals == goals)
-    #expect(next.energy == .sample)
+    #expect(next.energy == .unavailable)
+    #expect(next.hasGoals)
     #expect(next.goals.split == .five)
     #expect(next.plan(for: .now, focus: .shoulders).first?.exercise == .raise)
     #expect(next.plan(for: .now, focus: .back).first?.exercise == .row)

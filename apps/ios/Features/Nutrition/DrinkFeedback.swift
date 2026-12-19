@@ -5,6 +5,7 @@ struct WaterGlass: View {
     let amount: Int
     let plan: HydrationPlan
     var tilt: Double = 0
+    var showsLevel = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
@@ -16,7 +17,9 @@ struct WaterGlass: View {
             Tumbler().fill(.linearGradient(colors: [.secondary.opacity(0.16), .clear, .secondary.opacity(0.13)],
                                            startPoint: .leading, endPoint: .trailing))
             Group {
-                if reduceMotion {
+                if !showsLevel {
+                    Color.clear
+                } else if reduceMotion {
                     Self.liquid(level, wave: 0, angle: 0)
                 } else {
                     Color.clear.keyframeAnimator(initialValue: 1.0, trigger: amount) { surface, phase in
@@ -103,20 +106,27 @@ struct HydrationLine: View {
     let plan: HydrationPlan
     let stacked: Bool
     let onHome: Bool
+    var showPlan = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let amount = log.amount(on: context.date)
-            let prompt = plan.prompt(for: log, at: context.date)
-            let done = amount >= plan.goal
+            let prompt = showPlan ? plan.prompt(for: log, at: context.date) : ""
+            let done = showPlan && amount >= plan.goal
             let layout = stacked || amount >= 10_000 || plan.goal >= 10_000
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
                 HStack(spacing: 8) {
-                    HomeWaterGlass(onHome: onHome, amount: amount, plan: plan)
-                    let count = Text(String(amount)).font(.system(.title3, design: .rounded, weight: .bold))
-                    let target = Text(verbatim: "/\(plan.goal) mL").font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
+                    if showPlan {
+                        HomeWaterGlass(onHome: onHome, amount: amount, plan: plan)
+                    } else {
+                        WaterGlass(amount: amount, plan: plan, showsLevel: false)
+                    }
+                    let count = Text(verbatim: String(amount))
+                        .font(.system(.title3, design: .rounded, weight: .bold))
+                    let target = Text(verbatim: showPlan ? "/\(plan.goal) mL" : " mL")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
                     let label = Text("已喝 ").font(.subheadline).foregroundStyle(Palette.muted)
                     ViewThatFits(in: .horizontal) {
                         Text("\(label)\(count)\(target)").fixedSize()
@@ -140,7 +150,8 @@ struct HydrationLine: View {
             }
             .padding(.vertical, stacked ? 12 : 5)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "已喝\(amount)毫升，目标\(plan.goal)毫升，还剩\(max(0, plan.goal - amount))毫升，\(prompt)"))
+            .accessibilityLabel(Text(verbatim: "已喝\(amount)毫升"
+                + (showPlan ? "，目标\(plan.goal)毫升，还剩\(max(0, plan.goal - amount))毫升，\(prompt)" : "")))
             .accessibilityIdentifier("homeWater")
         }
     }

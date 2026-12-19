@@ -10,6 +10,7 @@ struct TodayView: View {
 
     var body: some View {
         let energy = EnergyProgress(consumed: session.energy.value(on: today), goal: session.goals.calories)
+        let plan = session.dayPlan(today, today: today, focus: progress?.focus)
         GeometryReader { geometry in
             let narrow = geometry.size.width < 380
             let inset: CGFloat = narrow ? 12 : 16
@@ -26,37 +27,40 @@ struct TodayView: View {
                             .frame(minHeight: max(0, stageMinimum), maxHeight: .infinity)
                             .overlay { MochiViewer(isCurrent: isCurrent) }
                             .clipShape(.rect(cornerRadius: 32))
-                            .overlay(alignment: .topTrailing) {
-                                CharacterPickerButton {
-                                    Image(systemName: "arrow.left.arrow.right")
-                                        .font(.body.weight(.semibold))
-                                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                        .frame(width: 44, height: 44)
-                                        .actionSurface(in: Circle(), interactive: true)
-                                }
-                                .accessibilityLabel("切换形象")
-                                .accessibilityIdentifier("changeCharacter")
-                                .padding(12)
+                            .overlay(alignment: .bottom) {
+                                GuestLoginBanner().padding(.horizontal, 8).padding(.bottom, 8)
                             }
                     }
                     VStack(spacing: 0) {
-                        EnergyLine(progress: energy, weather: session.preferences.weather ? .today : nil, stacked: stacked)
+                        // 读数只替换行内内容，避免首次使用时上方窗口被空出的行高拉长。
+                        EnergyLine(progress: energy, weather: session.previewContent ? .today : nil,
+                                   stacked: stacked, showGoal: session.hasGoals,
+                                   showWeather: session.preferences.weather)
                             .frame(minHeight: roomy ? 66 : 62)
                         Divider()
-                        DailyPlanLine(plan: session.dayPlan(today, today: today, focus: progress?.focus) ?? DayPlan(),
-                                      today: today, stacked: stacked)
+                        DailyPlanLine(plan: plan, today: today, stacked: stacked)
                             .padding(.vertical, 6)
                         Divider()
-                        WeekLine(progress: progress, goals: session.goals, stacked: stacked)
+                        WeekLine(progress: progress, goals: session.hasGoals ? session.goals : nil, stacked: stacked)
                             .frame(minHeight: 54)
                         Divider()
                         HydrationLine(log: session.food.hydration, plan: session.waterPlan,
-                                      stacked: stacked, onHome: isCurrent)
+                                      stacked: stacked, onHome: isCurrent, showPlan: session.hasWaterPlan)
                             .frame(minHeight: 50)
                     }
                     .padding(.horizontal, narrow ? 14 : 18)
                     .padding(.vertical, 4)
                     .background(Palette.group, in: .rect(cornerRadius: 26))
+                    if !session.preferences.character {
+                        // 隐藏小屋后只利用剩余空间，窄屏无空地时仍可从「我的」登录。
+                        Color.clear.frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity)
+                            .overlay(alignment: .bottom) {
+                                ViewThatFits(in: .vertical) {
+                                    GuestLoginBanner().fixedSize(horizontal: false, vertical: true)
+                                    Color.clear.frame(height: 0)
+                                }
+                            }
+                    }
                 }
                 .padding(.horizontal, inset).padding(.top, 4).padding(.bottom, 12)
                 .frame(minHeight: geometry.size.height, alignment: .top)
@@ -133,11 +137,12 @@ private struct HomeHeader: View {
 }
 
 private struct DailyPlanLine: View {
-    let plan: DayPlan
+    let plan: DayPlan?
     let today: Date
     let stacked: Bool
     private var destination: PhoneRoute {
-        plan.entries.isEmpty ? .sportCalendar(today) : plan.startRoute
+        guard let plan else { return .library }
+        return plan.entries.isEmpty ? .sportCalendar(today) : plan.startRoute
     }
 
     var body: some View {
@@ -151,11 +156,12 @@ private struct DailyPlanLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             NavigationLink(value: destination) {
                 HStack(spacing: 6) {
-                    Image(systemName: plan.entries.isEmpty ? "pencil" : "play.fill")
+                    Image(systemName: plan?.entries.isEmpty == true ? "pencil" : "play.fill")
                         .font(.subheadline.bold())
-                    Text(plan.entries.isEmpty ? "编辑计划" : "开始训练")
+                    Text(plan == nil ? "选动作" : plan?.entries.isEmpty == true ? "编辑计划" : "开始训练")
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(minWidth: stacked ? nil : 92)
             }
             .buttonStyle(PrimaryAction(fillsWidth: stacked))
             .fixedSize(horizontal: !stacked, vertical: true)
@@ -165,6 +171,6 @@ private struct DailyPlanLine: View {
 
     @ViewBuilder private var direction: some View {
         Text("今日计划").font(.body).foregroundStyle(Palette.muted)
-        Text(plan.displayTitle).font(.headline).accessibilityIdentifier("planDirection")
+        Text(plan?.displayTitle ?? "未安排").font(.headline).accessibilityIdentifier("planDirection")
     }
 }

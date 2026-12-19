@@ -45,7 +45,12 @@ enum Exercise: String, CaseIterable, Identifiable, Codable {
     var journalID: String? { self == .squat ? "bodyweight-squat" : nil }
 
     static func recordTitle(for id: String) -> String {
-        allCases.first { $0.journalID == id }?.title ?? "本机训练"
+        #if DEBUG
+        if id.hasPrefix("demo."), let exercise = Exercise(rawValue: String(id.dropFirst(5))) {
+            return exercise.title
+        }
+        #endif
+        return allCases.first { $0.journalID == id }?.title ?? "本机训练"
     }
 
     var title: String {
@@ -150,13 +155,16 @@ struct WorkoutCart {
 @MainActor @Observable
 final class FrontendSession {
     private let defaults: UserDefaults?
+    let previewContent: Bool
+    private(set) var hasGoals: Bool
+    private(set) var hasWaterPlan: Bool
     private static let goalsKey = "lymma.trainingGoals.v1"
     private(set) var goals = TrainingGoals()
     private(set) var waterPlan: HydrationPlan
     var preferences: PhonePreferences {
         didSet { preferences.save(to: defaults) }
     }
-    var food = MealDiary()
+    var food: MealDiary
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
         set {
@@ -165,43 +173,53 @@ final class FrontendSession {
         }
     }
 
-    init(defaults: UserDefaults? = nil) {
+    init(defaults: UserDefaults? = nil, previewContent: Bool = false) {
         self.defaults = defaults
+        self.previewContent = previewContent
+        followedAuthors = previewContent ? [.ye, .ji, .chen] : []
+        food = MealDiary(previewContent: previewContent)
+        energy = previewContent ? .sample : .unavailable
+        hasGoals = previewContent
         schedule = WorkoutSchedule(defaults: defaults)
         preferences = PhonePreferences.load(from: defaults)
         badgeDisplay = BadgeDisplay.load(from: defaults)
-        waterPlan = HydrationPlan.load(from: defaults)
+        let savedWater = HydrationPlan.saved(in: defaults)
+        hasWaterPlan = previewContent || savedWater != nil
+        waterPlan = savedWater ?? .initial
         if let data = defaults?.data(forKey: Self.goalsKey),
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
             goals = saved
+            hasGoals = true
         }
     }
 
     func saveWaterPlan(_ plan: HydrationPlan) {
         plan.save(to: defaults)
         waterPlan = plan
+        hasWaterPlan = true
     }
 
     func saveGoals(_ changes: TrainingGoals) {
         guard changes.valid, let data = try? JSONEncoder().encode(changes) else { return }
         defaults?.set(data, forKey: Self.goalsKey)
         goals = changes
+        hasGoals = true
     }
 
     var cart = WorkoutCart()
     private(set) var schedule: WorkoutSchedule
-    var energy = EnergyReading.sample
-    var nickname = "林一"
+    var energy: EnergyReading
+    var nickname = ""
     var badgeDisplay: BadgeDisplay {
         didSet { badgeDisplay.save(to: defaults) }
     }
     var outfit = "经典黑"
     var posts = CommunityPost.samples
-    var followedAuthors: Set<PostAuthor> = [.ye, .ji, .chen]
+    var followedAuthors: Set<PostAuthor>
     var joinedCircles: Set<TrainingCircle> = []
 
     func dayPlan(_ date: Date, today: Date = .now, focus: TrainingFocus?) -> DayPlan? {
-        schedule.day(date, today: today, focus: focus)
+        schedule.day(date, today: today, focus: hasGoals ? focus : nil, previewContent: previewContent)
     }
 
     func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {

@@ -1,0 +1,253 @@
+import AVFoundation
+import Foundation
+import os
+
+struct MochiCurve: Decodable {
+    let version: Int
+    let duration: Double
+    let keys: [[Double]]
+
+    var valid: Bool {
+        guard version == 1, duration.isFinite, duration > 0,
+              keys.first == [0, 0], keys.last == [duration, 0] else { return false }
+        var last = -1.0
+        for key in keys {
+            guard key.count == 2, key[0].isFinite, key[0] > last,
+                  key[1].isFinite, (0...1).contains(key[1]) else { return false }
+            last = key[0]
+        }
+        return true
+    }
+
+    func matches(_ seconds: Double) -> Bool {
+        valid && abs(duration - seconds) <= 0.05
+    }
+
+    func open(at time: Double) -> Double {
+        guard time.isFinite, time > 0, time < duration,
+              let i = keys.firstIndex(where: { $0.first ?? 0 >= time }), i > 0,
+              keys[i - 1].count == 2, keys[i].count == 2 else { return 0 }
+        let a = keys[i - 1], b = keys[i]
+        return a[1] + (b[1] - a[1]) * ((time - a[0]) / (b[0] - a[0]))
+    }
+
+    static func smooth(_ last: Double, target: Double, dt: Double) -> Double {
+        let t90 = target > last ? 0.040 : 0.070
+        return target + (last - target) * pow(0.1, max(0, dt) / t90)
+    }
+
+    static func fallback(at time: Double, duration: Double) -> Double {
+        guard time > 0, time < duration else { return 0 }
+        let cycle = Self(version: 1, duration: 0.6,
+                         keys: [[0,0], [0.15,0.36], [0.30,0.12], [0.45,0.58], [0.60,0]])
+        return cycle.open(at: time.truncatingRemainder(dividingBy: 0.6)) * min(1, time * 10, (duration - time) * 10)
+    }
+
+    /// 合成语音只分析本句的单声道样本。20 ms 均方根，静音有独立下限。
+    static func envelope(_ samples: [Int16], rate: Int) -> Self? {
+        guard rate > 0, !samples.isEmpty else { return nil }
+        let window = max(1, rate / 50)
+        let energy = stride(from: 0, to: samples.count, by: window).map { start in
+            let part = samples[start..<min(samples.count, start + window)]
+            return sqrt(part.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(part.count))
+        }
+        let sorted = energy.sorted()
+        let peak = sorted[Int(Double(sorted.count - 1) * 0.95)]
+        let floor = max(40, min(sorted[sorted.count / 10], peak * 0.08))
+        guard peak > floor + 1 else { return nil }
+        var keys = [[0.0, 0.0]]
+        for (index, level) in energy.enumerated() {
+            let start = index * window
+            let end = min(samples.count, start + window)
+            let time = Double(start + end) / (2 * Double(rate))
+            keys.append([time, min(1, max(0, (level - floor) / (peak - floor)))])
+        }
+        let duration = Double(samples.count) / Double(rate)
+        keys.append([duration, 0])
+        return Self(version: 1, duration: duration, keys: keys)
+    }
+}
+
+@MainActor final class MochiSpeech {
+    static let line = "今天也要加油哦！"
+    // write 只生成内存样本。系统可能在尾帧或超时后继续投递元数据，
+    // 让合成器跨可见期存活，仅作废本次回调。实际出声仍由每个场景的播放器控制。
+    private static let writer = AVSpeechSynthesizer()
+    private(set) var preparing = false
+    private var samples: [Int16] = []
+    private var curve: MochiCurve?
+    private var player: MochiPlayback?
+    private var preparation = 0
+
+    func prepare() {
+        guard player == nil && !preparing else { return }
+        let name = "mochi-greeting-v1"
+        if let url = Bundle.main.url(forResource: name, withExtension: "m4a") {
+            guard let audio = try? AVAudioPlayer(contentsOf: url), audio.duration <= 3 else { return }
+            if let json = Bundle.main.url(forResource: name, withExtension: "json"),
+               let data = try? Data(contentsOf: json),
+               let decoded = try? JSONDecoder().decode(MochiCurve.self, from: data),
+               decoded.matches(audio.duration) { curve = decoded }
+            player = MochiPlayback(audio)
+            return
+        }
+        guard let voice = AVSpeechSynthesisVoice(language: "zh-CN"),
+              !voice.voiceTraits.contains(.isPersonalVoice) else { return }
+        let utterance = AVSpeechUtterance(string: "今天，也要加油哦！")
+        utterance.voice = voice
+        utterance.rate = 0.49
+        utterance.pitchMultiplier = 1.13
+        guard !Self.writer.isSpeaking else { return }
+        preparing = true
+        preparation += 1
+        let token = preparation
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.preparation == token { self?.cancelPreparation() }
+        }
+        Self.writer.write(utterance, toBufferCallback: Self.collect { [weak self] chunk, rate in
+            guard let self, token == self.preparation else { return }
+            if chunk.isEmpty {
+                self.finishPreparation(rate: rate)
+            } else if self.samples.count + chunk.count <= rate * 6 {
+                self.samples.append(contentsOf: chunk)
+            } else {
+                self.cancelPreparation()
+            }
+        })
+    }
+
+    /// 系统可以在后台复用 buffer。返回回调前复制样本，只把值传给主线程。
+    private nonisolated static func collect(_ receive: @escaping @MainActor @Sendable ([Int16], Int) -> Void)
+        -> @Sendable (AVAudioBuffer) -> Void {
+        { buffer in
+            guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+            let rate = Int(pcm.format.sampleRate)
+            let count = Int(pcm.frameLength)
+            let chunk: [Int16]
+            // 部分系统音色用单帧静音标记结束。
+            if count <= 1 {
+                chunk = []
+            } else if let channel = pcm.int16ChannelData?[0] {
+                chunk = Array(UnsafeBufferPointer(start: channel, count: count))
+            } else if let channel = pcm.floatChannelData?[0] {
+                chunk = (0..<count).map { Int16(max(-1, min(1, channel[$0])) * 32767) }
+            } else { return }
+            DispatchQueue.main.async { receive(chunk, rate) }
+        }
+    }
+
+    private func finishPreparation(rate: Int) {
+        defer { cancelPreparation() }
+        guard rate > 0, let first = samples.firstIndex(where: { abs(Int($0)) > 100 }),
+              let last = samples.lastIndex(where: { abs(Int($0)) > 100 }) else { return }
+        let trimmed = Array(samples[max(0, first - rate / 50)..<min(samples.count, last + rate / 20)])
+        guard let envelope = MochiCurve.envelope(trimmed, rate: rate), envelope.duration <= 3,
+              let audio = try? AVAudioPlayer(data: Self.wave(trimmed, rate: rate)),
+              envelope.matches(audio.duration) else { return }
+        curve = envelope
+        player = MochiPlayback(audio)
+    }
+
+    // 本机内存里的单声道 PCM16 数据加上 WAVE 文件头，复用正式配音播放器及其时钟。
+    static func wave(_ samples: [Int16], rate: Int) -> Data {
+        var data = Data("RIFF".utf8)
+        func write<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        let bytes = UInt32(samples.count * 2)
+        write(bytes + 36)
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        write(UInt32(16))
+        write(UInt16(1))
+        write(UInt16(1))
+        write(UInt32(rate))
+        write(UInt32(rate * 2))
+        write(UInt16(2))
+        write(UInt16(16))
+        data.append(contentsOf: "data".utf8)
+        write(bytes)
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        return data
+    }
+
+    func play() { player?.play() }
+
+    func opening() -> Double {
+        guard let (time, duration) = player?.position else { return 0 }
+        return curve?.open(at: time) ?? MochiCurve.fallback(at: time, duration: duration)
+    }
+
+    func stop() { player?.stop() }
+
+    func cancelPreparation() {
+        preparation += 1
+        preparing = false
+        samples.removeAll()
+    }
+}
+
+/// 串行处理音频会话。场景回调只尝试读取播放位置，不等待蓝牙和硬件启动。
+private final class MochiPlayback: Sendable {
+    private static let queue = DispatchQueue(label: "lymma.mochi.playback", qos: .userInitiated)
+    private let requested = OSAllocatedUnfairLock(initialState: false)
+    private let state: OSAllocatedUnfairLock<State>
+
+    private struct State {
+        let player: AVAudioPlayer
+        var changedCategory = false
+
+        mutating func stop() {
+            player.stop()
+            guard changedCategory else { return }
+            changedCategory = false
+            let session = AVAudioSession.sharedInstance()
+            if session.category == .ambient && session.mode == .default {
+                try? session.setCategory(.soloAmbient)
+            }
+        }
+    }
+
+    init(_ player: sending AVAudioPlayer) {
+        state = OSAllocatedUnfairLock(uncheckedState: State(player: player))
+    }
+
+    func play() {
+        requested.withLock { $0 = true }
+        Self.queue.async { [self] in
+            state.withLock { audio in
+                let session = AVAudioSession.sharedInstance()
+                guard requested.withLock({ $0 }), session.mode == .default,
+                      session.category == .ambient || session.category == .soloAmbient else { return }
+                if session.category == .soloAmbient {
+                    do { try session.setCategory(.ambient) } catch { return }
+                    audio.changedCategory = true
+                }
+                audio.player.currentTime = 0
+                guard audio.player.prepareToPlay(), requested.withLock({ $0 }),
+                      session.category == .ambient, audio.player.play() else {
+                    audio.stop()
+                    return
+                }
+            }
+        }
+    }
+
+    var position: (Double, Double)? {
+        guard requested.withLock({ $0 }) else { return nil }
+        return state.withLockIfAvailable { audio -> (Double, Double)? in
+            guard audio.player.isPlaying else { return nil }
+            return (audio.player.currentTime, audio.player.duration)
+        } ?? nil
+    }
+
+    func stop() {
+        let wasRequested = requested.withLock { flag in
+            defer { flag = false }
+            return flag
+        }
+        if wasRequested {
+            Self.queue.async { [self] in state.withLock { $0.stop() } }
+        }
+    }
+}

@@ -19,9 +19,13 @@ struct HydrationPlan: Codable, Equatable {
     }
 
     static func load(from defaults: UserDefaults?) -> Self {
+        saved(in: defaults) ?? .initial
+    }
+
+    static func saved(in defaults: UserDefaults?) -> Self? {
         guard let data = defaults?.data(forKey: key),
               let plan = try? JSONDecoder().decode(Self.self, from: data),
-              let checked = Self(goal: plan.goal, minutes: plan.minutes) else { return .initial }
+              let checked = Self(goal: plan.goal, minutes: plan.minutes) else { return nil }
         return checked
     }
 
@@ -57,13 +61,13 @@ struct HydrationPlan: Codable, Equatable {
 }
 
 struct HydrationLog {
-    private let sampleDay: Date
+    private let sampleDay: Date?
     private var events: [(time: Date, ml: Int)] = []
 
-    init(sampleDay: Date = .now) { self.sampleDay = sampleDay }
+    init(sampleDay: Date? = nil) { self.sampleDay = sampleDay }
 
     func amount(on date: Date, calendar: Calendar = .current) -> Int {
-        let initial = calendar.isDate(sampleDay, inSameDayAs: date) ? 1250 : 0
+        let initial = sampleDay.map { calendar.isDate($0, inSameDayAs: date) } == true ? 1250 : 0
         return events.reduce(initial) { total, event in
             calendar.isDate(event.time, inSameDayAs: date) ? total + event.ml : total
         }

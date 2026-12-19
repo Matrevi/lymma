@@ -663,6 +663,8 @@
 				"$(SRCROOT)/../assets/lymma-logo-icon-dark.png",
 				"$(SRCROOT)/../assets/lymma-logo-horizontal.svg",
 				"$(SRCROOT)/../assets/lymma-logo-horizontal-dark.svg",
+				"$(SRCROOT)/../assets/lymma-logo-launch-light.mp4",
+				"$(SRCROOT)/../assets/lymma-logo-launch-dark.mp4",
 			);
 			name = "Assemble iPhone Brand";
 			outputPaths = (
@@ -676,10 +678,12 @@
 				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/AppIcon.appiconset/lymma-logo-icon-dark.png",
 				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset/lymma-logo-horizontal.svg",
 				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset/lymma-logo-horizontal-dark.svg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/lymma-logo-launch-light.mp4",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/lymma-logo-launch-dark.mp4",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\ncatalog=\"$SCRIPT_OUTPUT_FILE_0\"\nmkdir -p \"$catalog/AppIcon.appiconset\" \"$catalog/LymmaBrand.imageset\"\ncp \"$SCRIPT_INPUT_FILE_0\" \"$catalog/\"\ncp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_3\" \"$SCRIPT_INPUT_FILE_4\" \"$catalog/AppIcon.appiconset/\"\ncp \"$SCRIPT_INPUT_FILE_2\" \"$SCRIPT_INPUT_FILE_5\" \"$SCRIPT_INPUT_FILE_6\" \"$catalog/LymmaBrand.imageset/\"\n";
+			shellScript = "set -eu\ncatalog=\"$SCRIPT_OUTPUT_FILE_0\"\nmkdir -p \"$catalog/AppIcon.appiconset\" \"$catalog/LymmaBrand.imageset\"\ncp \"$SCRIPT_INPUT_FILE_0\" \"$catalog/\"\ncp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_3\" \"$SCRIPT_INPUT_FILE_4\" \"$catalog/AppIcon.appiconset/\"\ncp \"$SCRIPT_INPUT_FILE_2\" \"$SCRIPT_INPUT_FILE_5\" \"$SCRIPT_INPUT_FILE_6\" \"$catalog/LymmaBrand.imageset/\"\ncp \"$SCRIPT_INPUT_FILE_7\" \"$SCRIPT_OUTPUT_FILE_10\"\ncp \"$SCRIPT_INPUT_FILE_8\" \"$SCRIPT_OUTPUT_FILE_11\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

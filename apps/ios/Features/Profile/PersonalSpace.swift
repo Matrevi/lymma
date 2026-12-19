@@ -12,7 +12,7 @@ enum ProfileImageKind: String, Identifiable {
 final class PersonalSpace {
     static let signatureLimit = 60
     private let directory: URL?
-    private(set) var signature = "清晨跑步，周末去山里。"
+    private(set) var signature = ""
     private(set) var avatar: UIImage?
     private(set) var cover: UIImage?
 

@@ -15,7 +15,7 @@ struct SportTrends: View {
     @State private var sources = false
 
     var body: some View {
-        let history = SportHistory(today: today, records: records)
+        let history = SportHistory(today: today, records: records, fixtures: session.previewContent)
         let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         VStack(spacing: compact ? 9 : 12) {
             SectionHeading(title: "历史趋势") {
@@ -28,8 +28,7 @@ struct SportTrends: View {
                 }
             }
             trainingCard(history)
-            let muscles = history.muscles(days: range)
-            if !muscles.isEmpty { musclesCard(muscles) }
+            musclesCard(history.muscles(days: range), emptyJournal: history.hasNoTraining(days: range))
             Button { sources = true } label: {
                 Label("数据来源", systemImage: "info.circle").font(.subheadline).frame(minHeight: 44)
             }.foregroundStyle(Palette.muted)
@@ -46,11 +45,11 @@ struct SportTrends: View {
                         Text("训练天数按日期去重，动作次数只统计已确认的最新记录。计划和草稿不计入。")
                     }
                     Section("身体与训练图表") {
-                        #if DEBUG
-                        Text("体重、体脂率、时长、负重和肌群使用独立的合成数据，仅用于体验图表，不属于个人测量记录。")
-                        #else
-                        Text("未接入的指标保持空白。")
-                        #endif
+                        if session.previewContent {
+                            Text("体重、体脂率、时长、负重和肌群使用独立的合成数据，仅用于体验图表，不属于个人测量记录。")
+                        } else {
+                            Text("未接入的指标保持空白。")
+                        }
                         Text("负重训练量为各组合计外部负重乘次数之和。未填重量的动作不参与。每组只统计一个主练部位。")
                     }
                 }
@@ -87,7 +86,7 @@ struct SportTrends: View {
         let points = history.points(metric, days: range)
         let values = points.compactMap(\.value)
         let current = points.first { $0.id == selected }
-        let total = values.isEmpty ? nil : values.reduce(0, +)
+        let total = values.isEmpty && !history.hasNoTraining(days: range) ? nil : values.reduce(0, +)
         let value = current == nil ? total : current?.value
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
@@ -119,15 +118,16 @@ struct SportTrends: View {
             TrendNumber(metric: metric, value: value)
                 .padding(.top, compact ? -6 : 0)
                 .accessibilityIdentifier("trendReading")
-            if values.isEmpty {
-                Text(history.journalAvailable || metric == .duration || metric == .volume ? "暂无记录" : "暂时无法读取日记")
-                    .foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 88)
-            } else {
-                TrainingBars(points: points, metric: metric, compact: compact, selection: $selected)
-                    .id("\(range)-\(metric.rawValue)")
-                    .padding(.top, compact ? 4 : 8)
-            }
+            TrainingBars(points: points, metric: metric, compact: compact, selection: $selected)
+                .id("\(range)-\(metric.rawValue)")
+                .background(alignment: .center) {
+                    if values.isEmpty {
+                        Text(history.journalAvailable ? "暂无记录" : "暂时无法读取日记")
+                            .font(.subheadline).foregroundStyle(Palette.muted)
+                            .padding(.bottom, 20)
+                    }
+                }
+                .padding(.top, compact ? 4 : 8)
         }
         .padding(.top, compact ? -12 : -8)
         .sportCard()
@@ -136,20 +136,22 @@ struct SportTrends: View {
         .onChange(of: SportDates.key(today)) { selected = nil }
     }
 
-    private func musclesCard(_ muscles: [SportHistory.Muscle]) -> some View {
+    private func musclesCard(_ muscles: [SportHistory.Muscle], emptyJournal: Bool) -> some View {
         let peak = Double(muscles.map(\.sets).max() ?? 1)
+        let names = muscles.isEmpty ? ["胸", "肩", "背", "核心", "腿", "臂"] : muscles.map(\.name)
         return VStack(alignment: .leading, spacing: 14) {
             Text("主练部位").font(.headline)
-            ForEach(muscles) { muscle in
+            ForEach(names, id: \.self) { name in
+                let sets = muscles.first { $0.name == name }?.sets ?? (emptyJournal ? 0 : nil)
                 HStack(spacing: 12) {
-                    Text(muscle.name).font(.subheadline).frame(minWidth: 38, alignment: .leading)
+                    Text(name).font(.subheadline).frame(minWidth: 38, alignment: .leading)
                     GeometryReader { g in
                         Capsule().fill(Palette.muted.opacity(0.12))
                         Capsule().fill(Palette.sun)
-                            .frame(width: g.size.width * Double(muscle.sets) / peak)
-                            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: muscle.sets)
+                            .frame(width: g.size.width * Double(sets ?? 0) / peak)
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: sets)
                     }.frame(height: 9)
-                    Text("\(muscle.sets) 组").font(.subheadline.weight(.medium))
+                    Text("\(sets.map(String.init) ?? "—") 组").font(.subheadline.weight(.medium))
                         .monospacedDigit().frame(minWidth: 52, alignment: .trailing)
                 }.accessibilityElement(children: .combine)
             }
@@ -273,6 +275,17 @@ private struct BodyCurve: View {
         .chartYAxis(.hidden).chartXAxis(.hidden).chartLegend(.hidden)
         .chartXScale(domain: 0...max(1, points.count - 1))
         .chartYScale(domain: low...high)
+        .background {
+            if readings.isEmpty {
+                GeometryReader { proxy in
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: proxy.size.height / 2))
+                        path.addLine(to: CGPoint(x: proxy.size.width, y: proxy.size.height / 2))
+                    }
+                    .stroke(color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+            }
+        }
         .padding(.horizontal, 4)
     }
 }
@@ -292,21 +305,19 @@ private struct BodyTrendDetail: View {
             List {
                 Section {
                     TrendRangePicker(days: $days).frame(maxWidth: .infinity)
-                    if let current {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(current.label).font(.headline)
-                            TrendNumber(metric: metric, value: current.value)
-                            BodyCurve(points: points, metric: metric, selected: current.id)
-                                .frame(height: 160)
-                                .chartXSelection(value: $selected)
-                                .accessibilityHidden(true)
-                            HStack {
-                                Text(readings.first?.label ?? "")
-                                Spacer()
-                                Text(readings.last?.label ?? "")
-                            }.font(.caption).foregroundStyle(Palette.muted)
-                        }.padding(.vertical, 10)
-                    } else { Text("暂无记录").foregroundStyle(Palette.muted) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(current?.label ?? "暂无记录").font(.headline)
+                        TrendNumber(metric: metric, value: current?.value)
+                        BodyCurve(points: points, metric: metric, selected: current?.id)
+                            .frame(height: 160)
+                            .chartXSelection(value: $selected)
+                            .accessibilityHidden(true)
+                        HStack {
+                            Text(readings.first?.label ?? points.first?.label ?? "")
+                            Spacer()
+                            Text(readings.last?.label ?? points.last?.label ?? "")
+                        }.font(.caption).foregroundStyle(Palette.muted)
+                    }.padding(.vertical, 10)
                 }
                 if !readings.isEmpty {
                     Section("测量记录") {

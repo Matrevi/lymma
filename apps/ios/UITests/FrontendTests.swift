@@ -3,7 +3,7 @@ import XCTest
 final class FrontendTests: XCTestCase {
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-test-journal", UUID().uuidString, "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-preview-content", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
         return app
     }
@@ -49,7 +49,7 @@ final class FrontendTests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["newPost"].isHittable)
         let gear = app.buttons["profileSettings"]
-        checkRow("我的", app.buttons["profileIdentity"], gear)
+        checkRow("我的", app.buttons["profileAccount"], gear)
         gear.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 4))
         app.navigationBars.buttons.firstMatch.tap()
@@ -438,7 +438,10 @@ final class FrontendTests: XCTestCase {
 
     @MainActor func testCharacterPicker() {
         let app = launch()
-        let change = app.buttons["changeCharacter"]
+        XCTAssertTrue(app.descendants(matching: .any)["homeMochi"].firstMatch.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["changeCharacter"].exists)
+        app.tabBars.buttons["我的"].tap()
+        let change = app.buttons["profileAvatarSlot"]
         XCTAssertTrue(change.waitForExistence(timeout: 12))
         XCTAssertGreaterThanOrEqual(change.frame.width, 44)
         XCTAssertGreaterThanOrEqual(change.frame.height, 44)
@@ -475,9 +478,6 @@ final class FrontendTests: XCTestCase {
         first.tap()
         app.buttons["closeCharacters"].tap()
         XCTAssertTrue(change.waitForExistence(timeout: 5))
-        let model = app.descendants(matching: .any)["homeMochi"].firstMatch
-        XCTAssertEqual(model.label, "墨驰")
-        app.tabBars.buttons["我的"].tap()
         let slot = app.buttons["profileAvatarSlot"]
         XCTAssertTrue(slot.waitForExistence(timeout: 5))
         XCTAssertEqual(slot.value as? String, "墨驰")
@@ -491,7 +491,10 @@ final class FrontendTests: XCTestCase {
         app.buttons["closeCharacters"].tap()
         XCTAssertTrue(slot.waitForExistence(timeout: 5))
         XCTAssertEqual(slot.value as? String, "墨驰")
-        XCTAssertEqual(app.buttons["profileIdentity"].label, "查看头像")
+        XCTAssertEqual(app.buttons["profileAccount"].label, "未登录，登录 Lymma")
+        app.tabBars.buttons["首页"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["homeMochi"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["changeCharacter"].exists)
     }
 
     @MainActor func testTrainingYear() {
@@ -533,7 +536,7 @@ final class FrontendTests: XCTestCase {
             return
         }
         let slot = app.descendants(matching: .any)["profileAvatarSlot"].firstMatch
-        let identity = app.buttons["profileIdentity"]
+        let identity = app.buttons["profileAccount"]
         XCTAssertTrue(identity.isHittable)
         XCTAssertLessThan(identity.frame.maxY, slot.frame.minY)
         XCTAssertEqual(slot.label, "我的形象")
@@ -598,6 +601,19 @@ final class FrontendTests: XCTestCase {
 
     @MainActor func testProfileSpace() {
         let app = launch()
+        XCTAssertTrue(app.buttons["homeLogin"].waitForExistence(timeout: 10))
+        app.buttons["homeLogin"].tap()
+        XCTAssertTrue(app.buttons["switchAccountMode"].waitForExistence(timeout: 4))
+        app.buttons["switchAccountMode"].tap()
+        let email = app.textFields["loginEmail"]
+        email.tap()
+        email.typeText("profile@example.org")
+        for key in ["loginPassword", "repeatPassword"] {
+            let field = app.secureTextFields[key]
+            field.tap()
+            field.typeText(key == "repeatPassword" ? "Profile42\n" : "Profile42")
+        }
+        XCTAssertTrue(app.buttons["homeLogin"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 10))
         app.tabBars.buttons["我的"].tap()
         let space = app.buttons["profileSpace"]

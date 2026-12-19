@@ -2,6 +2,23 @@ import Testing
 import UIKit
 @testable import LymmaPhone
 
+@Test func firstMealDistinguishesEmptyTotalsFromUnknownNutrients() {
+    var diary = MealDiary()
+    #expect(diary.total.kcal == 0 && diary.total.protein == 0 && diary.total.carbs == 0 && diary.total.fat == 0)
+    #expect(diary.water == 0 && diary.recommendation == nil)
+    #expect(!diary.choices().isEmpty)
+    var lunch = MealEntry(slot: .lunch)
+    lunch.name = "杂粮饭"
+    diary.save(lunch)
+    #expect(diary.total.kcal == nil && diary.total.protein == nil)
+    lunch.base.kcal = 120
+    diary.save(lunch)
+    #expect(diary.total.kcal == 120 && diary.total.protein == nil)
+    diary.remove(lunch.id)
+    #expect(diary.total.kcal == 0)
+    #expect(MealDiary(previewContent: true).recommendation != nil)
+}
+
 @MainActor @Test func nutritionLibraryCoversFiveSlotsAndTwoAtlases() throws {
     #expect(PhonePage.allCases.map(\.label) == ["首页", "运动", "饮食", "社群", "我的"])
     #expect(Set(Dish.catalog.map(\.id)).count == 24)
@@ -17,7 +34,7 @@ import UIKit
 }
 
 @Test func nutritionUsesOnlyConfirmedEntries() throws {
-    var diary = MealDiary()
+    var diary = MealDiary(previewContent: true)
     #expect(diary.total.kcal == 926)
     #expect(diary.total.protein == 77.1)
     #expect(diary.total.carbs == 120.5)
@@ -51,7 +68,7 @@ import UIKit
 }
 
 @Test func mealFiltersAreAppliedBeforePickingOrPlanning() throws {
-    var diary = MealDiary()
+    var diary = MealDiary(previewContent: true)
     for item in FoodLimit.allCases {
         diary.filters.excluded = [item]
         for slot in MealSlot.allCases {
@@ -79,7 +96,7 @@ import UIKit
 }
 
 @Test func shoppingUsesPlansAndKeepsPreparationSeparate() throws {
-    var diary = MealDiary()
+    var diary = MealDiary(previewContent: true)
     let dinner = try #require(diary.choices(for: .dinner).first)
     var meal = ScheduledDish(dish: dinner, day: 0, servings: 2)
     diary.schedule(meal)
@@ -103,7 +120,7 @@ import UIKit
 }
 
 @Test func notesAndPicturesDoNotInventNutrition() {
-    var food = MealDiary()
+    var food = MealDiary(previewContent: true)
     var note = MealEntry(slot: .lunch)
     note.name = "  \n"
     #expect(!note.valid)
@@ -171,5 +188,6 @@ import UIKit
     session.food.drink(250)
     let reopened = FrontendSession(defaults: defaults)
     #expect(reopened.waterPlan == plan)
-    #expect(reopened.food.water == 1250)
+    #expect(reopened.food.water == 0)
+    #expect(reopened.hasWaterPlan)
 }

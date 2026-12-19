@@ -6,10 +6,12 @@
 
 用户在「我的」查看个人形象和徽章，轻点叠放的徽章即可浏览完整图鉴。沿用 [iPhone 五入口](pf-iphone-frontend.md)、[设计规范](../../DESIGN.md)及[角色与奖励规则](../modules/community.md)。只做 iPhone 前端、配套资源、测试和文档。
 
-- 形象窗口展示[墨驰 R94](pf-mochi.md)正面，首页大窗可旋转。角色装扮沿用原行为，不创建宠物状态。
+- 形象窗口展示[游戏风格墨驰](pf-mochi-frames.md)正面，形象选择的墨驰大图与首页垫上形象可横拖查看八个方向。角色装扮沿用原行为，不创建宠物状态。
 - 使用[角色成就美术与解锁规则](../../assets/badges/achievements/README.md)替换旧图集。iPhone 目标直接引用 13 张单枚 PNG，保留星标与透明边，不打包总览或说明。获得状态与进度由前端合成快照提供，不从头像、日记、试练或点击推断，不写真实成就，徽章只保存本机展示偏好，不改训练存储、后端或手表。个人资料取图的权限和本机保存见[我的空间](#我的空间)。
 
 ## 行为与异常
+
+[访客首屏](pf-guest-first-use.md)更新了初始状态。未登录时使用默认头像、大字「未登录」及「登录 Lymma」，登录后才显示资料编辑操作。「我的空间」的默认头像与本人头像均跨在封面下沿，登录入口占签名行。没有已确认的训练记录时保留年度点阵、年份选择与「已自律 0 天」。合成的彩色徽章只用于显式预览。
 
 1. 头像、昵称与右上角设置同排，页名仅出现在底栏。点击无标记的头像查看大图并更改头像，点击昵称单独修改昵称。身份行下方放两块等大的圆角正方形，左「我的形象」，右「我的徽章」。内容用系统实底，原生导航、标签栏、编辑和年份操作按 [Liquid Glass 规范](pf-iphone-liquid-glass.md) 适配。
 2. 形象窗口保留标题和轻微落地阴影，展示与首页同源的墨驰正面。点击整块打开[形象选择](pf-mochi.md#形象选择)。读屏说明当前形象。徽章窗口最多叠放三枚已获得徽章，第一枚居中最突出，第二、三枚分居左右。标题和箭头连同图案构成一个导航入口，读屏说明进入徽章库。
@@ -88,7 +90,7 @@
 
 ### 全屏头像与年度点阵
 
-- 2026-12-19，按[全屏头像稿](../../assets/previews/lymma-iphone/lymma-intensity-avatar-design.png)与[年度点阵稿](../../assets/previews/lymma-iphone/lymma-training-year-design.png)实施。全屏头像替换首版菜单。年度点阵替代原月度统计，从「累计训练」改为「已自律 N 天」，没有色阶图例。个人页形象后续接入[墨驰 R94](pf-mochi.md)。
+- 2026-12-19，按[全屏头像稿](../../assets/previews/lymma-iphone/lymma-intensity-avatar-design.png)与[年度点阵稿](../../assets/previews/lymma-iphone/lymma-training-year-design.png)实施。全屏头像替换首版菜单。年度点阵替代原月度统计，从「累计训练」改为「已自律 N 天」，没有色阶图例。个人页形象后续接入[墨驰 v1](pf-mochi-performance.md)。
 - 在 iPhone 17e 模拟器执行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS Simulator,id=<模拟器>' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test -only-testing:PhoneTests -only-testing:PhoneUITests/FrontendTests/testTrainingYear -only-testing:PhoneUITests/FrontendTests/testProfileSpace -only-testing:PhoneUITests/FrontendTests/testProfileBadgeDisplay -only-testing:PhoneUITests/FrontendTests/testProfileShowcase`。首轮 48 项单测、4 项界面测试通过。含跨年份、不同动作、异常数据、点阵切年和按月查看、双入口查看头像以及相机不可用后继续选图。
 - iPhone SE 隔离模拟器在临时工程中使用 `MediaProbe` 和合成图片，通过 `xcrun simctl privacy` 分别拒绝和允许 `photos-add`，验证仅添加授权、保存成功反馈与拒绝后继续操作。选图、更换头像与封面、缩放裁剪、重启读取、恢复默认均通过。单独在临时工程用 `YearProbe` 检查 86 个合成训练日的点阵，浅色、深色和增强对比度辅助大字可读，放大文字时年份菜单移到标题下。测试数据没有写入日常安装包。
 - 个人空间阶段在隔离副本运行 `make ci BASE=origin/main`。仓库 38 项、共享包 4 项、手机 43 项单测与 31 项界面测试、手表 2 项单测与 1 项界面测试、通用设备构建与双端夹具 2 项通过。配对真机人工验收 E 未执行，退出码 2。本轮完整检查在全屏头像、点阵与墨驰接入前启动，之后的前端变更另做专项复测。

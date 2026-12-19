@@ -1,15 +1,29 @@
 import SwiftUI
 
+struct DefaultProfileImage: View {
+    var body: some View {
+        Circle()
+            .fill(Color(uiColor: .systemGray5))
+            .overlay {
+                Image(systemName: "person.fill").resizable().scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .scaleEffect(0.5)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 struct ProfileAvatar: View {
     let size: CGFloat
+    var useDefault = false
     @Environment(PersonalSpace.self) private var space
 
     var body: some View {
         Group {
-            if let avatar = space.avatar {
+            if !useDefault, let avatar = space.avatar {
                 Image(uiImage: avatar).resizable().scaledToFill()
             } else {
-                ExercisePhoto(exercise: .raise, portrait: true)
+                DefaultProfileImage()
             }
         }
         .frame(width: size, height: size)
@@ -19,6 +33,7 @@ struct ProfileAvatar: View {
 }
 
 struct ProfileSpaceView: View {
+    @Environment(PhoneAccount.self) private var account
     @Environment(PersonalSpace.self) private var space
     @Environment(FrontendSession.self) private var session
     @Environment(\.profileBadges) private var badges
@@ -34,7 +49,7 @@ struct ProfileSpaceView: View {
             VStack(spacing: 0) {
                 Color.clear.aspectRatio(ProfileImageKind.cover.aspect, contentMode: .fit)
                     .overlay {
-                        if let cover = space.cover {
+                        if !account.isGuest, let cover = space.cover {
                             Image(uiImage: cover).resizable().scaledToFill()
                         } else {
                             Image("lymma-space-cover").resizable().scaledToFill()
@@ -52,11 +67,13 @@ struct ProfileSpaceView: View {
         .background(Color(uiColor: .systemBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ProfilePhotoButton(kind: .cover) {
-                    Label("更改封面", systemImage: "photo")
+            if !account.isGuest {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProfilePhotoButton(kind: .cover) {
+                        Label("更改封面", systemImage: "photo")
+                    }
+                    .accessibilityIdentifier("spaceCover")
                 }
-                .accessibilityIdentifier("spaceCover")
             }
         }
         .sheet(isPresented: $editingSignature) { SignatureEditor(text: space.signature) }
@@ -71,32 +88,47 @@ struct ProfileSpaceView: View {
     }
 
     private var identity: some View {
-        VStack(spacing: 6) {
-            ProfilePhotoButton(kind: .avatar) {
-                ProfileAvatar(size: 128)
-                    .overlay { Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 3) }
-                    .shadow(color: .black.opacity(0.12), radius: 5, y: 3)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("查看头像")
-            .accessibilityIdentifier("spaceAvatar")
-            .padding(.bottom, 12)
-            Text(session.nickname).font(.title.bold()).accessibilityAddTraits(.isHeader)
-            Button { editingSignature = true } label: {
-                HStack(spacing: 8) {
-                    Text(space.signature.isEmpty ? "添加签名" : space.signature)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Image(systemName: "pencil").font(.callout)
+        let guest = account.isGuest
+        let avatar = ProfileAvatar(size: 128, useDefault: guest)
+            .overlay { Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 3) }
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 3)
+            .contentShape(Circle())
+        return VStack(spacing: 6) {
+            Group {
+                if guest {
+                    Button { account.presenting = true } label: { avatar }
+                        .accessibilityLabel("未登录，登录 Lymma")
+                } else {
+                    ProfilePhotoButton(kind: .avatar) { avatar }
+                        .accessibilityLabel("查看头像")
+                        .accessibilityIdentifier("spaceAvatar")
                 }
-                .foregroundStyle(Palette.muted)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("编辑签名")
-            .accessibilityValue(space.signature)
-            .accessibilityIdentifier("spaceSignature")
+            .padding(.bottom, 12)
+            Text(guest ? "未登录" : (session.nickname.isEmpty ? "我" : session.nickname))
+                .font(.title.bold()).accessibilityAddTraits(.isHeader)
+            if guest {
+                Button("登录 Lymma") { account.presenting = true }
+                    .font(.body.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("profileAccount")
+            } else {
+                Button { editingSignature = true } label: {
+                    HStack(spacing: 8) {
+                        Text(space.signature.isEmpty ? "添加签名" : space.signature)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "pencil").font(.callout)
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("编辑签名")
+                .accessibilityValue(space.signature)
+                .accessibilityIdentifier("spaceSignature")
+            }
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 22)

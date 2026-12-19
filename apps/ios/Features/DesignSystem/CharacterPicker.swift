@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 墨驰是唯一可用的三维形象。浏览其他头像只改变面板预览。
+/// 墨驰是唯一可用的形象。浏览其他头像只改变面板预览。
 struct CharacterPreview: Identifiable, Equatable {
     let id: Int
     let name: String
@@ -35,6 +35,7 @@ private struct CharacterPicker: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.verticalSizeClass) private var heightClass
     @State private var preview = CharacterPreview.mochi
+    @State private var previewYaw: Float = 0
 
     var body: some View {
         NavigationStack {
@@ -87,14 +88,14 @@ private struct CharacterPicker: View {
         return VStack(spacing: 8) {
             ZStack {
                 if isCurrent {
-                    MochiStage { MochiPortrait() }
+                    MochiTurntable(yaw: $previewYaw)
                 } else {
                     portrait(preview).padding(8).id(preview.id)
                         .transition(.opacity.combined(with: .scale(scale: 0.93)))
                 }
             }
-            .frame(height: heightClass == .compact ? 130 : 210)
-            .accessibilityHidden(true)
+            .frame(height: heightClass == .compact ? 130 : 264)
+            .accessibilityHidden(!isCurrent)
             .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: preview)
             HStack(spacing: 10) {
                 Text(preview.name).font(.title2.bold())
@@ -126,7 +127,10 @@ private struct CharacterPicker: View {
     private func portraitButton(_ item: CharacterPreview) -> some View {
         let selected = item == .mochi
         let previewing = !selected && preview == item
-        return Button { preview = item } label: {
+        return Button {
+            previewYaw = 0
+            preview = item
+        } label: {
             VStack(spacing: 7) {
                 portrait(item)
                     .frame(maxWidth: 80)
