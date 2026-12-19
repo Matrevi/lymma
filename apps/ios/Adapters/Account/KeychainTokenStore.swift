@@ -8,6 +8,7 @@ protocol SecureSessionStorage: Sendable {
     func loadSession() async -> AuthSession?
     func saveSession(_ session: AuthSession) async throws(AuthAccountIssue)
     func clearSession() async
+    func replace(_ expected: AuthSession, with next: AuthSession?) async throws(AuthAccountIssue) -> Bool
 }
 
 /// 内存会话存储（用于单元测试与无 Keychain 环境）。
@@ -24,6 +25,12 @@ actor InMemorySessionStore: SecureSessionStorage {
 
     func saveSession(_ session: AuthSession) throws(AuthAccountIssue) {
         stored = session
+    }
+
+    func replace(_ expected: AuthSession, with next: AuthSession?) throws(AuthAccountIssue) -> Bool {
+        guard loadSession() == expected else { return false }
+        if let next { try saveSession(next) } else { clearSession() }
+        return true
     }
 
     func clearSession() {
@@ -73,7 +80,14 @@ actor KeychainTokenStore: SecureSessionStorage {
         guard let payload = try? encoder.encode(session) else {
             throw .unavailable
         }
-        clearSession()
+        let key: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let updated = SecItemUpdate(key as CFDictionary, [kSecValueData as String: payload] as CFDictionary)
+        if updated == errSecSuccess { return }
+        guard updated == errSecItemNotFound else { throw .unavailable }
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -88,6 +102,12 @@ actor KeychainTokenStore: SecureSessionStorage {
         #else
         throw .unavailable
         #endif
+    }
+
+    func replace(_ expected: AuthSession, with next: AuthSession?) throws(AuthAccountIssue) -> Bool {
+        guard loadSession() == expected else { return false }
+        if let next { try saveSession(next) } else { clearSession() }
+        return true
     }
 
     func clearSession() {

@@ -178,6 +178,15 @@ struct URLSessionAuthTransport: AuthHTTPTransport {
 actor AuthAdapter: PhoneAuthService {
     private let transport: any AuthHTTPTransport
     private let tokenStore: any SecureSessionStorage
+    private typealias Renewal = Task<Result<AuthSession, AuthAccountIssue>, Never>
+    private var inFlight: (id: UUID, session: AuthSession, task: Renewal)?
+    private var generation = UUID()
+
+    private func invalidateRenewal() {
+        generation = UUID()
+        inFlight?.task.cancel()
+        inFlight = nil
+    }
 
     init(
         transport: any AuthHTTPTransport = UnavailableAuthTransport(),
@@ -188,20 +197,35 @@ actor AuthAdapter: PhoneAuthService {
     }
 
     func currentSession() async -> AuthSession? {
-        await tokenStore.loadSession()
+        let epoch = generation
+        guard let existing = await tokenStore.loadSession(), epoch == generation else { return nil }
+        if existing.tokens.expiresAt.timeIntervalSinceNow > 60 { return existing }
+        do {
+            return try await renew(existing, epoch: epoch)
+        } catch {
+            // 临时断网时仍可使用尚未过期的旧令牌。撤销、退出和换号不走降级。
+            guard error == .unavailable, existing.tokens.expiresAt > .now,
+                  await tokenStore.loadSession() == existing, epoch == generation else { return nil }
+            return existing
+        }
     }
 
     func register(_ draft: AuthAccountDraft) async throws(AuthAccountIssue) -> AuthSession {
         if let issue = draft.validate(isRegistering: true) {
             throw issue
         }
+        let epoch = generation
         let session = try await transport.register(
             email: draft.normalizedEmail,
             password: draft.password,
             confirmation: draft.confirmation,
             displayName: draft.displayName
         )
+        guard epoch == generation else { throw .credentials }
+        invalidateRenewal()
+        let current = generation
         try await tokenStore.saveSession(session)
+        guard current == generation else { throw .credentials }
         return session
     }
 
@@ -210,39 +234,72 @@ actor AuthAdapter: PhoneAuthService {
         if let issue = draft.validate(isRegistering: false) {
             throw issue
         }
+        let epoch = generation
         let session = try await transport.login(email: draft.normalizedEmail, password: password)
+        guard epoch == generation else { throw .credentials }
+        invalidateRenewal()
+        let current = generation
         try await tokenStore.saveSession(session)
+        guard current == generation else { throw .credentials }
         return session
     }
 
     func refreshSession() async throws(AuthAccountIssue) -> AuthSession {
-        guard let existing = await tokenStore.loadSession() else {
-            throw .credentials
+        let epoch = generation
+        guard let existing = await tokenStore.loadSession(), epoch == generation else { throw .credentials }
+        return try await renew(existing, epoch: epoch)
+    }
+
+    private func renew(_ existing: AuthSession, epoch: UUID) async throws(AuthAccountIssue) -> AuthSession {
+        guard generation == epoch else { throw .credentials }
+        let job: Renewal
+        if let current = inFlight, current.session == existing {
+            job = current.task
+        } else {
+            let id = UUID()
+            job = Task { await self.rotate(existing, epoch: epoch, operation: id) }
+            inFlight = (id, existing, job)
         }
+        let result = await job.value
+        guard epoch == generation else { throw .credentials }
+        return try result.get()
+    }
+
+    private func rotate(_ old: AuthSession, epoch: UUID, operation: UUID) async -> Result<AuthSession, AuthAccountIssue> {
+        defer { if inFlight?.id == operation { inFlight = nil } }
         do {
-            let refreshed = try await transport.refresh(refreshToken: existing.tokens.refreshToken)
-            try await tokenStore.saveSession(refreshed)
-            return refreshed
-        } catch {
-            if error == .credentials {
-                await tokenStore.clearSession()
+            guard generation == epoch, !Task.isCancelled else { return .failure(.credentials) }
+            let fresh = try await transport.refresh(refreshToken: old.tokens.refreshToken)
+            guard generation == epoch, !Task.isCancelled else { return .failure(.credentials) }
+            guard fresh.user.id == old.user.id, fresh.tokens.expiresAt > .now,
+                  !fresh.tokens.accessToken.isEmpty, !fresh.tokens.refreshToken.isEmpty else {
+                _ = try await tokenStore.replace(old, with: nil)
+                return .failure(.credentials)
             }
-            throw error
+            guard try await tokenStore.replace(old, with: fresh) else { return .failure(.credentials) }
+            return .success(fresh)
+        } catch {
+            if error == .credentials, generation == epoch {
+                _ = try? await tokenStore.replace(old, with: nil)
+            }
+            return .failure(error)
         }
     }
 
     func signOut() async {
-        if let existing = await tokenStore.loadSession() {
-            await transport.logout(accessToken: existing.tokens.accessToken)
-        }
-        await tokenStore.clearSession()
+        invalidateRenewal()
+        let epoch = generation
+        guard let existing = await tokenStore.loadSession(), epoch == generation else { return }
+        _ = try? await tokenStore.replace(existing, with: nil)
+        await transport.logout(accessToken: existing.tokens.accessToken)
     }
 
     func deleteAccount() async throws(AuthAccountIssue) {
-        guard let existing = await tokenStore.loadSession() else {
-            throw .credentials
-        }
+        guard let existing = await currentSession() else { throw .credentials }
+        invalidateRenewal()
+        let epoch = generation
         try await transport.deleteAccount(accessToken: existing.tokens.accessToken)
-        await tokenStore.clearSession()
+        guard generation == epoch else { return }
+        _ = try await tokenStore.replace(existing, with: nil)
     }
 }

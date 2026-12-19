@@ -78,3 +78,7 @@ PB 主写，PF 复核 iOS 端契约与装配入口。本规格承接 [P0 契约�
 - 未验证项（需 macOS Xcode 与带 FastAPI/pytest 的容器或 Python 环境执行）：
   - `swift test --package-path packages/training-core`（B）与 `xcodebuild test -project apps/lymma.xcodeproj -scheme LymmaPhone`（C，含 `P2V3AuthCommunityTests`）；
   - `pytest services/runtime/test_http.py services/community/test_backup.py`（F，验证容器内 HTTP 探针、`/v1/*` 开关与 SQLite 备份恢复）。
+
+### 2026-12-20 会话自动续期
+
+调用 currentSession 的原生请求在有效期剩余 60 秒以内合并刷新。服务端拒绝刷新时清除对应的旧会话，网络不可用时保留待恢复会话，但不返回失效令牌。换号、退出和注销不能被旧回调覆盖，Keychain 使用原位更新。仅适用于已配置 Lymma 授权接口的环境，默认离线不变。见[会话与设备验收](paired-training-cloud.md)。

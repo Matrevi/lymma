@@ -35,3 +35,16 @@
 - 发布前真机回归。手表原生 25 项单测和 1 项首页 UI 通过。首次并发启动测试宿主失败，改为独立测试日记及单独唤起手表。随后两次 iPhone 收到回复时发生 Swift 执行器断言。仅提取本次测试故障栈，定位为 WCSession 后台 replyHandler 继承主线程隔离，显式使用 @Sendable 回调。再以 testPairedReplay 复测，等待与接收合计 36.036 秒，通过手表独立随机编号、0/4/8 三个采样点、固定五字段及落入单一待发文件检查。未调用真实训练和健康写入。
 - 离线先运行 test_repository_training.py 观察缺少阶段支持的失败，再补实现。增加阶段乱序与重放、不同调用者可见性、提交后丢响应、恢复重放和读回内容不一致检查。同步修订发布清单的模拟用例。make plan BASE=origin/main 涉及 ABCEF，make overlap BASE=origin/main 路径重叠 0，make check BASE=origin/main 通过 63 项。python3 -B -m tools.atomhouse.release 预检通过。
 - iPhone 17 Pro Max 在最终预发布构建上运行 PhoneTests，175 项 Swift Testing、6 项 XCTest 通过，3 项真实设备或网络专用用例在常规套件中按开关跳过，0 失败。配对回放按上述条件单独执行。用户询问登录必要性，本轮不自动以用户身份登录。需要本人授权的手机网页写入与运维端独立验收分开记录。
+
+### 原生会话续期
+
+沿用 [P2 会话接口](pb-p2-v3-auth-community-chat.md)和 PhoneWatchRuntime 原有的 currentSession 提供方，范围限 Lymma 已有的用户服务。用户登录过一次后，再取访问令牌时如果有效期不足 60 秒就尝试提前刷新。并发读者共用一次刷新。临时断网保留本地会话，只允许返回尚未过期的访问令牌。明确拒绝时清除同一旧会话，禁止跨用户回写或覆盖新登录。退出和换号使旧请求失效。Keychain 更新使用原位更新，存储失败不预先删除原记录。无服务器配置时维持离线，禁止将 Lymma 登录令牌发送到 AtomHouse 站点。验收覆盖仍有效、过期、并发、网络失败、被撤销和退出期间的迟到回调，使用独立合成会话。此项不把 FastAPI 身份等同于 AtomHouse 凭证。
+
+### 发布及数据库核对
+
+- 已将 dd88772 推到 main，执行 `python3 -B -m tools.atomhouse.release --apply` 和 `python3 -B -m tools.atomhouse.release --verify`。lymmacoretest 四个函数的运行版本均为 `55584f152c184762745b`，lymmastage 知识库保持不变。私有站点文件与源码按字节比对一致，匿名访问仍转至平台登录。业务请求只通过当前登录用户的同源接口发出。
+- 独立运维演练经过授权、三个阶段、摘要和读回，拒绝跳步和提前建组。重试第二阶段和最终保存均未增加版本。用另一独立样本在 Mac 已登录的 Chrome 确认私有站点访问范围，点击写入，页面读回 1 组 8 次。数据库独立核对两次演练各产生 5 个版本、15 行，两个内容副本逐版相同。按编号清理后回读空表。两项均未转交手机样本，不记作手机直连成功。
+- 发布后首轮真机联测中，匿名请求得到 401，回放和状态用例被信号终止。同时有其他 Xcode 测试占用同一设备，未强制中断其他进程。未发现这两项产生新的 App 崩溃日志。
+- 原生服务验证使用隔离的 Swift 测试包运行 iPhone 的实际认证适配器、会话存储和模型。使用独立临时库、仅监听 127.0.0.1 的 FastAPI 和 URLSession 跑注册、本地令牌临近到期、12 路并发刷新、退出、再次登录和注销。4 项续期测试和 1 项实际 HTTP 测试通过。iPhone 17 Pro Max 重新编译运行 PhoneTests，179 项 Swift Testing 和 6 项 XCTest 通过，3 项需显式联测的用例跳过，0 失败。没有把这套本地服务部署到 AtomHouse。
+- 发布后第二轮，手机等待手表演练和状态各超时约 45 秒。Xcode 同时报告手表连接隧道超时。设备重新可达后再次运行 testPairedReplay、testReadOnlyWatchStatus、testStagingDevicePaths 三项均通过。模拟回放含等待共 20.021 秒，紧接的状态查询 0.248 秒，手机直连匿名 POST 0.327 秒收到 401。该结果仅验证前台回放、状态和未登录拒绝。未在本人 iPhone 登录 AtomHouse，未验证手机已登录写入、健康训练自动上传、后台可靠性或受限双账号权限。云端四张验收表和测试对象前缀再次回读为空。
+- 恢复连接后再次独立运行 WatchTests 和 WatchUITests，25 项单测和 1 项 UI 通过。make check BASE=origin/main 通过 63 项，make overlap BASE=origin/main 无路径重叠。本轮未执行全部手机 UI、容器 CI、持续压测或生产发布。续期增量只改客户端与记录，无需重复部署服务器。
