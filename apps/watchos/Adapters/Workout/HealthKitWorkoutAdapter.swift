@@ -1004,17 +1004,12 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
                    activityKind: activityKind,
                    points: encodablePoints
                ) {
-                let routeFileURL = FileManager.default.temporaryDirectory.appending(
-                    path: "lymma-route-\(targetSessionID.uuidString.lowercased())-\(UUID().uuidString.prefix(8).lowercased()).lwr1",
-                    directoryHint: .notDirectory
+                _ = await connectivity.stageAndTransferAuxiliaryFile(
+                    data: encodedRoute,
+                    fileExtension: "lwr1",
+                    kind: ConnectivityKeys.routeFileKind,
+                    sessionID: targetSessionID
                 )
-                if (try? encodedRoute.write(to: routeFileURL, options: [.atomic])) != nil {
-                    await connectivity.transferAuxiliaryFile(
-                        routeFileURL,
-                        kind: ConnectivityKeys.routeFileKind,
-                        sessionID: targetSessionID
-                    )
-                }
             }
         } else {
             // 同步刷出最后一包 50 Hz 遥测并馈入候选检测器，如有候选次数则经隔离通道 lymmSegment 上报后再停采（D05）。
@@ -1132,22 +1127,91 @@ actor HealthKitWorkoutAdapter: WatchStrengthControlling, WatchConnectivityEventH
             return nil
         }
 
-        let fileURL = FileManager.default.temporaryDirectory.appending(
-            path: "lymma-\(targetSessionID.uuidString.lowercased())-\(UUID().uuidString.prefix(8).lowercased()).mtrace.jsonl",
-            directoryHint: .notDirectory
-        )
-        do {
-            try jsonlData.write(to: fileURL, options: [.atomic])
-        } catch {
-            return nil
-        }
-
-        await connectivity.transferAuxiliaryFile(
-            fileURL,
+        return await connectivity.stageAndTransferAuxiliaryFile(
+            data: jsonlData,
+            fileExtension: "mtrace.jsonl",
             kind: ConnectivityKeys.mtraceFileKind,
             sessionID: targetSessionID
         )
-        return fileURL
+    }
+
+    func diagnosticsSnapshot() async -> WatchDiagnosticsSnapshot {
+        let conn = await connectivity.connectivityDiagnostics()
+        let receiptInfo = await resolveReceiptStatus()
+        let linkedID: UUID?
+        if case .linked(let sessionID, _) = linkState {
+            linkedID = sessionID
+        } else {
+            linkedID = receipt.syncLedger.linkedSessionID ?? receiptInfo.diskLinkedSessionID
+        }
+        let liveWearSide = (wearSide == .unknown) ? sampler.wearSide : wearSide
+        return WatchDiagnosticsSnapshot(
+            wcSupported: conn.supported,
+            wcActivated: conn.activated,
+            wcReachable: conn.reachable,
+            linkedSessionID: linkedID,
+            pendingAckCount: conn.pendingAcks,
+            pendingSegmentCount: conn.pendingSegments,
+            pendingFileCount: conn.pendingFiles,
+            droppedTelemetryPackets: conn.droppedTelemetry,
+            requestedTelemetryHz: telemetrySummary.requestedRateHz,
+            actualTelemetryHz: telemetrySummary.actualRateHz,
+            wearSide: liveWearSide,
+            receiptStatus: receiptInfo.status,
+            hapticsDisabledDuringHR: true
+        )
+    }
+
+    private func resolveReceiptStatus() async -> (status: String, diskLinkedSessionID: UUID?) {
+        if phase == .failed(.damagedStore) {
+            return ("损坏（已保留原件）", nil)
+        }
+
+        enum DiskProbe {
+            case loaded(WorkoutReceipt)
+            case damaged
+            case unavailable
+        }
+        let diskProbe: DiskProbe = await withReceiptLock {
+            do {
+                return .loaded(try await self.receiptStore.load())
+            } catch TrainingFailure.damagedStore {
+                return .damaged
+            } catch {
+                return .unavailable
+            }
+        }
+
+        let effectiveReceipt: WorkoutReceipt
+        let diskLinkedSessionID: UUID?
+        switch diskProbe {
+        case .damaged:
+            return ("损坏（已保留原件）", nil)
+        case .loaded(let persisted):
+            diskLinkedSessionID = persisted.syncLedger.linkedSessionID
+            if receipt.activeSessionID != nil || receipt.endingIntent || receipt.hkWorkoutUUID != nil {
+                effectiveReceipt = receipt
+            } else {
+                effectiveReceipt = persisted
+            }
+        case .unavailable:
+            diskLinkedSessionID = nil
+            effectiveReceipt = receipt
+        }
+
+        if effectiveReceipt.endingIntent || phase == .interrupted {
+            return ("存在未收尾收据", diskLinkedSessionID)
+        }
+        if effectiveReceipt.activeSessionID != nil {
+            if phase == .running || phase == .paused {
+                return ("进行中会话", diskLinkedSessionID)
+            }
+            return ("存在未收尾收据", diskLinkedSessionID)
+        }
+        if effectiveReceipt.hkWorkoutUUID != nil || phase == .saved {
+            return ("已保存至 Apple 健康", diskLinkedSessionID)
+        }
+        return ("无活跃收据", diskLinkedSessionID)
     }
 
     // MARK: - WatchStrengthControlling (Explicit Link, Rest Controls, Recovery, Dismiss)

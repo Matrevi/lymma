@@ -78,8 +78,17 @@
 
 - `ConnectivityKeys`（[SessionLinkControl.swift](../../packages/training-core/Sources/TrainingCore/Sync/SessionLinkControl.swift)）新增：`segmentUserInfoKey = "lymmaSegment"`、`fileKindKey = "kind"`、`fileSessionIDKey = "sessionID"`、`routeFileKind = "lwr1"`、`mtraceFileKind = "mtrace"`。
 - `WatchContextSnapshot` 新增全部可选且默认为 `nil` 的字段：`activityKind`、`distanceMeters`、`paceSecondsPerKm`、`candidateReps`、`candidatePendingReview`，旧版 JSON 解码与既有调用点零破坏。
-- [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift) 的 `WatchWorkoutExtras` 增量新增默认字段 `activityKind = .strength`、`cardioMetrics = nil`、`repCandidate = nil`；`WatchStrengthControlling` 增量新增带默认实现的 `startWorkout(kind:exerciseID:)`、`resetCandidateForNextSet()` 与 `exportMTraceFile()`。
+- [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift) 的 `WatchWorkoutExtras` 增量新增默认字段 `activityKind = .strength`、`cardioMetrics = nil`、`repCandidate = nil`；`WatchStrengthControlling` 增量新增带默认实现的 `startWorkout(kind:exerciseID:)`、`resetCandidateForNextSet()`、`exportMTraceFile()` 与只读硬件/连接诊断接口 `diagnosticsSnapshot() async -> WatchDiagnosticsSnapshot`（不触发权限弹窗与触感）。
 - [PhoneConnectivity.swift](../../apps/ios/Contracts/PhoneConnectivity.swift) 的 `PhoneLinkSnapshot` 增量新增默认字段 `candidateSegments = []`、`receivedRouteFiles = []`、`receivedMTraceFiles = []`；`PhoneWatchConnectivity` 增量新增 `launchWatchWorkout(kind:)` 与默认桥接扩展。
+
+### 5. 表端持久化出站队列（`WatchOutboxStore`）与 iPhone 联动控制台
+
+1. **表端持久化辅助出站队列（[WatchOutboxStore.swift](../../apps/watchos/Adapters/Connectivity/WatchOutboxStore.swift)）**
+   - 所有待发 `.lwr1` 路线文件、`.mtrace.jsonl` 导出文件与 `lymmaSegment` 候选摘要统一暂存至受保护目录 `<Application Support>/training/outbox/`（`.completeUnlessOpen`、`isExcludedFromBackup = true`、`outbox-manifest.json` 原子替换），严格隔离于 `lymmaEvent` 与 `training/receipt.json`。
+   - `WatchConnectivityAdapter` 在 `didFinish(fileTransfer:error:)` 与 `didFinish(userInfoTransfer:error:)` 成功回调后同时清理磁盘暂存文件与清单条目；传输失败时保留文件/摘要并执行 2 s→300 s 指数退避与重启/可达重放，同时与 `WCSession.outstandingFileTransfers` / `outstandingUserInfoTransfers` 合并去重（兼容 `/private` 路径前缀与沙盒容器迁移）；清单损坏时隔离备份至 `outbox-manifest.corrupt-*.json`，锁屏不可读等 I/O 异常拒绝覆盖已有清单。
+2. **iPhone 联动控制台与本地日记同步（[WatchLinkView.swift](../../apps/ios/Features/WatchLink/WatchLinkView.swift)、[LocalJournal.swift](../../apps/ios/Adapters/Journal/LocalJournal.swift)、[PhoneRoot.swift](../../apps/ios/App/PhoneRoot.swift)）**
+   - `LocalJournal` 向后兼容扩展至 5 个动作（`bodyweight-squat` + 4 个哑铃候选动作）及可选 `sessionID` / `detectedReps` / `restUntil`：仅关联会话首次确认（`expectedRevision == 0` 且 `sessionID != nil`）按 `finishedAt + 60 s` 启动正式组间休息，改数修订（`expectedRevision > 0`）绝不重启或延长休息，未关联手记保持 `restUntil == nil`。
+   - `WatchLinkSummaryCard` 与 `WatchLinkDetailView` 挂载于「训练」页底部（不挤压手记主入口，`PhoneUITests` 启动参数下保持零副作用隔离），提供 3 种冷启动入口、显式会话关联提议/确认/断开、实时镜像与远程控制、前台门控 50 Hz 腕部角速度 `Canvas` 示波器（不跨缺口插值）、表端候选片段防重核对入口（严格按同 `sessionID` 归属，绝不自动入账），以及已确认/已删除联动组的 `lymmaEvent` 自动入队同步。
 
 ## 验收条件
 
@@ -102,4 +111,8 @@
 - 2026-12-18，`xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination generic/platform=iOS -derivedDataPath /tmp/lymma-dd-w2a CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build` 返回 `** BUILD SUCCEEDED **`（0 Swift 编译告警，通过 `ValidateEmbeddedBinary`，并核验内嵌 `lymma-watch.app/Info.plist` 包含 `NSLocationWhenInUseUsageDescription`）。
 - 2026-12-18，完成 Wave 2B 双端适配器实现及独立审计加固（新增 `LocationRouteTracker.swift`、`CardioAndCandidateAdapterTests.swift`，扩展 `HealthKitWorkoutAdapter`、`WatchConnectivityAdapter`、`WorkoutReceiptStore`、`PhoneConnectivityAdapter` 与 `PhoneConnectivityTests`；审计拦截并修复 P0 级 `Watch-Info.plist` 缺少 `UIBackgroundModes = ["location"]` 导致 `allowsBackgroundLocationUpdates = true` 运行时崩溃隐患、P1 级关联切换重启采样器前需先排空传感器队列避免时基毒化，以及 P1 级恢复暂停有氧会话后重新启动 `LocationRouteTracker`）。
 - 2026-12-18，复跑全量门禁：`TrainingCore` 24/24 测试通过（`-warnings-as-errors`，0 告警）、`job F` 4/4 通过、`plutil -lint apps/Config/Watch-Info.plist` OK、`lymma`（iOS + 内嵌 `lymma-watch`）真机构建 `** BUILD SUCCEEDED **`（0 告警）、`lymma-watch`（`WatchTests` + `WatchUITests`）与 `lymma`（`PhoneTests` + `PhoneUITests`）模拟器 `build-for-testing` 均 `** TEST BUILD SUCCEEDED **`（0 告警）。
-- 未验证项：当前构建机无配对真机与已安装的 Simulator Runtime，室外步行/跑步后台 GPS 路线实采、`transferFile` 真实跨端传输、`lymmaSegment` 表端独练复核隔离及配对真机实测（`D04–D06`、`F05`、`F08`）待连接配对真机后实测补录。
+- 2026-12-19，补齐全部 5 项剩余缺口并经双路独立代码审计加固：
+  - 新增持久化表端辅助出站 [WatchOutboxStore.swift](../../apps/watchos/Adapters/Connectivity/WatchOutboxStore.swift) 与 [WatchOutboxAndDiagnosticsTests.swift](../../apps/watchos/Tests/Adapters/WatchOutboxAndDiagnosticsTests.swift)，接入 `WatchConnectivityAdapter` `didFinish(fileTransfer:error:)` / `didFinishSegmentTransfer`、`outstandingFileTransfers` 合并去重、防搁浅退避重试定时与锁屏读保护防覆写；`HealthKitWorkoutAdapter` 移除 `temporaryDirectory` 改为持久化暂存并实现 `diagnosticsSnapshot()`；
+  - 新增 iPhone 联动控制台 [WatchLinkView.swift](../../apps/ios/Features/WatchLink/WatchLinkView.swift)，扩展 [LocalJournal.swift](../../apps/ios/Adapters/Journal/LocalJournal.swift)、[PhoneRoot.swift](../../apps/ios/App/PhoneRoot.swift)、[PhoneApp.swift](../../apps/ios/App/PhoneApp.swift)、[ReviewSheet.swift](../../apps/ios/Features/Journal/ReviewSheet.swift)、[HistoryView.swift](../../apps/ios/Features/Journal/HistoryView.swift) 与 [JournalTests.swift](../../apps/ios/Tests/Adapters/JournalTests.swift)（审计拦截并修复未关联草稿防错发、独练腕部候选来源文案、候选防重复入账与防跨会话错归）；
+  - 全量验证通过：`TrainingCore` 24/24（`-warnings-as-errors`）、`job F` 4/4、`make test` 38/38、`plutil -lint` 与 `git diff --check` 全过；`lymma` 真机（含内嵌 `lymma-watch` 及双端 `CFBundleIconName = AppIcon`）、`lymma-watch` 模拟器 `build-for-testing`、`lymma` 模拟器 `build-for-testing` 在 Swift 6 `-warnings-as-errors` 下全部 0 告警 0 错误通过。
+- 未验证项：当前构建机无配对真机与已安装的 Simulator Runtime，室外步行/跑步后台 GPS 路线实采、`transferFile` 真实跨端传输、`lymmaSegment` 表端独练复核隔离、iPhone 50 Hz 示波器实流渲染及配对真机实测（`D04–D06`、`D10`、`F05`、`F07`、`F08`）待连接配对真机后实测补录。

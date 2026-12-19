@@ -21,6 +21,8 @@ enum WatchTransportEvent: Sendable {
     case reachabilityChanged(isReachable: Bool)
     case didReceiveUserInfoEventData(Data)
     case didFinishUserInfoTransfer(eventID: UUID?, errorDescription: String?)
+    case didFinishSegmentTransfer(eventID: UUID?, errorDescription: String?)
+    case didFinishFileTransfer(fileURL: URL, errorDescription: String?)
     case didReceiveControlMessage(Data, reply: @Sendable (Data) -> Void)
     case didReceiveControlMessageNoReply(Data)
 }
@@ -34,6 +36,8 @@ protocol WatchSessionTransport: Sendable {
     func setEventHandler(_ handler: @escaping @Sendable (WatchTransportEvent) -> Void)
     func activate()
     func outstandingEventIDs() -> Set<UUID>
+    func outstandingSegmentEventIDs() -> Set<UUID>
+    func outstandingFileTransferURLs() -> Set<URL>
     func transferEventData(_ data: Data)
     func transferSegmentData(_ data: Data)
     func transferFile(_ fileURL: URL, metadata: [String: String])
@@ -49,6 +53,8 @@ protocol WatchSessionTransport: Sendable {
 }
 
 extension WatchSessionTransport {
+    func outstandingSegmentEventIDs() -> Set<UUID> { [] }
+    func outstandingFileTransferURLs() -> Set<URL> { [] }
     func transferSegmentData(_ data: Data) {}
     func transferFile(_ fileURL: URL, metadata: [String: String]) {}
 }
@@ -210,6 +216,27 @@ final class SystemWatchSessionTransport: NSObject, WCSessionDelegate, WatchSessi
         return ids
     }
 
+    func outstandingSegmentEventIDs() -> Set<UUID> {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else {
+            return []
+        }
+        var ids = Set<UUID>()
+        for transfer in WCSession.default.outstandingUserInfoTransfers {
+            if let data = transfer.userInfo[ConnectivityKeys.segmentUserInfoKey] as? Data,
+               let eventID = Self.extractEventID(from: data) {
+                ids.insert(eventID)
+            }
+        }
+        return ids
+    }
+
+    func outstandingFileTransferURLs() -> Set<URL> {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else {
+            return []
+        }
+        return Set(WCSession.default.outstandingFileTransfers.map { $0.file.fileURL.standardizedFileURL })
+    }
+
     func transferEventData(_ data: Data) {
         guard WCSession.isSupported() else { return }
         WCSession.default.transferUserInfo([ConnectivityKeys.eventUserInfoKey: data])
@@ -341,6 +368,11 @@ final class SystemWatchSessionTransport: NSObject, WCSessionDelegate, WatchSessi
         didFinish userInfoTransfer: WCSessionUserInfoTransfer,
         error: (any Error)?
     ) {
+        if let segmentData = userInfoTransfer.userInfo[ConnectivityKeys.segmentUserInfoKey] as? Data {
+            let segmentEventID = Self.extractEventID(from: segmentData)
+            emit(.didFinishSegmentTransfer(eventID: segmentEventID, errorDescription: error?.localizedDescription))
+            return
+        }
         let eventID: UUID?
         if let data = userInfoTransfer.userInfo[ConnectivityKeys.eventUserInfoKey] as? Data {
             eventID = Self.extractEventID(from: data)
@@ -348,6 +380,17 @@ final class SystemWatchSessionTransport: NSObject, WCSessionDelegate, WatchSessi
             eventID = nil
         }
         emit(.didFinishUserInfoTransfer(eventID: eventID, errorDescription: error?.localizedDescription))
+    }
+
+    func session(
+        _ session: WCSession,
+        didFinish fileTransfer: WCSessionFileTransfer,
+        error: (any Error)?
+    ) {
+        emit(.didFinishFileTransfer(
+            fileURL: fileTransfer.file.fileURL.standardizedFileURL,
+            errorDescription: error?.localizedDescription
+        ))
     }
 
     // MARK: - Helpers
@@ -389,6 +432,8 @@ actor WatchConnectivityAdapter {
     }
 
     private let transport: any WatchSessionTransport
+    private let outboxStore: WatchOutboxStore
+    private let ephemeralOutboxFolder: URL?
     private let clock: @Sendable () -> Date
 
     private var didActivate = false
@@ -401,9 +446,15 @@ actor WatchConnectivityAdapter {
     private var ackRetryTask: Task<Void, Never>?
     private var scheduledAckRetryAt: Date?
 
-    // 隔离辅助通道（lymmaSegment 复盘草稿摘要 & transferFile 路线/mtrace 文件，绝不混入 lymmEvent）
-    private var pendingSegmentPayloads: [Data] = []
-    private var pendingAuxiliaryFiles: [(url: URL, metadata: [String: String])] = []
+    // 隔离持久化辅助通道（lymmaSegment 复盘草稿摘要 & transferFile 路线/mtrace 文件，绝不混入 lymmaEvent）
+    private var outboxLockHeld = false
+    private var outboxLockWaiters: [CheckedContinuation<Void, Never>] = []
+    private var inFlightSegmentEventIDs: Set<UUID> = []
+    private var inFlightFileKeys: Set<URL> = []
+    private var legacyInFlightFileKeys: Set<URL> = []
+    private var outboxRetryTask: Task<Void, Never>?
+    private var scheduledOutboxRetryAt: Date?
+    private var legacyPendingAuxiliaryFiles: [(url: URL, metadata: [String: String])] = []
 
     // Plane 2: 镜像节流与 50 Hz 遥测背压
     private var latestQueuedMirror: WatchContextSnapshot?
@@ -419,9 +470,24 @@ actor WatchConnectivityAdapter {
 
     init(
         transport: any WatchSessionTransport = SystemWatchSessionTransport(),
+        outboxStore: WatchOutboxStore? = nil,
         clock: @escaping @Sendable () -> Date = Date.init
     ) {
         self.transport = transport
+        if let outboxStore {
+            self.outboxStore = outboxStore
+            self.ephemeralOutboxFolder = nil
+        } else if transport is SystemWatchSessionTransport {
+            self.outboxStore = WatchOutboxStore()
+            self.ephemeralOutboxFolder = nil
+        } else {
+            let isolatedFolder = FileManager.default.temporaryDirectory.appending(
+                path: "lymma-watch-outbox-\(UUID().uuidString)",
+                directoryHint: .isDirectory
+            )
+            self.outboxStore = WatchOutboxStore(folder: isolatedFolder)
+            self.ephemeralOutboxFolder = isolatedFolder
+        }
         self.clock = clock
         let (stream, continuation) = AsyncStream<InboundQueueItem>.makeStream(bufferingPolicy: .unbounded)
         self.inboundContinuation = continuation
@@ -432,6 +498,10 @@ actor WatchConnectivityAdapter {
         inboundContinuation.finish()
         inboundPumpTask?.cancel()
         ackRetryTask?.cancel()
+        outboxRetryTask?.cancel()
+        if let ephemeralOutboxFolder {
+            try? FileManager.default.removeItem(at: ephemeralOutboxFolder)
+        }
     }
 
     var isReachable: Bool {
@@ -450,8 +520,34 @@ actor WatchConnectivityAdapter {
         scheduledAckRetryAt
     }
 
+    /// 返回连接层与持久化出站队列的只读诊断统计，供 `HealthKitWorkoutAdapter.diagnosticsSnapshot()` 聚合。
+    func connectivityDiagnostics() async -> (
+        supported: Bool,
+        activated: Bool,
+        reachable: Bool,
+        pendingAcks: Int,
+        pendingSegments: Int,
+        pendingFiles: Int,
+        droppedTelemetry: Int
+    ) {
+        let (pendingFilesCount, pendingSegmentsCount) = await withOutboxLock {
+            let filesCount = await self.outboxStore.pendingFiles().count
+            let segmentsCount = await self.outboxStore.pendingSegments().count
+            return (filesCount, segmentsCount)
+        }
+        return (
+            supported: transport.isSupported,
+            activated: transport.isActivated,
+            reachable: transport.isActivated && transport.isReachable,
+            pendingAcks: pendingAcks.count,
+            pendingSegments: pendingSegmentsCount,
+            pendingFiles: pendingFilesCount + legacyPendingAuxiliaryFiles.count,
+            droppedTelemetry: droppedTelemetryPackets
+        )
+    }
+
     /// 幂等激活 WatchConnectivity；应在 App 启动早期调用以接收冷启动补传。
-    func activate() {
+    func activate() async {
         ensureInboundPumpStarted()
         guard !didActivate else { return }
         didActivate = true
@@ -462,7 +558,7 @@ actor WatchConnectivityAdapter {
         transport.activate()
         if transport.isActivated {
             pumpPendingAcks()
-            flushPendingAuxiliaryTransfers()
+            await flushPendingAuxiliaryTransfers()
             if let mirror = latestQueuedMirror {
                 publishContextMirror(mirror, force: true)
             }
@@ -509,45 +605,319 @@ actor WatchConnectivityAdapter {
     // MARK: - Auxiliary Isolated Channels (lymmaSegment & transferFile)
 
     /// 经完全隔离的 `transferUserInfo["lymmaSegment"]` 通道上报腕部组级候选摘要。
-    /// 仅供手机端待核对预览，绝不混入 `lymmaEvent` 队列，也无需对端回发 `ack`。
-    func sendSegmentSummary(_ summary: MotionSegmentSummary) {
+    /// 先持久化至 `WatchOutboxStore`，再在已激活且非在途/未排队时派发；绝不混入 `lymmaEvent` 队列，也无需对端回发 `ack`。
+    func sendSegmentSummary(_ summary: MotionSegmentSummary) async {
         guard let encoded = try? summary.encoded() else { return }
-        guard transport.isActivated else {
-            pendingSegmentPayloads.append(encoded)
-            return
+        let now = clock()
+        let persisted = await withOutboxLock { () -> Bool in
+            do {
+                try await self.outboxStore.enqueueSegment(
+                    eventID: summary.eventID,
+                    rawData: encoded,
+                    now: now
+                )
+                return true
+            } catch {
+                return false
+            }
         }
-        transport.transferSegmentData(encoded)
+        if persisted {
+            await flushPendingAuxiliaryTransfers()
+        } else if transport.isActivated {
+            let outstanding = transport.outstandingSegmentEventIDs()
+            if !inFlightSegmentEventIDs.contains(summary.eventID) && !outstanding.contains(summary.eventID) {
+                inFlightSegmentEventIDs.insert(summary.eventID)
+                transport.transferSegmentData(encoded)
+            }
+        }
     }
 
-    /// 经 `WCSession.transferFile` 传输辅助二进制/轨迹文件（如 `lwr1` 有氧路线、`mtrace` 可选导出）。
+    /// 原子暂存受保护辅助文件（如 `.lwr1` 有氧路线、`.mtrace.jsonl` 运动轨迹）至 `WatchOutboxStore`，
+    /// 已激活时经 `WCSession.transferFile` 派发，返回持久化文件 `URL`。
+    @discardableResult
+    func stageAndTransferAuxiliaryFile(
+        data: Data,
+        fileExtension: String,
+        kind: String,
+        sessionID: UUID
+    ) async -> URL? {
+        let now = clock()
+        let staged: (PendingWatchFile, URL)? = await withOutboxLock {
+            try? await self.outboxStore.stageFile(
+                data: data,
+                fileExtension: fileExtension,
+                kind: kind,
+                sessionID: sessionID,
+                now: now
+            )
+        }
+        guard let (_, fileURL) = staged else {
+            return nil
+        }
+        await flushPendingAuxiliaryTransfers()
+        return fileURL
+    }
+
+    /// 经 `WCSession.transferFile` 传输辅助二进制/轨迹文件（向后兼容旧版直接传 URL 调用方）。
     func transferAuxiliaryFile(_ fileURL: URL, kind: String, sessionID: UUID) {
         let metadata: [String: String] = [
             ConnectivityKeys.fileKindKey: kind,
             ConnectivityKeys.fileSessionIDKey: sessionID.uuidString,
         ]
+        let key = WatchOutboxStore.canonicalFileURL(fileURL)
         guard transport.isActivated else {
-            pendingAuxiliaryFiles.append((url: fileURL, metadata: metadata))
+            if !legacyPendingAuxiliaryFiles.contains(where: { WatchOutboxStore.canonicalFileURL($0.url) == key }) {
+                legacyPendingAuxiliaryFiles.append((url: fileURL, metadata: metadata))
+            }
             return
         }
+        let outstanding = Set(transport.outstandingFileTransferURLs().map(WatchOutboxStore.canonicalFileURL))
+        guard !inFlightFileKeys.contains(key),
+              !legacyInFlightFileKeys.contains(key),
+              !outstanding.contains(key) else {
+            return
+        }
+        legacyInFlightFileKeys.insert(key)
         transport.transferFile(fileURL, metadata: metadata)
     }
 
-    private func flushPendingAuxiliaryTransfers() {
-        guard transport.isActivated else { return }
-        if !pendingSegmentPayloads.isEmpty {
-            let queuedSegments = pendingSegmentPayloads
-            pendingSegmentPayloads.removeAll()
-            for payload in queuedSegments {
-                transport.transferSegmentData(payload)
-            }
+    private func flushPendingAuxiliaryTransfers() async {
+        await withOutboxLock {
+            await self.flushPendingAuxiliaryTransfersLocked(now: self.clock())
         }
-        if !pendingAuxiliaryFiles.isEmpty {
-            let queuedFiles = pendingAuxiliaryFiles
-            pendingAuxiliaryFiles.removeAll()
+    }
+
+    private func flushPendingAuxiliaryTransfersLocked(now: Date) async {
+        guard transport.isActivated else {
+            cancelOutboxRetryTask()
+            return
+        }
+
+        // 1. 派发持久化待发 lymmSegment 摘要（与系统 outstandingUserInfoTransfers 合并并尊重退避时间）
+        let segments = await outboxStore.pendingSegments()
+        let validSegmentIDs = Set(segments.map(\.eventID))
+        inFlightSegmentEventIDs.formIntersection(validSegmentIDs)
+        let outstandingSegments = transport.outstandingSegmentEventIDs()
+
+        for segment in segments {
+            if inFlightSegmentEventIDs.contains(segment.eventID)
+                || outstandingSegments.contains(segment.eventID) {
+                continue
+            }
+            if let retryAt = segment.nextRetryAtUTC, retryAt > now {
+                continue
+            }
+            inFlightSegmentEventIDs.insert(segment.eventID)
+            transport.transferSegmentData(segment.rawData)
+        }
+
+        // 2. 派发持久化待发辅助文件（与系统 outstandingFileTransfers 合并并尊重退避时间；兼容沙盒容器路径迁移）
+        let files = await outboxStore.pendingFiles()
+        let validFileKeys = Set(files.map { WatchOutboxStore.canonicalFileURL($0.1) })
+        inFlightFileKeys.formIntersection(validFileKeys)
+        let rawOutstandingFiles = transport.outstandingFileTransferURLs()
+        let outstandingFiles = Set(rawOutstandingFiles.map(WatchOutboxStore.canonicalFileURL))
+        let outboxFolderName = outboxStore.folderURL.lastPathComponent
+        let outstandingOutboxFileNames = Set(
+            rawOutstandingFiles.compactMap { url -> String? in
+                let standardized = url.standardizedFileURL
+                return standardized.deletingLastPathComponent().lastPathComponent == outboxFolderName
+                    ? standardized.lastPathComponent
+                    : nil
+            }
+        )
+
+        for (entry, fileURL) in files {
+            let key = WatchOutboxStore.canonicalFileURL(fileURL)
+            if inFlightFileKeys.contains(key)
+                || outstandingFiles.contains(key)
+                || outstandingOutboxFileNames.contains(entry.fileName) {
+                continue
+            }
+            if let retryAt = entry.nextRetryAtUTC, retryAt > now {
+                continue
+            }
+            inFlightFileKeys.insert(key)
+            transport.transferFile(fileURL, metadata: entry.transferMetadata)
+        }
+
+        // 3. 派发向后兼容的旧版内存待发文件
+        if !legacyPendingAuxiliaryFiles.isEmpty {
+            let queuedFiles = legacyPendingAuxiliaryFiles
+            legacyPendingAuxiliaryFiles.removeAll()
             for item in queuedFiles {
+                let key = WatchOutboxStore.canonicalFileURL(item.url)
+                if inFlightFileKeys.contains(key)
+                    || legacyInFlightFileKeys.contains(key)
+                    || outstandingFiles.contains(key) {
+                    continue
+                }
+                legacyInFlightFileKeys.insert(key)
                 transport.transferFile(item.url, metadata: item.metadata)
             }
         }
+
+        scheduleNextOutboxRetryIfNeeded(
+            files: files,
+            segments: segments,
+            outstandingFiles: outstandingFiles,
+            outstandingOutboxFileNames: outstandingOutboxFileNames,
+            outstandingSegments: outstandingSegments,
+            now: now
+        )
+    }
+
+    private func handleFinishedFileTransfer(fileURL: URL, errorDescription: String?) async {
+        let key = WatchOutboxStore.canonicalFileURL(fileURL)
+        await withOutboxLock {
+            let now = self.clock()
+            self.inFlightFileKeys.remove(key)
+            self.legacyInFlightFileKeys.remove(key)
+            // 同时移除可能因沙盒容器路径变更而以旧 canonical key 登记的在途记录
+            let targetFileName = fileURL.standardizedFileURL.lastPathComponent
+            self.inFlightFileKeys = self.inFlightFileKeys.filter { $0.lastPathComponent != targetFileName }
+            if errorDescription == nil {
+                await self.outboxStore.removeFile(matchingURL: fileURL)
+            } else {
+                await self.outboxStore.markFileTransferFailed(matchingURL: fileURL, now: now)
+            }
+            // 立即复检并派发任何此时已到期的其他待发项，防止无关传输完成误取消即将到期的重试定时。
+            await self.flushPendingAuxiliaryTransfersLocked(now: now)
+        }
+    }
+
+    private func handleFinishedSegmentTransfer(eventID: UUID?, errorDescription: String?) async {
+        guard let eventID else { return }
+        await withOutboxLock {
+            let now = self.clock()
+            self.inFlightSegmentEventIDs.remove(eventID)
+            if errorDescription == nil {
+                await self.outboxStore.removeSegment(eventID: eventID)
+            } else {
+                await self.outboxStore.markSegmentFailed(eventID: eventID, now: now)
+            }
+            await self.flushPendingAuxiliaryTransfersLocked(now: now)
+        }
+    }
+
+    private func scheduleNextOutboxRetryIfNeeded(
+        files: [(PendingWatchFile, URL)],
+        segments: [PendingWatchSegment],
+        outstandingFiles: Set<URL>,
+        outstandingOutboxFileNames: Set<String>,
+        outstandingSegments: Set<UUID>,
+        now: Date
+    ) {
+        guard transport.isActivated else {
+            cancelOutboxRetryTask()
+            return
+        }
+
+        var earliestFutureRetry: Date?
+        var hasOverduePending = false
+
+        for (entry, fileURL) in files {
+            let key = WatchOutboxStore.canonicalFileURL(fileURL)
+            if inFlightFileKeys.contains(key)
+                || outstandingFiles.contains(key)
+                || outstandingOutboxFileNames.contains(entry.fileName) {
+                continue
+            }
+            guard let retryAt = entry.nextRetryAtUTC else { continue }
+            if retryAt > now {
+                earliestFutureRetry = earliestFutureRetry.map { min($0, retryAt) } ?? retryAt
+            } else {
+                hasOverduePending = true
+            }
+        }
+
+        for segment in segments {
+            if inFlightSegmentEventIDs.contains(segment.eventID)
+                || outstandingSegments.contains(segment.eventID) {
+                continue
+            }
+            guard let retryAt = segment.nextRetryAtUTC else { continue }
+            if retryAt > now {
+                earliestFutureRetry = earliestFutureRetry.map { min($0, retryAt) } ?? retryAt
+            } else {
+                hasOverduePending = true
+            }
+        }
+
+        let targetRetryAt: Date?
+        if hasOverduePending {
+            targetRetryAt = now.addingTimeInterval(0.05)
+        } else {
+            targetRetryAt = earliestFutureRetry
+        }
+
+        guard let earliestRetry = targetRetryAt else {
+            cancelOutboxRetryTask()
+            return
+        }
+
+        if let scheduledOutboxRetryAt, scheduledOutboxRetryAt == earliestRetry, outboxRetryTask != nil {
+            return
+        }
+
+        cancelOutboxRetryTask()
+        let delay = min(WatchOutboxStore.maxBackoffSeconds, max(0.05, earliestRetry.timeIntervalSince(now)))
+        scheduledOutboxRetryAt = earliestRetry
+        outboxRetryTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+            await self?.handleOutboxRetryTimerFired(expectedRetryAt: earliestRetry)
+        }
+    }
+
+    private func handleOutboxRetryTimerFired(expectedRetryAt: Date) async {
+        if scheduledOutboxRetryAt == expectedRetryAt {
+            scheduledOutboxRetryAt = nil
+            outboxRetryTask = nil
+        }
+        guard !Task.isCancelled, transport.isActivated else { return }
+        let now = clock()
+        if now < expectedRetryAt {
+            // 防止 ContinuousClock 与 wall-clock 轻微漂移/回拨导致退避任务永久丢失。
+            let remaining = min(WatchOutboxStore.maxBackoffSeconds, max(0.05, expectedRetryAt.timeIntervalSince(now)))
+            scheduledOutboxRetryAt = expectedRetryAt
+            outboxRetryTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(remaining))
+                } catch {
+                    return
+                }
+                await self?.handleOutboxRetryTimerFired(expectedRetryAt: expectedRetryAt)
+            }
+            return
+        }
+        await flushPendingAuxiliaryTransfers()
+    }
+
+    private func cancelOutboxRetryTask() {
+        outboxRetryTask?.cancel()
+        outboxRetryTask = nil
+        scheduledOutboxRetryAt = nil
+    }
+
+    private func withOutboxLock<T>(_ body: () async -> T) async -> T {
+        while outboxLockHeld {
+            await withCheckedContinuation { continuation in
+                outboxLockWaiters.append(continuation)
+            }
+        }
+        outboxLockHeld = true
+        defer {
+            outboxLockHeld = false
+            if !outboxLockWaiters.isEmpty {
+                let next = outboxLockWaiters.removeFirst()
+                next.resume()
+            }
+        }
+        return await body()
     }
 
     // MARK: - Plane 2: Context Mirror
@@ -714,9 +1084,18 @@ actor WatchConnectivityAdapter {
             if isActivated {
                 resetBackoffForRetry()
                 pumpPendingAcks()
-                flushPendingAuxiliaryTransfers()
+                await flushPendingAuxiliaryTransfers()
                 if let mirror = latestQueuedMirror {
                     publishContextMirror(mirror, force: true)
+                }
+            } else {
+                cancelAckRetryTask()
+                inFlightAckEventIDs.removeAll()
+                await withOutboxLock {
+                    self.cancelOutboxRetryTask()
+                    self.inFlightFileKeys.removeAll()
+                    self.legacyInFlightFileKeys.removeAll()
+                    self.inFlightSegmentEventIDs.removeAll()
                 }
             }
             await handler?.handleReachabilityChanged(isActivated && isReachable)
@@ -725,6 +1104,7 @@ actor WatchConnectivityAdapter {
             if isReachable {
                 resetBackoffForRetry()
                 pumpPendingAcks()
+                await flushPendingAuxiliaryTransfers()
             }
             await handler?.handleReachabilityChanged(transport.isActivated && isReachable)
 
@@ -733,6 +1113,12 @@ actor WatchConnectivityAdapter {
 
         case .didFinishUserInfoTransfer(let eventID, let errorDescription):
             handleFinishedAckTransfer(eventID: eventID, errorDescription: errorDescription)
+
+        case .didFinishSegmentTransfer(let eventID, let errorDescription):
+            await handleFinishedSegmentTransfer(eventID: eventID, errorDescription: errorDescription)
+
+        case .didFinishFileTransfer(let fileURL, let errorDescription):
+            await handleFinishedFileTransfer(fileURL: fileURL, errorDescription: errorDescription)
 
         case .didReceiveControlMessage(let data, let reply):
             await handleIncomingControlMessage(data, reply: reply)
@@ -880,7 +1266,21 @@ actor WatchConnectivityAdapter {
             scheduledAckRetryAt = nil
             ackRetryTask = nil
         }
-        guard clock() >= expectedRetryAt else { return }
+        guard !Task.isCancelled, transport.isActivated else { return }
+        let now = clock()
+        if now < expectedRetryAt {
+            let remaining = min(300.0, max(0.05, expectedRetryAt.timeIntervalSince(now)))
+            scheduledAckRetryAt = expectedRetryAt
+            ackRetryTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(remaining))
+                } catch {
+                    return
+                }
+                await self?.handleAckRetryTimerFired(expectedRetryAt: expectedRetryAt)
+            }
+            return
+        }
         pumpPendingAcks()
     }
 

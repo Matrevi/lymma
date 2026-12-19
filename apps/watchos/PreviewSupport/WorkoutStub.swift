@@ -26,6 +26,7 @@ actor WorkoutStub: WatchStrengthControlling {
     private var lastConfirmedReps: Int?
     private var restUntil: Date?
     private var activeCardioPaceSecondsPerKm: Double?
+    private var exportedFileCount = 0
     private var extras: WatchWorkoutExtras
 
     private var snapshotObservers: [UUID: AsyncStream<WorkoutSnapshot>.Continuation] = [:]
@@ -284,6 +285,7 @@ actor WorkoutStub: WatchStrengthControlling {
         runningSince = .now
         lastConfirmedReps = nil
         restUntil = nil
+        exportedFileCount = 0
 
         if kind.isCardio {
             heartRateBPM = kind == .running ? 148 : 112
@@ -517,6 +519,7 @@ actor WorkoutStub: WatchStrengthControlling {
             lastConfirmedReps = nil
             restUntil = nil
             activeCardioPaceSecondsPerKm = nil
+            exportedFileCount = 0
             extras = .empty
             refreshTicker()
             publishExtras()
@@ -574,8 +577,78 @@ actor WorkoutStub: WatchStrengthControlling {
         ) else {
             return nil
         }
-        try? payload.write(to: url, options: .atomic)
+        guard (try? payload.write(to: url, options: .atomic)) != nil else {
+            return nil
+        }
+        exportedFileCount += 1
         return url
+    }
+
+    func diagnosticsSnapshot() -> WatchDiagnosticsSnapshot {
+        let linkedID: UUID?
+        let isPendingLink: Bool
+        switch extras.linkState {
+        case .linked(let sessionID, _):
+            linkedID = sessionID
+            isPendingLink = false
+        case .pendingConfirmation:
+            linkedID = nil
+            isPendingLink = true
+        case .unlinked:
+            linkedID = nil
+            isPendingLink = false
+        }
+
+        let wcReachable: Bool
+        if linkedID != nil || isPendingLink {
+            wcReachable = true
+        } else if scenario == .interrupted {
+            wcReachable = false
+        } else {
+            wcReachable = true
+        }
+
+        let pendingAckCount: Int = scenario == .interrupted ? 1 : 0
+        let pendingSegmentCount: Int = (scenario == .strengthCandidate || scenario == .interrupted) ? 1 : 0
+        let pendingFileCount: Int = exportedFileCount + ((scenario == .runningCardio && (phase == .paused || phase == .saved)) ? 1 : 0)
+
+        let receiptStatus: String
+        switch phase {
+        case .idle:
+            receiptStatus = "无活跃收据"
+        case .requestingAccess:
+            receiptStatus = "请求授权中（未建收据）"
+        case .running:
+            receiptStatus = "活跃收据（训练中）"
+        case .paused:
+            receiptStatus = "活跃收据（已暂停）"
+        case .ending:
+            receiptStatus = "收尾核销中"
+        case .saved:
+            receiptStatus = "已核销（已存 Apple 健康）"
+        case .interrupted:
+            receiptStatus = "存在未收尾收据（待核对）"
+        case .failed(.denied):
+            receiptStatus = "无收据（未获健康授权）"
+        case .failed:
+            receiptStatus = "异常保留（待核对）"
+        }
+
+        return WatchDiagnosticsSnapshot(
+            wcSupported: true,
+            wcActivated: true,
+            wcReachable: wcReachable,
+            linkedSessionID: linkedID,
+            pendingAckCount: pendingAckCount,
+            pendingSegmentCount: pendingSegmentCount,
+            pendingFileCount: pendingFileCount,
+            droppedTelemetryPackets: extras.telemetrySummary.droppedPackets,
+            requestedTelemetryHz: extras.telemetrySummary.requestedRateHz,
+            actualTelemetryHz: extras.telemetrySummary.actualRateHz,
+            wearSide: extras.wearSide,
+            receiptStatus: receiptStatus,
+            hapticsDisabledDuringHR: true
+        )
     }
 
     // MARK: - Internal Helpers

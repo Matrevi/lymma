@@ -33,7 +33,7 @@ struct PhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PhoneRoot(journal: journal)
+            PhoneRoot(journal: journal, watchLink: isUITestIsolated ? nil : watchLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     guard !isUITestIsolated else { return }
                     let link = watchLink

@@ -50,4 +50,11 @@ import SwiftUI
 #Preview("腕部候选 · 待核对") {
     WorkoutView(training: WorkoutStub(scenario: .strengthCandidate), initialPage: .telemetryAndLink)
 }
+
+#Preview("硬件与连接诊断") {
+    let stub = WorkoutStub(scenario: .restActive)
+    return DiagnosticsSheetView {
+        await stub.diagnosticsSnapshot()
+    }
+}
 #endif

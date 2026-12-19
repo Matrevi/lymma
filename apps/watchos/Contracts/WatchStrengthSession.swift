@@ -59,6 +59,39 @@ struct WatchWorkoutExtras: Sendable, Equatable {
     )
 }
 
+/// 表端真机联调只读诊断快照，展示连接、离线出站队列、50 Hz 遥测、收据与心率期零触感约束状态。
+struct WatchDiagnosticsSnapshot: Sendable, Equatable {
+    let wcSupported: Bool
+    let wcActivated: Bool
+    let wcReachable: Bool
+    let linkedSessionID: UUID?
+    let pendingAckCount: Int
+    let pendingSegmentCount: Int
+    let pendingFileCount: Int
+    let droppedTelemetryPackets: Int
+    let requestedTelemetryHz: Int
+    let actualTelemetryHz: Double?
+    let wearSide: WearWristSide
+    let receiptStatus: String
+    let hapticsDisabledDuringHR: Bool
+
+    static let unavailable = WatchDiagnosticsSnapshot(
+        wcSupported: false,
+        wcActivated: false,
+        wcReachable: false,
+        linkedSessionID: nil,
+        pendingAckCount: 0,
+        pendingSegmentCount: 0,
+        pendingFileCount: 0,
+        droppedTelemetryPackets: 0,
+        requestedTelemetryHz: 50,
+        actualTelemetryHz: nil,
+        wearSide: .unknown,
+        receiptStatus: "无活跃收据",
+        hapticsDisabledDuringHR: true
+    )
+}
+
 /// 扩展自 `WatchTraining` 的冻结 Apple Watch 力量与有氧训练控制契约。
 /// WF 界面层仅依赖此协议与 `WatchTraining`，WB 在 `Adapters/` 提供真实实现。
 protocol WatchStrengthControlling: WatchTraining {
@@ -72,6 +105,7 @@ protocol WatchStrengthControlling: WatchTraining {
     func startWorkout(kind: WorkoutActivityKind, exerciseID: String?) async
     func resetCandidateForNextSet() async
     func exportMTraceFile() async -> URL?
+    func diagnosticsSnapshot() async -> WatchDiagnosticsSnapshot
 }
 
 extension WatchStrengthControlling {
@@ -83,5 +117,9 @@ extension WatchStrengthControlling {
 
     func exportMTraceFile() async -> URL? {
         nil
+    }
+
+    func diagnosticsSnapshot() async -> WatchDiagnosticsSnapshot {
+        .unavailable
     }
 }

@@ -129,4 +129,47 @@ final class LaunchTests: XCTestCase {
 
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
+
+    @MainActor func testStrengthExercisePickerAndDiagnosticsSheet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-watch-stub"]
+        app.launch()
+
+        let start = app.buttons["startTimer"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+
+        let rowExercise = app.buttons["exercise_single_arm_dumbbell_row"]
+        XCTAssertTrue(rowExercise.waitForExistence(timeout: 5))
+        scrollToAndTap(rowExercise, in: app, scrollUp: true)
+
+        let openDiagnostics = app.buttons["openDiagnostics"]
+        XCTAssertTrue(openDiagnostics.waitForExistence(timeout: 5))
+        scrollToAndTap(openDiagnostics, in: app, scrollUp: true)
+
+        XCTAssertTrue(app.staticTexts["连接与传感器诊断"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["心率期触感：已禁用 (F07)"].waitForExistence(timeout: 5))
+
+        let closeDiagnostics = app.buttons["closeDiagnostics"]
+        XCTAssertTrue(closeDiagnostics.waitForExistence(timeout: 5))
+        scrollToAndTap(closeDiagnostics, in: app, scrollUp: false)
+
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        scrollToAndTap(start, in: app, scrollUp: false)
+
+        let pause = app.buttons["pauseTimer"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func scrollToAndTap(_ element: XCUIElement, in app: XCUIApplication, scrollUp: Bool) {
+        for _ in 0..<4 where !element.isHittable {
+            if scrollUp {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
+        }
+        element.tap()
+    }
 }

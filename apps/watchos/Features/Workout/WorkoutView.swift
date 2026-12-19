@@ -17,7 +17,9 @@ struct WorkoutView: View {
     @State private var bufferedExtras: WatchWorkoutExtras?
     @State private var selectedPage: ActivePage
     @State private var selectedActivity: WorkoutActivityKind = .strength
+    @State private var selectedExercise: SupportedWatchCandidateExercise = .dumbbell_bicep_curl
     @State private var confirmingEnd = false
+    @State private var showingDiagnostics = false
     @State private var ending = false
     @State private var isStarting = false
     @State private var isTogglingPause = false
@@ -76,6 +78,14 @@ struct WorkoutView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             contentView
+                .sheet(isPresented: $showingDiagnostics) {
+                    DiagnosticsSheetView { [training] in
+                        if let controller = training as? any WatchStrengthControlling {
+                            return await controller.diagnosticsSnapshot()
+                        }
+                        return .unavailable
+                    }
+                }
         }
         .preferredColorScheme(.dark)
         .transaction { transaction in
@@ -193,9 +203,10 @@ struct WorkoutView: View {
                     guard !isStarting, !extras.isRecoveringReceipt else { return }
                     isStarting = true
                     let chosenKind = selectedActivity
+                    let chosenExerciseID = chosenKind == .strength ? selectedExercise.rawValue : nil
                     Task {
                         if let controller = strengthController {
-                            await controller.startWorkout(kind: chosenKind, exerciseID: nil)
+                            await controller.startWorkout(kind: chosenKind, exerciseID: chosenExerciseID)
                         } else {
                             await training.startStrength()
                         }
@@ -211,10 +222,18 @@ struct WorkoutView: View {
                 .tint(sun)
                 .disabled(isStarting || extras.isRecoveringReceipt)
                 .accessibilityIdentifier("startTimer")
-                .accessibilityLabel(supportsModes ? "开始\(selectedActivity.displayName)" : "开始力量训练")
+                .accessibilityLabel(
+                    supportsModes
+                        ? (selectedActivity == .strength ? "开始力量训练，\(selectedExercise.displayName)" : "开始\(selectedActivity.displayName)")
+                        : "开始力量训练"
+                )
 
                 if supportsModes {
                     activityModeSelector
+
+                    if selectedActivity == .strength {
+                        strengthExerciseSelector
+                    }
                 }
 
                 Text(subtitle)
@@ -236,6 +255,10 @@ struct WorkoutView: View {
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                if supportsModes {
+                    diagnosticsEntryButton
                 }
             }
             .padding(.horizontal, 4)
@@ -281,6 +304,85 @@ struct WorkoutView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+    }
+
+    private var strengthExerciseSelector: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Image(systemName: "dumbbell.fill")
+                    .font(.caption2)
+                    .foregroundStyle(sun)
+                    .accessibilityHidden(true)
+                Text("训练动作")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 4) {
+                ForEach(SupportedWatchCandidateExercise.allCases, id: \.self) { exercise in
+                    let isSelected = selectedExercise == exercise
+                    Button {
+                        selectedExercise = exercise
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(exercise.displayName)
+                                .font(.caption2.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .white : .white.opacity(0.82))
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(sun)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(
+                            maxWidth: .infinity,
+                            minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 38,
+                            alignment: .leading
+                        )
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? Color.white.opacity(0.20) : Color.white.opacity(0.08))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(isSelected ? sun : Color.clear, lineWidth: 1.5)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isStarting || extras.isRecoveringReceipt)
+                    .accessibilityIdentifier("exercise_\(exercise.rawValue)")
+                    .accessibilityLabel("训练动作：\(exercise.displayName)")
+                    .accessibilityValue(isSelected ? "已选中" : "未选中")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var diagnosticsEntryButton: some View {
+        Button {
+            guard !confirmingEnd else { return }
+            showingDiagnostics = true
+        } label: {
+            Label("连接与传感器诊断", systemImage: "stethoscope")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .tint(Color.white.opacity(0.20))
+        .accessibilityIdentifier("openDiagnostics")
+        .accessibilityLabel("打开连接与传感器诊断")
     }
 
     private var requestingAccessView: some View {
@@ -437,6 +539,7 @@ struct WorkoutView: View {
 
                 // Separate End button (opens explicit confirmation sheet)
                 Button(role: .destructive) {
+                    showingDiagnostics = false
                     confirmingEnd = true
                 } label: {
                     Label("结束", systemImage: "stop.fill")
@@ -596,6 +699,11 @@ struct WorkoutView: View {
                 }
 
                 phoneLinkCard(current)
+
+                if strengthController != nil {
+                    diagnosticsEntryButton
+                        .opacity(isLuminanceReduced ? 0.5 : 1.0)
+                }
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
