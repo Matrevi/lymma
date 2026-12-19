@@ -1,10 +1,4 @@
-<p align="center">
-  <sub><a href="../../README.md">English</a> ·
-  <strong>简体中文</strong> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="README.es.md">Español</a></sub>
-</p>
+[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
 
 <h1 align="center">
   <picture>
@@ -27,7 +21,6 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ 小屋的一天</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="../../DESIGN.md">设计</a> ·
   <a href="../../CONTRIBUTING.md">贡献</a>
@@ -37,7 +30,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="墨驰跑过山间田径场，iPhone 展示运动首页，Apple Watch 显示第 3 组第 8 次">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Lymma 的墨驰在跑道上奔跑，iPhone 展示运动首页，黑色运动表带的 Apple Watch 显示第 3 组第 8 次">
 </picture>
 
 <p align="center">
@@ -101,10 +94,17 @@
 
 ## 快速开始
 
-使用支持 Swift 6 的 Xcode，在仓库根目录打开工程。按[真机启动说明](../../apps/README.md)设置本机签名。基础体验无需启动 Docker 或模型服务。
+在 macOS 上安装支持 Swift 6 的 Xcode，从仓库根目录打开工程。两个 Swift 包均在仓库内，基础体验无需 Docker 或模型服务。
 
 ```sh
 open apps/lymma.xcodeproj
+```
+
+首次安装时创建 Git 忽略的 `apps/Config/Local.xcconfig`，将下列占位符替换为[本机签名团队与唯一的应用标识](../../apps/README.md)。覆盖安装沿用原有值。
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
 ```
 
 | 真机 | Xcode 方案 |
@@ -112,7 +112,22 @@ open apps/lymma.xcodeproj
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-先选择已连接的 iPhone，再用配对的 Apple Watch 运行手表方案。按 <kbd>⌘R</kbd> 运行，按 <kbd>⌘U</kbd> 测试。仓库检查使用 `make check`。
+先选择已连接的 iPhone，再用配对的 Apple Watch 运行手表方案。按 <kbd>⌘R</kbd> 运行，按 <kbd>⌘U</kbd> 测试。
+
+使用 Git、Make 和 Python 3.9+ 运行 `make check`。可选服务当前仅开放运行状态检查，本地端口见[脱敏配置示例](../../docker/.env.example)。
+
+## 仓库导览
+
+| 目录 | 内容 |
+| --- | --- |
+| [`apps/`](../../apps/README.md) | iPhone 应用、Apple Watch 应用和 MotionKit |
+| [`packages/training-core/`](../../packages/training-core/README.md) | 共享训练规则与测试 |
+| `services/` · [`docker/`](../../docker/README.md) | 可选 Python 服务及 Docker 运行环境 |
+| [`docs/`](../../docs/README.md) · [`assets/`](../../assets/README.md) | 架构、真机验收与项目素材 |
+
+Lymma 的代码和原创视觉设计均由团队在 BayHack 现场从零完成。[原创代码](../../LICENSE)与[原创视觉素材](../../assets/LICENSE)均采用 MIT 许可。
+
+[开发记录](../../assets/media/README.md#开发记录) · [数据、模型、授权与 AI 工具](../../THIRD_PARTY_NOTICES.md) · [项目封面](../../cover.jpg)
 
 ## 开发与贡献
 

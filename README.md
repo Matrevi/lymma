@@ -1,10 +1,4 @@
-<p align="center">
-  <sub><strong>English</strong> ·
-  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
-  <a href="docs/i18n/README.ja.md">日本語</a> ·
-  <a href="docs/i18n/README.ko.md">한국어</a> ·
-  <a href="docs/i18n/README.es.md">Español</a></sub>
-</p>
+**English** · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md)
 
 <h1 align="center">
   <picture>
@@ -27,7 +21,6 @@
 </p>
 
 <p align="center">
-  <a href="assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ Mochi’s room</strong></a> ·
   <a href="#quick-start">Quick&nbsp;start</a> ·
   <a href="DESIGN.md">Design</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -37,7 +30,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Mochi runs beside the iPhone workout screen and an Apple Watch showing rep 8 of set 3">
+  <img src="assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Lymma with Mochi on the track, the iPhone workout screen and an Apple Watch with a black sport band showing rep 8 of set 3">
 </picture>
 
 <p align="center">
@@ -101,10 +94,17 @@ The watch previews use SwiftUI views with sample readings. You can review your h
 
 ## Quick start
 
-Open the project from the repository root in Xcode with Swift 6. Follow the [device setup guide](apps/README.md) to configure local signing. The basic workflow runs without Docker or a model server.
+With Xcode and Swift 6 on macOS, open the project from the repository root. The apps use local Swift packages. No model server or Docker setup is needed for the on-device demo.
 
 ```sh
 open apps/lymma.xcodeproj
+```
+
+For a first install, create the ignored file `apps/Config/Local.xcconfig`. Replace the sample values with your [signing team and a unique bundle ID](apps/README.md). Keep both values when updating an existing install.
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
 ```
 
 | Device | Xcode scheme |
@@ -112,7 +112,22 @@ open apps/lymma.xcodeproj
 | [iPhone](apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-Run the iPhone scheme on a connected device, then the watch scheme on its paired Apple Watch. Press <kbd>⌘R</kbd> to run or <kbd>⌘U</kbd> to test. Run `make check` for repository checks.
+Run the iPhone scheme on a connected device, then the watch scheme on its paired Apple Watch. Press <kbd>⌘R</kbd> to run or <kbd>⌘U</kbd> to test.
+
+Run `make check` with Git, Make and Python 3.9+. The optional services expose operational checks only. See the [sample environment](docker/.env.example) for local ports.
+
+## Repository guide
+
+| Directory | What to look for |
+| --- | --- |
+| [`apps/`](apps/README.md) | iPhone app, Apple Watch app and MotionKit |
+| [`packages/training-core/`](packages/training-core/README.md) | Shared workout rules and tests |
+| `services/` · [`docker/`](docker/README.md) | Optional Python services and Docker setup for health checks |
+| [`docs/`](docs/README.md) · [`assets/`](assets/README.md) | Architecture, device tests and project assets |
+
+Lymma was built from scratch during BayHack. The team’s [original code](LICENSE) and [original artwork](assets/LICENSE) are both licensed under MIT.
+
+[Development history](assets/media/README.md#开发记录) · [Data, models, licenses and AI tools](THIRD_PARTY_NOTICES.md) · [Project cover](cover.jpg)
 
 ## Contributing
 

@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lymma · 双端展示</title>
 <style>
-  /* 默认首图，#phone 和 #watch 为两组细节图。所有画面都在本地。 */
+  /* 默认首图，#cover 为 16:9 比赛封面，#phone 与 #watch 为两组细节图。 */
   :root {
     color-scheme: light dark;
     --sky: linear-gradient(173deg, #ffe7b4, #fff1ce 36%, #ffd077 69%);
@@ -50,6 +50,8 @@
   .sky { height: 100%; }
   .land { height: 100%; }
   .track { height: 39%; }
+  .brand { position: absolute; top: 4.2%; left: 2.6%; width: 16%; }
+  .brand img { display: block; width: 100%; }
   .sun {
     position: absolute; left: 7.7%; top: 12%; width: 23vw; aspect-ratio: 1;
     background: linear-gradient(var(--orb) 30%, #fff0bbaa);
@@ -86,6 +88,15 @@
   main .phone { position: absolute; width: 20.6%; left: 39%; top: 5%; }
   .watch { aspect-ratio: 1/1.164; --fabric: #ff9d29; }
   main .watch { position: absolute; width: 20%; top: 25.8%; right: 11%; transform: rotate(10deg); }
+  /* 只在首图使用打孔运动表带，表壳下方的贴图按原比例连续铺设。 */
+  .sport-band {
+    position: absolute; left: 14%; width: 72%; top: -34%; bottom: -34%;
+    border-radius: 19% / 15%;
+    background:
+      linear-gradient(#08090daa, #ffffff10 6%, #0002 14%, #000b 21% 79%, #0002 86%, #ffffff0a 93%, #08090dba),
+      url("../lymma-watch/lymma-watch-sport-band.webp") center / 190% auto no-repeat;
+    box-shadow: inset 0 .22vw .33vw #fff9, inset 0 -.42vw .6vw #080908a6, 0 1.15vw 2.2vw var(--shadow);
+  }
   .band {
     position: absolute; left: 13%; width: 74%; top: -33%; bottom: -33%;
     border-radius: 17% / 16%; background-color: var(--fabric);
@@ -122,11 +133,21 @@
   #watch .watch:nth-child(1) { --fabric: #ccc2a8; }
   #watch .watch:nth-child(2) { --fabric: #a492cb; }
   #watch .watch:nth-child(3) { --fabric: #74a9dc; }
+  /* 仅扩展画布与调整留白，保持设备和 Logo 的原始比例。 */
+  @media (min-width:641px) {
+    main:target { height: 56.25vw; }
+    main:target .brand { top: 5%; left: 3%; width: 17%; }
+    main:target .sun { top: 15%; }
+    main:target .mochi { width: 27%; left: 6%; bottom: 14.5%; }
+    main:target .phone { width: 22.4%; left: 38.1%; top: 50%; transform: translateY(-50%); }
+    main:target .watch { width: 21%; right: 10.5%; top: 50%; transform: translateY(-50%) rotate(10deg); }
+  }
   @media (max-width:640px) {
     main { height: 108vw; }
+    .brand { display: none; }
     main .phone { width: 43.2%; left: 6%; top: 8%; }
     main .watch { width: 30%; right: 11%; top: 12.5%; transform: rotate(7deg); }
-    main .band { top: -25%; bottom: -20%; }
+    .sport-band { left: 11.5%; width: 77%; top: -25%; bottom: -20%; }
     .mochi { left: 55%; bottom: 4%; width: 34%; }
     .sun { width: 37vw; left: 52.5%; top: 52%; }
     .sky { height: 60%; bottom: auto; top: 0; }
@@ -154,7 +175,7 @@
   <figure class="watch"><i class="band"></i><i class="key"></i><img src="../lymma-watch/lymma-watch-rest.png" alt="组间休息倒计时"></figure>
   <figure class="watch"><i class="band"></i><i class="key"></i><img src="../lymma-watch/lymma-watch-run.png" alt="跑步距离与配速"></figure>
 </section>
-<main>
+<main id="cover">
   <div class="sun"></div>
   <svg class="sky" aria-hidden="true" viewBox="0 0 1200 576" preserveAspectRatio="none">
     <g fill="var(--cloud)" opacity=".58">
@@ -162,8 +183,8 @@
       <path d="M-4 139L52 132Q83 112 115 135L170 139Z M267 161L345 148Q389 125 421 151L525 161Z"/>
     </g>
     <path d="M355 100q8 -5 14 1q3 -9 15 -11 M385 112q4 -4 9 0q3 -7 10 -7 M72 158q5 -6 13 -3q3 -8 11 -10" fill="none" stroke="var(--near)" stroke-opacity=".66" stroke-width="2.4" stroke-linecap="round"/>
-    <g class="night" fill="#fff1c9"><path d="M60 68l2 9 8 2-8 2-2 9-2-9-8-2 8-2z M803 65l2 9 8 2-8 2-2 9-2-9-8-2 8-2z M1135 134l2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/>
-    <circle cx="321" cy="37" r="2"/><circle cx="847" cy="86" r="2"/><circle cx="1092" cy="58" r="2"/><circle cx="79" cy="46" r="2"/></g>
+    <g class="night" fill="#fff1c9"><path d="M60 98l2 9 8 2-8 2-2 9-2-9-8-2 8-2z M803 65l2 9 8 2-8 2-2 9-2-9-8-2 8-2z M1135 134l2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/>
+    <circle cx="321" cy="37" r="2"/><circle cx="847" cy="86" r="2"/><circle cx="1092" cy="58" r="2"/><circle cx="421" cy="145" r="2"/></g>
   </svg>
   <svg class="land" aria-hidden="true" viewBox="0 0 1200 576" preserveAspectRatio="none">
     <defs>
@@ -191,8 +212,12 @@
       <path stroke-width="10" d="M893 250Q1065 240 1210 204"/>
     </g>
   </svg>
+  <picture class="brand">
+    <source media="(prefers-color-scheme: dark)" srcset="../../lymma-logo-horizontal-dark.svg">
+    <img src="../../lymma-logo-horizontal.svg" alt="Lymma">
+  </picture>
   <figure class="mochi"><img src="../../../apps/ios/Resources/Photography.xcassets/lymma-mochi-stride-r.imageset/lymma-mochi-stride-r.png" alt="跑向前方的墨驰"></figure>
   <figure class="phone"><img src="lymma-mochi-home.png" alt="iPhone 运动页的墨驰小屋、留言与开练入口"></figure>
-  <figure class="watch"><i class="band"></i><i class="key"></i><img src="../lymma-watch/lymma-watch-lift.png" alt="Apple Watch 力量训练的当前组数与次数"></figure>
+  <figure class="watch"><i class="sport-band"></i><i class="key"></i><img src="../lymma-watch/lymma-watch-lift.png" alt="Apple Watch 力量训练的当前组数与次数"></figure>
 </main>
 </html>

@@ -166,7 +166,7 @@ def check(changes):
         if re.search(r'(^|[-_.])logo([-_.]|$)', path.name, re.I):
             if not LOGO.fullmatch(name):
                 errors.append(f'{name} Logo 路径或命名错误')
-        elif path.parent == Path('assets') and name != 'assets/README.md':
+        elif path.parent == Path('assets') and name not in {'assets/README.md', 'assets/LICENSE'}:
             errors.append(f'{name} 请按用途放入 assets/ 子目录')
         with path.open('rb') as stream:
             if KEY.search(stream.read(65536)):

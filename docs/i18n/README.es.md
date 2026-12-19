@@ -1,10 +1,4 @@
-<p align="center">
-  <sub><a href="../../README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.ko.md">한국어</a> ·
-  <strong>Español</strong></sub>
-</p>
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español**
 
 <h1 align="center">
   <picture>
@@ -27,7 +21,6 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ La habitación de Mochi</strong></a> ·
   <a href="#inicio-rápido">Inicio&nbsp;rápido</a> ·
   <a href="../../DESIGN.md">Diseño</a> ·
   <a href="../../CONTRIBUTING.md">Contribuir</a>
@@ -37,7 +30,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Mochi corre junto al iPhone con la pantalla de entrenamiento y al Apple Watch que muestra la octava repetición de la tercera serie">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Mochi de Lymma en la pista, la pantalla de entrenamiento del iPhone y el Apple Watch con correa deportiva negra en la octava repetición de la tercera serie">
 </picture>
 
 <p align="center">
@@ -101,10 +94,17 @@ Las vistas del reloj se han creado con SwiftUI y datos de ejemplo. Puedes consul
 
 ## Inicio rápido
 
-Abre el proyecto desde la raíz del repositorio en Xcode con Swift 6. Sigue la [guía de configuración](../../apps/README.md) para configurar la firma local. Las funciones básicas se ejecutan sin Docker ni servidor de modelos.
+En macOS, instala Xcode con Swift 6 y abre el proyecto desde la raíz del repositorio. Los paquetes de Swift están incluidos. Las funciones básicas no requieren Docker ni servidor de modelos.
 
 ```sh
 open apps/lymma.xcodeproj
+```
+
+En la primera instalación, crea el archivo local `apps/Config/Local.xcconfig`, que Git ignora. Sustituye los valores de ejemplo por [tu equipo de firma y un identificador único](../../apps/README.md). Para actualizar la app, conserva los valores originales.
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
 ```
 
 | Dispositivo | Esquema |
@@ -112,7 +112,22 @@ open apps/lymma.xcodeproj
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-Selecciona primero el iPhone conectado y después el esquema del Apple Watch enlazado. Pulsa <kbd>⌘R</kbd> para ejecutar o <kbd>⌘U</kbd> para probar. Usa `make check` para verificar el repositorio.
+Selecciona primero el iPhone conectado y después el esquema del Apple Watch enlazado. Pulsa <kbd>⌘R</kbd> para ejecutar o <kbd>⌘U</kbd> para probar.
+
+Ejecuta `make check` con Git, Make y Python 3.9 o posterior. Los servicios opcionales solo permiten consultar su estado. Consulta los puertos en el [ejemplo de configuración](../../docker/.env.example).
+
+## Estructura del repositorio
+
+| Directorio | Contenido |
+| --- | --- |
+| [`apps/`](../../apps/README.md) | Apps para iPhone y Apple Watch, y MotionKit |
+| [`packages/training-core/`](../../packages/training-core/README.md) | Reglas de entrenamiento y pruebas compartidas |
+| `services/` · [`docker/`](../../docker/README.md) | Servicios opcionales en Python y entorno de Docker |
+| [`docs/`](../../docs/README.md) · [`assets/`](../../assets/README.md) | Arquitectura, pruebas en dispositivos y recursos visuales |
+
+El equipo creó Lymma desde cero durante BayHack. Tanto el [código](../../LICENSE) como los [recursos visuales](../../assets/LICENSE) originales del equipo se distribuyen bajo la licencia MIT.
+
+[Historial de desarrollo](../../assets/media/README.md#开发记录) · [Datos, modelos, licencias y herramientas de IA](../../THIRD_PARTY_NOTICES.md) · [Portada](../../cover.jpg)
 
 ## Cómo contribuir
 

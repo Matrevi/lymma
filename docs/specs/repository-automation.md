@@ -13,7 +13,7 @@
 - 按 [开发规则](../../AGENTS.md)先写 Spec。校验代码变更是否有对应范围的规格和执行记录。文档修订可独立提交。检查无法证明编写先后或评估内容质量，评审时核对。
 - Gitee 提供缺陷、需求和工程任务入口。PR 关联 Issue、Spec 和验证结果。仓库检查覆盖模板结构，不代替人工评审或远端分支保护。
 - A 检查路径、Markdown 与 HTML 引用、素材、协作规则、技能配置、验收编号及禁止提交的文件。根目录参赛必交产物（`LICENSE`、`cover.jpg`、`deck.pdf`、`THIRD_PARTY_NOTICES.md`）仅触发 A；`tests/fixtures/` 与 `packages/training-core/Tests/Fixtures/` 下的合成回归轨迹 `.mtrace.jsonl` 放行，其余路径的 `.mtrace.jsonl` 仍按敏感个人数据拦截。错误定位到文件，不输出敏感原文。
-- `assets/` 根层保留索引和 Logo，其他素材按用途分目录。所有本地徽章在 `assets/badges/README.md` 统一收录。仅该索引与[五种语言的首页](lymma-readme.md)可展示徽章，首页仍须链接索引，其他文档通过链接引用。
+- `assets/` 根层保留索引、`assets/LICENSE` 和 Logo，其他素材按用途分目录。独立素材许可证与根目录许可证同属文档，只触发 A。所有本地徽章在 `assets/badges/README.md` 统一收录。仅该索引与[五种语言的首页](lymma-readme.md)可展示徽章，首页仍须链接索引，其他文档通过链接引用。
 - 依据 [CI/CD](../../ci/README.md) 对基线以来的新增、修改、删除、改名取并集。应用、包与服务有变更才调度对应验证。缺工程、工具链或真机证据时明确受阻，零测试不能冒充成功。
 - 合并请求验证与目标分支的合并结果。主分支通过后归档版本化的文档与辅助工具包、清单与摘要。只读取固定提交的白名单文件，排除本机配置、缓存、签名和业务源码。
 - [容器规格](docker-foundation-v1.md)补充 G 检查。纯文档仍只执行 A，容器配置执行 A 和 G，入镜像的服务代码同时执行 F。仅服务与仓库工具一起修改时，F 按服务调度。应用、素材或跨端测试一起修改时保留跨端验证。
@@ -31,6 +31,7 @@
 5. Jenkins 使用同一本地入口。用隔离 Git 仓库演练合并、冲突和归档，记录未联通的外部环境。
 6. Gitee 模板缺少必要字段或 PR 遗漏规格、验证、风险时检查失败。
 7. 徽章、界面预览和宣讲素材迁移只执行 A，应用素材仍触发双端验证。允许五份首页引用本地徽章。Logo 放错层级、徽章漏收录、首页缺索引链接或其他文档嵌入徽章时，检查指出对应文件。
+   素材根层的独立许可只接受精确路径 `assets/LICENSE`。同名前缀的其他文件仍须按用途归档。
 8. 根目录放置 `LICENSE`、`cover.jpg`、`deck.pdf` 时仅触发 A 检查且不阻塞交付；合成夹具目录的 `.mtrace.jsonl` 允许通过，而 `logs/workout.mtrace.jsonl` 等非夹具路径仍被拒绝。
 9. 技能目录与调用名一致，交叉链接可解析。测试覆盖默认工程与方案、环境变量覆盖、打包文件名与流水线归档路径一致性。审核组配置仍限定真机验收人。
 10. Docker 路径不引入签名、真机或暂缓的个人备份任务。缺引擎受阻，检查失败时仍清理本次临时项目。缺摘要的候选镜像不得通过。详见[验证记录](docker-foundation-v1.md)。
@@ -60,3 +61,9 @@
 - `1910e6c` 在 C 的 iPhone 模拟器进入体验与注册流程后均在首次保存会话时失败。XCTest 两份无障碍快照均有「暂时无法访问钥匙串」。检查产物未携带应用标识授权，原脚本对模拟器和通用设备构建统一禁用了签名。先在[本地 V3 合并记录](v3-local-main-integration.md)中对照验证。
 - `python3 -m unittest discover -s tests -p test_repository.py -k apple_defaults` 先验证两组默认与自定义工程参数都遇到模拟器禁签，再将两项禁签参数移至通用设备构建后通过。原有双端工程、方案选择、零测试和手表嵌入校验保留。用 `otool -l` 对照 iPhone 模拟器启动程序，自动签名产物带有 `__entitlements`，其模拟器授权清单含 `application-identifier`。真机包仍无签名。
 - iPhone 18 Pro 在 Xcode 默认模拟器签名下复测，注册和体验均可保存会话。体验用例另遇到密码保存提示延迟，处理见[登录规格](pf-phone-login-session.md)。两项再次联跑通过，未使用真实账户或替换钥匙串。
+
+### 2026-12-19 · 独立素材许可证
+
+- 首次加入 `assets/LICENSE` 时，原规则拒绝其目录位置并给出 `ABCEF`。仅将此路径加入文档检查范围，保留 Logo、其他素材、敏感内容和大小写检查。
+- `python3 -m unittest discover -s tests -p test_repository.py -k test_asset_layout -k test_docs_and_assets` 在规则更新前两项失败，更新后两项通过。验证 `assets/LICENSE.bak` 仍被拒绝，应用素材仍触发 `ABCEF`。
+- `make plan BASE=origin/main` 返回 `A`，`make check BASE=origin/main` 通过全部 42 项测试，`make overlap BASE=origin/main` 重叠 0。未运行 Jenkins 或设备测试。

@@ -9,6 +9,11 @@
 ## 行为与异常
 
 - 五种语言共用横向组合标、语言切换、徽章、预览与启动入口。首图同时展示新版 iPhone 和 Apple Watch。宽窄屏分别排版，保留浅色与深色背景。使用未改写的手机界面内容，按原比例编排边框和背景。
+- 横版首图左上角等比放置仓库的 [Lymma 浅底组合标](../../assets/lymma-logo-horizontal.svg)或[深底组合标](../../assets/lymma-logo-horizontal-dark.svg)，与墨驰头部、星点和手机留出间隔。四张首图统一使用石墨黑透气运动表带，以亮色内衬呼应训练页。保留设备界面、原始截图和独立图集。
+- 英文仍为根目录默认入口。五种语言首行均用普通字号的 Markdown 列出 English、简体中文、日本語、한국어、Español，当前语言加粗，其余四项可点击，去掉小号下标。移除所有语言首页的墨驰小屋视频入口，保留源视频、素材索引与历史图集。
+- BayHack 封面使用根目录 `cover.jpg`。同一份排版扩展至 16:9，使用浅色背景和官方横版标。完整保留墨驰、手机、手表、表带和屏幕内容。首页和封面不依赖外部图片或登录。
+- 按赛事截图核对项目介绍、目录、运行与依赖、脱敏配置、来源与授权、历史记录和公开读取条件。在 README 提供核验入口，区分已接入功能和可选服务。公开设置、许可选择和现场开发分界以团队确认为准，无法核实的事项单独记录。
+- 依据团队确认，原创代码与团队原创视觉素材均采用 MIT 许可，署名为 `2026 Lymma contributors`。分别提供根目录 `LICENSE` 与 `assets/LICENSE`，同步原有待核验的来源说明。开发记录区分现场从零实现的项目工作与采用的第三方组件、数据和工具，保留所有 Git 历史。本轮只推送至现有私有仓库，公开与正式参赛提交另行安排。
 - 手机优先使用隔离测试的真机截图，其他页面可取已有测试录屏的稳定帧。缺少当前手表实机截图时，仅使用主线 SwiftUI 组件及合成读数制作明确标注的静态预览，不作为 watchOS 运行证据。检查所有图像，排除个人身份、设备标识、健康记录、密钥或签名信息。
 - 提供可点开的细节和原图。开启训练、组间休息、手机核对和本地记录按实现说明，区分手机日记、健康写入和跨端投递。旧五栏图集及录屏仅作历史资料，不作为新版演示。
 - 运行说明与[双端入口](../../apps/README.md)对齐，使用已连接的 iPhone 与配对手表。此次只涉及展示资料，不操作设备，不安装或启动模拟器。
@@ -20,9 +25,12 @@
 1. 五份页面语言互通、引用存在，图片均可离线显示。检查桌面与手机宽度下的深浅外观，避免横向溢出和不可读的文字。
 2. 对照手机与手表模块说明确认功能范围，入口保留 Xcode 方案、目标平台、文档、贡献及验证路径。旧的训练示意图不再用作首页实测画面。
 3. 执行仓库检查与链接、图片验证，记录验证结果与未实测的托管平台差异。
-4. 五个入口展示同一组 Swift、SwiftUI、Xcode、XCTest、iOS、watchOS、Star、Fork 徽章，保持深浅背景可读。核对 Star 和 Fork 分别指向当前 Gitee 仓库的加星用户和派生列表。演示、启动与贡献入口在所有语言可达。
+4. 五个入口展示同一组 Swift、SwiftUI、Xcode、XCTest、iOS、watchOS、Star、Fork 徽章，保持深浅背景可读。核对 Star 和 Fork 分别指向当前 Gitee 仓库的加星用户和派生列表。逐一核对 20 个语言跳转和当前项，启动、设计与贡献入口在所有语言可达，五个首页均不再链接小屋视频。
 5. 按 [Exercise.journalID](../../apps/ios/Features/Training/WorkoutPlan.swift) 核对可保存的动作。手动输入徒手深蹲并确认后可写入本机，高抬腿模拟计次和核对仅供预览。
 6. 检查两种宽度、两种外观的[首图排版](../../assets/previews/lymma-iphone/hero.html)与导出图，确认新版墨驰首页、手表训练预览均可辨识，关键信息无遮挡。五份首页的替代文本与实际画面一致。截图分组可展开，原图可达，窄屏无横向滚动。
+7. 在 640 与 641 像素的切换点核对组合标与表带的布局。宽屏标志必须与对应外观的 SVG 同源且不变形。表带上、下两端都要与表壳相接，不能压住屏幕、表冠或角色。原有四个首图文件名和导出尺寸保持不变。
+8. 根目录封面能解码为 1920 × 1080 JPEG，文件不超过 8 MB。核对代码与文档路径、示例配置和来源记录。分别验证 Git 提交与匿名读取，禁止用已登录的推送结果替代公开访问检查。
+9. 检查根目录许可证名、署名、五个语言入口的许可链接与素材许可范围，保留第三方原有许可。开发记录注明赛前是否有自研成果，提供现场实现可追溯的 Git 提交。
 
 ## 执行记录
 
@@ -71,3 +79,23 @@
 - `pandoc -f gfm+raw_html --syntax-highlighting=none --wrap=none -t html5` 转换五个入口，Playwright 在 Chrome 离线检查 495 处本地引用和页内锚点，核对每页四个语言切换、八枚徽章与两个 Gitee 目标地址。在 320、390、640、641、1040 像素宽度和浅深两种外观下，共 50 种组合，展开及折叠状态均无横向溢出。替代文本和各尺寸图片选择符合预期。未验证 Gitee 线上 HTML 过滤、应用构建或设备运行。
 - `git diff --check` 对本次文档与素材通过。工作区 `make overlap BASE=origin/main` 重叠 0，`make plan BASE=origin/main` 返回 `ABCEF`。工作区已有独立的 Xcode 工程改动，`make check BASE=origin/main` 提示缺少 `apps` 范围的规格记录。保留该改动，在临时目录将此次 27 个文档和素材文件逐字节覆盖到 `git archive 2c59eeca1304` 的快照上，单独运行 `make plan`、`make overlap` 和 `make check`，均以该提交为基线，检查范围为 `A`，重叠 0，42 项测试通过。
 - 23:24（UTC+8）提交前复核五份 README、素材索引和首图排版，539 处本地文件引用均可达。解码并查看 19 张新增或替换图片，确认与记录的隔离样例和腕表静态预览一致。此批共 27 个文档与素材文件。Xcode 独立改写按[双端工程规格](pf-app-foundation.md)分开提交，沿用同一主线。
+
+### 2026-12-19 · BayHack 封面与多语言入口
+
+- 初始本地与远端 `main` 均为 `30b271bd287d`。通过 `git ls-tree -r --name-only origin/main` 和 `git show` 核实，根目录英文版及 `docs/i18n/` 内四个译本均在原提交中。将页首下标换成 Markdown 语言切换行，移除五个首页的小屋视频入口。保留视频作为[素材记录](../../assets/README.md)，不改两端截图与独立图集。
+- 在[首图排版](../../assets/previews/lymma-iphone/hero.html)左上角引用现有品牌 SVG。宽屏使用对应外观的组合标，窄屏保留原有布局。将首图表带改为石墨黑和金黄色内衬，按宽窄屏分别调整孔位。Chrome 在 1200、600 像素宽度，以两倍像素密度、JPEG 质量 93 导出四张首图。浅色下以 960 × 540 视口打开 [#cover](../../assets/previews/lymma-iphone/hero.html#cover)，以两倍像素密度、JPEG 质量 95 导出[根目录封面](../../cover.jpg)。角色和设备等比缩放，扩展背景留白。
+- [独立表带](../../assets/previews/lymma-watch/lymma-watch-sport-band.webp)通过内置 ImageGen 生成透明 PNG，以 `cwebp -q 93 -m 6 -alpha_q 100 -metadata none` 编码成 780 × 2017 WebP。表盘、读数、Logo 与手机界面均来自现有资源。生成提示词如下。
+
+<details>
+<summary>运动表带生成提示词</summary>
+
+> Product render for a fitness app hero. Create ONE isolated vertical sport watch strap, shown perfectly straight on, as a cutout for placing BEHIND a separate watch face later. Portrait canvas. The strap is one continuous tall charcoal rounded rectangle, 2.65 times as tall as it is wide, precisely centered, both ends visible. Top and bottom curve smoothly away from camera as a closed loop around an invisible wrist, with soft edge highlights, no visible fastening. Uniform width and left-right symmetry. Cool graphite black matte fluoroelastomer, fine tactile grain, premium technical sportswear. A rhythm of staggered rows of round recessed ventilation holes, alternating 3 and 2 per row, all the way down the strap including near both ends. Each hole has a nearly black interior and a thin golden yellow inner lining that catches the light, a restrained warm neon accent. Soft studio key light from upper left, realistic depth and tiny bevels. Strict front orthographic product view, no tilt, no perspective. Transparent background with clean alpha. Only the continuous perforated strap. No watch face, case, connector, clasp, hardware, buckle, straps side by side, cut down the middle, hands, wrist, logo, watermark, lettering, stickers, backdrop or cast shadow.
+
+</details>
+
+- 按赛事要求补齐五份首页的仓库目录、依赖、签名占位示例、[开发记录](../../assets/media/README.md#开发记录)与[来源清单](../../THIRD_PARTY_NOTICES.md)。团队确认赛前无自研成果，原型、代码和原创视觉素材均于现场完成。保留原有提交及第三方许可，更新角色、徽章与相关规格中的来源记录。[原创代码](../../LICENSE)与[原创视觉素材](../../assets/LICENSE)的两份 MIT 许可证均署名 `2026 Lymma contributors`。
+- `cmp LICENSE assets/LICENSE` 通过，两处版权行均为 `Copyright (c) 2026 Lymma contributors`。用 `git merge-base --is-ancestor` 核验开发记录中 9 个提交均在主线历史内。确认本机签名和 Docker 配置被 Git 忽略。第三方组件的上游声明与本地清单分开记录，未对全部依赖镜像做再分发审计。
+- Playwright 核对 320、390、640、641、1200 像素下两种外观的首图，横版标志等比、无重叠。解码四张输出图，桌面 2400 × 1152，窄屏 1200 × 1296。浏览器和 `file cover.jpg` 均确认根目录 JPEG 为 1920 × 1080，379995 字节，已目视检查构图。
+- 用 Pandoc 生成 GFM 预览，在 Chrome 离线核对 5 种语言、320/390/640/641/1040 像素和浅深两种外观，共 50 种布局。545 处本地引用与页内锚点可达，其中 20 个语言切换均指向对应页面。折叠和展开状态均无横向溢出，图片无外部请求。首页均已移除日照视频入口。
+- `make overlap BASE=origin/main` 重叠 0，`make plan BASE=origin/main` 返回 `A`，`make check BASE=origin/main` 通过 42 项测试，`git diff --check` 通过。未改应用或服务实现，本轮不涉及设备安装。
+- 交付前未登录访问项目与 README 返回 HTTP 403，符合团队确认的私有状态。本轮保留私有设置，不执行比赛报名或表单提交。正式转公开后需核对未登录访问首页与封面，并记录届时提交的 Git 版本。

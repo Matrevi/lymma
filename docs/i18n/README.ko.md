@@ -1,10 +1,4 @@
-<p align="center">
-  <sub><a href="../../README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <strong>한국어</strong> ·
-  <a href="README.es.md">Español</a></sub>
-</p>
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md)
 
 <h1 align="center">
   <picture>
@@ -27,7 +21,6 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ 모치 방의 하루</strong></a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="../../DESIGN.md">디자인 가이드</a> ·
   <a href="../../CONTRIBUTING.md">기여하기</a>
@@ -37,7 +30,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="달리는 모치와 iPhone 운동 화면, 3세트 8회째를 표시하는 Apple Watch">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="달리는 Lymma의 모치와 iPhone 운동 화면, 3세트 8회째를 표시하는 검은색 스포츠 밴드의 Apple Watch">
 </picture>
 
 <p align="center">
@@ -101,10 +94,17 @@
 
 ## 빠른 시작
 
-저장소 루트에서 Swift 6을 지원하는 Xcode로 프로젝트를 열고 [기기 설정 안내](../../apps/README.md)에 따라 로컬 서명을 설정하세요. 기본 기능은 Docker나 모델 서버 없이 실행됩니다.
+macOS에 Swift 6을 지원하는 Xcode를 설치하고 저장소 루트에서 프로젝트를 여세요. Swift 패키지는 저장소에 포함되어 있습니다. 기본 기능은 Docker나 모델 서버 없이 실행됩니다.
 
 ```sh
 open apps/lymma.xcodeproj
+```
+
+처음 설치할 때 Git에서 제외된 `apps/Config/Local.xcconfig` 파일을 만들고 예시 값을 [서명 팀과 고유한 번들 ID](../../apps/README.md)로 바꾸세요. 업데이트할 때는 기존 값을 유지하세요.
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
 ```
 
 | 실제 기기 | Xcode 스킴 |
@@ -112,7 +112,22 @@ open apps/lymma.xcodeproj
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-연결된 iPhone에서 먼저 실행하고 페어링된 Apple Watch에서 워치 스킴을 실행하세요. <kbd>⌘R</kbd>로 실행하고 <kbd>⌘U</kbd>로 테스트합니다. 저장소 검사는 `make check`를 사용하세요.
+연결된 iPhone에서 먼저 실행하고 페어링된 Apple Watch에서 워치 스킴을 실행하세요. <kbd>⌘R</kbd>로 실행하고 <kbd>⌘U</kbd>로 테스트합니다.
+
+Git, Make, Python 3.9 이상으로 `make check`를 실행하세요. 선택 서비스는 현재 상태 확인만 지원합니다. 포트는 [설정 예시](../../docker/.env.example)를 참조하세요.
+
+## 저장소 구조
+
+| 디렉터리 | 내용 |
+| --- | --- |
+| [`apps/`](../../apps/README.md) | iPhone 앱, Apple Watch 앱, MotionKit |
+| [`packages/training-core/`](../../packages/training-core/README.md) | 공통 운동 규칙과 테스트 |
+| `services/` · [`docker/`](../../docker/README.md) | 선택 사항인 Python 서비스 및 Docker 환경 |
+| [`docs/`](../../docs/README.md) · [`assets/`](../../assets/README.md) | 아키텍처, 실제 기기 검증 및 프로젝트 리소스 |
+
+Lymma는 BayHack 현장에서 처음부터 개발했습니다. 팀이 직접 제작한 [코드](../../LICENSE)와 [시각 자료](../../assets/LICENSE)에는 모두 MIT 라이선스가 적용됩니다.
+
+[개발 기록](../../assets/media/README.md#开发记录) · [데이터, 모델, 라이선스 및 AI 도구](../../THIRD_PARTY_NOTICES.md) · [프로젝트 표지](../../cover.jpg)
 
 ## 개발 및 기여
 

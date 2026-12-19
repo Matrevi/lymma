@@ -1,10 +1,4 @@
-<p align="center">
-  <sub><a href="../../README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <strong>日本語</strong> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="README.es.md">Español</a></sub>
-</p>
+[English](../../README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md)
 
 <h1 align="center">
   <picture>
@@ -27,7 +21,6 @@
 </p>
 
 <p align="center">
-  <a href="../../assets/previews/lymma-iphone/lymma-mochi-room-daylight.mp4"><strong>▶ モチの部屋の一日</strong></a> ·
   <a href="#クイックスタート">クイックスタート</a> ·
   <a href="../../DESIGN.md">デザイン</a> ·
   <a href="../../CONTRIBUTING.md">参加方法</a>
@@ -37,7 +30,7 @@
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-dark.jpg">
   <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-hero-compact-light.jpg">
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-hero-dark.jpg">
-  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="走るモチの隣に、iPhone の運動画面と 3 セット目の 8 回目を示す Apple Watch">
+  <img src="../../assets/previews/lymma-iphone/lymma-hero-light.jpg" width="100%" alt="Lymma のモチが走るトラック、iPhone の運動画面、3 セット目の 8 回目を示す黒いスポーツバンドの Apple Watch">
 </picture>
 
 <p align="center">
@@ -101,10 +94,17 @@ Apple Watch の画面は SwiftUI とサンプル値を使ったプレビュー�
 
 ## クイックスタート
 
-Swift 6 対応の Xcode でリポジトリのルートからプロジェクトを開き、[実機への導入手順](../../apps/README.md)に従って署名を設定します。基本機能に Docker やモデルサーバーは不要です。
+macOS に Swift 6 対応の Xcode をインストールし、リポジトリのルートからプロジェクトを開きます。Swift パッケージは同梱されているため、基本機能に Docker やモデルサーバーは不要です。
 
 ```sh
 open apps/lymma.xcodeproj
+```
+
+初回は Git の管理外にある `apps/Config/Local.xcconfig` を作成し、例の値を[署名チームと固有のバンドル ID](../../apps/README.md) に置き換えます。更新時は以前の値を使います。
+
+```xcconfig
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+LYMMA_BUNDLE_ID = org.example.lymma.demo
 ```
 
 | 実機 | スキーム |
@@ -112,7 +112,22 @@ open apps/lymma.xcodeproj
 | [iPhone](../../apps/ios/README.md) · iOS 18+ | `lymma` |
 | [Apple Watch](../../apps/watchos/README.md) · watchOS 11+ | `lymma-watch` |
 
-接続済みの iPhone で実行してから、ペアリングした Apple Watch でWatch 用のスキームを実行します。<kbd>⌘R</kbd> で実行、<kbd>⌘U</kbd> でテスト、`make check` でリポジトリを検査します。
+先に接続した iPhone を、次にペアリングした Apple Watch を実行先に選びます。各スキームで <kbd>⌘R</kbd> を押すとアプリが起動し、<kbd>⌘U</kbd> を押すとテストが実行されます。
+
+Git、Make、Python 3.9 以上で `make check` を実行します。任意のサービスは現在、稼働状態の確認のみ可能です。ポート設定は[設定例](../../docker/.env.example)を参照してください。
+
+## リポジトリの構成
+
+| ディレクトリ | 内容 |
+| --- | --- |
+| [`apps/`](../../apps/README.md) | iPhone アプリ、Apple Watch アプリ、MotionKit |
+| [`packages/training-core/`](../../packages/training-core/README.md) | 共有のトレーニングルールとテスト |
+| `services/` · [`docker/`](../../docker/README.md) | 任意の Python サービスと Docker 環境 |
+| [`docs/`](../../docs/README.md) · [`assets/`](../../assets/README.md) | 設計、実機での検証、素材 |
+
+Lymma は BayHack の会場でゼロから開発しました。チーム独自の[コード](../../LICENSE)と[ビジュアル素材](../../assets/LICENSE)はいずれも MIT ライセンスで提供しています。
+
+[開発記録](../../assets/media/README.md#开发记录) · [データ、モデル、ライセンスと AI ツール](../../THIRD_PARTY_NOTICES.md) · [表紙](../../cover.jpg)
 
 ## 開発とコントリビューション
 

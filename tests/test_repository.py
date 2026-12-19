@@ -57,7 +57,7 @@ class ScopeTests(Sandbox):
     def test_docs_and_assets(self):
         docs = {'apps/ios/README.md', 'assets/badges/badge-ios.svg',
                 'assets/previews/training-preview.svg', 'assets/media/lymma-pitch.pptx',
-                'LICENSE', 'cover.jpg', 'deck.pdf', 'THIRD_PARTY_NOTICES.md'}
+                'LICENSE', 'assets/LICENSE', 'cover.jpg', 'deck.pdf', 'THIRD_PARTY_NOTICES.md'}
         self.assertEqual(changes.plan(docs), ('A', set()))
         for name in ['avatars/avatar.png', 'content/muscles-front.svg', 'lymma-logo-icon.png']:
             with self.subTest(name=name):
@@ -98,14 +98,17 @@ class ScopeTests(Sandbox):
 
     def test_asset_layout(self):
         put('assets/README.md', '# 素材')
+        put('assets/LICENSE', 'MIT License')
         put('assets/badges/README.md', '![iOS](badge-ios.svg)')
         put('assets/badges/badge-ios.svg', '<svg/>')
         put('assets/previews/training-preview.svg', '<svg/>')
         put('assets/lymma-logo-icon.svg', '<svg/>')
         self.assertFalse([e for e in checks.check(set()) if e.startswith('assets/')])
+        put('assets/LICENSE.bak', 'old license')
         put('assets/badge-ios.svg', '<svg/>')
         put('assets/avatars/lymma-logo-icon.svg', '<svg/>')
         errors = checks.check(set())
+        self.assertTrue(any(e.startswith('assets/LICENSE.bak ') for e in errors))
         self.assertTrue(any(e.startswith('assets/badge-ios.svg ') for e in errors))
         self.assertTrue(any('assets/avatars/lymma-logo-icon.svg Logo' in e for e in errors))
 
