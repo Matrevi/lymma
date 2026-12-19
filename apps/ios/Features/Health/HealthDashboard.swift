@@ -41,7 +41,7 @@ struct HealthDashboard: View {
                 }
                 .reservesHorizontalDrag()
                 HealthMetrics(day: day, today: current) { sheet = .water }
-                timeline(day, report: diary.report(date))
+                trainingSummary(diary.report(date))
                 NavigationLink(value: PhoneRoute.healthTrends(min(date, today))) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -226,8 +226,10 @@ struct HealthDashboard: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func timeline(_ day: HealthDiary.Day, report: FitnessReport) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func trainingSummary(_ report: FitnessReport) -> some View {
+        let movements = report.movements
+        let limit = 3
+        return VStack(alignment: .leading, spacing: 0) {
             let heading = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
             heading {
                 Text("健身数据分析").font(.title3.bold()).accessibilityAddTraits(.isHeader)
@@ -242,38 +244,29 @@ struct HealthDashboard: View {
                 .accessibilityIdentifier("healthAnalysis")
             }
             if !report.watches.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "applewatch").foregroundStyle(Palette.muted)
-                    Text("手表训练").fontWeight(.medium)
-                    Spacer()
-                    Text("\(report.watches.count) 场").font(.subheadline.weight(.semibold))
-                }
-                .frame(minHeight: 44)
-                if !day.events.isEmpty { Divider() }
+                trainingRow("手表训练", icon: "applewatch", color: Palette.muted,
+                            value: "\(report.watches.count) 场")
             }
-            if day.events.isEmpty {
-                if !future && report.watches.isEmpty {
-                    Text(records == nil ? "训练记录暂不可用" : "暂无明细").foregroundStyle(Palette.muted)
+            if !report.hasTraining {
+                if !future {
+                    Text(records == nil ? "训练记录暂不可用" : "暂无训练记录").foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 if let plan {
                     NavigationLink(value: PhoneRoute.sportCalendar(date)) {
                         Label(plan.displayTitle, systemImage: "calendar").frame(minHeight: 44)
                     }.accessibilityIdentifier("healthPlan")
-                }
-                ForEach(session.food.scheduled(on: date, today: today)) { meal in
-                    Label(meal.slot.label + " · " + meal.dish.name, systemImage: "fork.knife").frame(minHeight: 40)
-                }
-                if future && plan == nil && session.food.scheduled(on: date, today: today).isEmpty {
-                    Text("暂无安排").foregroundStyle(Palette.muted).frame(maxWidth: .infinity, minHeight: 48)
+                } else if future {
+                    Text("暂无训练安排").foregroundStyle(Palette.muted).frame(maxWidth: .infinity, minHeight: 48)
                 }
             } else {
-                ForEach(day.events.prefix(expanded ? day.events.count : 3)) { event in
-                    if event.id != day.events.first?.id { Divider() }
-                    eventRow(event)
+                ForEach(movements.prefix(expanded ? movements.count : limit)) { movement in
+                    if !report.watches.isEmpty || movement.id != movements.first?.id { Divider() }
+                    trainingRow(movement.title, icon: "dumbbell.fill", color: Palette.honey,
+                                value: "\(movement.sets.count) 组 · \(movement.reps) 次")
                 }
-                if day.events.count > 3 {
-                    Button(expanded ? "收起" : "查看全部 \(day.events.count) 条") {
+                if movements.count > limit {
+                    Button(expanded ? "收起" : "查看全部 \(movements.count) 个动作") {
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) { expanded.toggle() }
                     }.frame(minHeight: 44)
                 }
@@ -282,19 +275,21 @@ struct HealthDashboard: View {
         .healthGroup(vertical: 8)
     }
 
-    private func eventRow(_ event: HealthDiary.Event) -> some View {
-        let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+    private func trainingRow(_ title: String, icon: String, color: Color, value: String) -> some View {
+        let stacked = size >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
         return layout {
             HStack(spacing: 8) {
-                Image(systemName: event.meal ? "fork.knife" : "dumbbell.fill")
-                    .foregroundStyle(event.meal ? HealthMetrics.berry : Palette.honey).frame(width: 22)
-                Text(HydrationPlan.clock(HydrationPlan.minute(event.time)))
-                    .font(.subheadline).monospacedDigit().foregroundStyle(Palette.muted)
+                Image(systemName: icon).foregroundStyle(color).frame(width: 22).accessibilityHidden(true)
+                Text(title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
             }
-            Text(event.title).fontWeight(.medium).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-            Text(event.value).font(.subheadline.weight(.semibold)).monospacedDigit().fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+                .fixedSize(horizontal: !stacked, vertical: true)
+                .padding(.leading, stacked ? 30 : 0)
         }
-        .frame(minHeight: 46).padding(.vertical, 2).accessibilityElement(children: .combine)
+        .frame(minHeight: 36).padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }
 

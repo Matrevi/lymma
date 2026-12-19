@@ -2,29 +2,19 @@ import Foundation
 
 /// 日历、当天记录、图表与明细读取同一份会话快照。计划不参与汇总。
 struct HealthDiary {
-    struct Event: Identifiable {
-        let id: UUID
-        let time: Date
-        let title: String
-        let value: String
-        let meal: Bool
-    }
-
     struct Day: Identifiable {
         let date: Date
         let energy: Int?
         let intake: Int?
         let water: Int?
-        let events: [Event]
         let incomplete: Bool
-        let watchSessions: Int
+        let hasTraining: Bool
+        let hasMeal: Bool
         var id: Date { date }
         var shortDate: String {
             let calendar = SportDates.calendar
             return "\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))"
         }
-        var hasTraining: Bool { watchSessions > 0 || events.contains { !$0.meal } }
-        var hasMeal: Bool { events.contains(where: \.meal) }
         var hasEnergyReading: Bool {
             if energy != nil { return true }
             guard let intake else { return false }
@@ -68,14 +58,6 @@ struct HealthDiary {
         let date = calendar.startOfDay(for: selection)
         let current = date == today
         let food = meals[date, default: []]
-        var events = training[date, default: []].map { record in
-            Event(id: record.draft.setID, time: record.draft.finishedAt,
-                  title: Exercise.recordTitle(for: record.draft.exerciseID),
-                  value: "\(record.confirmedReps) 次", meal: false)
-        }
-        events += food.map {
-            Event(id: $0.id, time: $0.recordedAt, title: $0.title, value: $0.amount.energy + " 大卡", meal: true)
-        }
         let water = hydration.amount(on: date, calendar: calendar)
         let consumed = energy == .sample && !current ? nil : energy.value(on: date)
         let sample = preview && date < today ? HealthSamples.reading(on: date, today: today) : nil
@@ -87,8 +69,9 @@ struct HealthDiary {
         return Day(date: date, energy: reading,
                    intake: current || !food.isEmpty ? kcal : sample?.intake,
                    water: current || water > 0 ? water : sample?.water,
-                   events: events.sorted { $0.time < $1.time }, incomplete: food.contains { $0.base.kcal == nil },
-                   watchSessions: workouts.count)
+                   incomplete: food.contains { $0.base.kcal == nil },
+                   hasTraining: !workouts.isEmpty || training[date]?.isEmpty == false,
+                   hasMeal: !food.isEmpty)
     }
 
     func series(_ days: Int, ending date: Date) -> [Day] {

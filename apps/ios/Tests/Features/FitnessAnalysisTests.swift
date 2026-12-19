@@ -72,6 +72,27 @@ import TrainingCore
         #expect(report.duration == nil && report.meters == nil && report.steps == nil)
     }
 
+    @Test func trainingSummaryGroupsConfirmedSetsIndependentlyOfMeals() {
+        let session = FrontendSession()
+        var meal = MealEntry(slot: .lunch)
+        meal.name = "午餐"
+        meal.recordedAt = now
+        meal.base.kcal = 460
+        session.food.save(meal)
+        let workout = watch()
+        session.healthWorkouts = [workout, workout]
+        let curl = group("dumbbell_bicep_curl", secondsAgo: 40)
+        let records = [curl, curl, group("dumbbell_bench_press", secondsAgo: 20),
+                       group("dumbbell_bicep_curl", secondsAgo: 5)]
+        let diary = HealthDiary(today: now, session: session, records: records)
+        let report = diary.report(now)
+        #expect(diary.day(now).intake == 460 && diary.day(now).hasMeal)
+        #expect(report.watches.count == 1 && report.reps == 24)
+        #expect(report.movements.map(\.id) == ["dumbbell_bicep_curl", "dumbbell_bench_press"])
+        #expect(report.movements.map { $0.sets.count } == [2, 1])
+        #expect(report.movements.map(\.reps) == [16, 8])
+    }
+
     @Test func bundledVideosAreSilentAndReadable() async throws {
         let motions = Exercise.allCases.filter { $0.cameraExerciseID != nil }
         #expect(motions.count == 5)

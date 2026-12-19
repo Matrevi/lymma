@@ -16,6 +16,7 @@ import Testing
     session.energy = .manual(day: yesterday, calories: 0)
     let diary = HealthDiary(today: noon, session: session, records: [])
     #expect(diary.day(yesterday).intake == nil)
+    #expect(diary.day(yesterday).hasMeal && !diary.report(yesterday).hasTraining)
     #expect(diary.day(yesterday).energy == 0)
     #expect(diary.day(yesterday).hasEnergyReading)
     #expect(diary.day(yesterday).water == 250)
@@ -27,9 +28,9 @@ import Testing
     session.food.save(meal)
     let days = HealthDiary(today: noon, session: session, records: []).series(7, ending: noon)
     #expect(days.count == 7)
-    #expect(days[5].intake == 290 && days[5].events.count == 1)
+    #expect(days[5].intake == 290 && days[5].hasMeal && !days[5].hasTraining)
     #expect(days[5].hasEnergyReading)
-    #expect(days[6].events.isEmpty)
+    #expect(!days[6].hasMeal && !days[6].hasTraining)
     #expect(days[4].intake == nil && days[4].water == nil)
 }
 
@@ -42,7 +43,8 @@ import Testing
         SavedSet(draft: draft, confirmedReps: $0 * 8, revision: $0, restUntil: nil)
     }
     let diary = HealthDiary(today: date, session: session, records: records)
-    #expect(diary.day(date).events.map(\.value) == ["16 次"])
+    #expect(diary.day(date).hasTraining && !diary.day(date).hasMeal)
+    #expect(diary.report(date).movements.map(\.reps) == [16])
     #expect(diary.day(date).energy == nil)
     #expect(diary.series(90, ending: date).count == 90)
 }

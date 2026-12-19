@@ -38,6 +38,8 @@ import XCTest
         name.tap()
         app.typeText("Pear")
         app.buttons["confirmMeal"].tap()
+        XCTAssertTrue(app.staticTexts["暂无训练记录"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pear")).firstMatch.exists)
         let food = app.buttons["healthNutrition"]
         XCTAssertTrue(food.waitForExistence(timeout: 4))
         XCTAssertEqual(food.value as? String, "暂无读数")
