@@ -8,17 +8,25 @@ private func dayLabel(_ day: Int) -> String {
 struct MealPlanner: View {
     @State var servings: Int
     @Environment(FrontendSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var draft: ScheduledDish?
 
     var body: some View {
         List {
             Section {
                 Stepper("\(servings) 人份", value: $servings, in: PhonePreferences.portionRange)
+                Button {
+                    dismiss()
+                    session.conversation.askMochi("帮我定制今天的安全高蛋白健康餐并写入排餐")
+                } label: {
+                    Label("让墨驰定制健康餐", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("plannerAskMochi")
                 NavigationLink { ShoppingList() } label: {
                     Label("采购清单", systemImage: "basket")
                 }
                 if session.food.canUndoPlan {
-                    Button("撤销上次排餐") { session.food.undoSchedule() }
+                    Button("撤销上次排餐") { session.undoMealScheduleAndSync() }
                 }
             }
             if session.food.choices().isEmpty {
@@ -47,7 +55,7 @@ struct MealPlanner: View {
                         }
                         .buttonStyle(.plain)
                         .swipeActions {
-                            Button("移除", role: .destructive) { session.food.unschedule(meal.id) }
+                            Button("移除", role: .destructive) { session.unscheduleMealAndSync(meal.id) }
                         }
                     }
                     if let first = session.food.choices(for: session.food.selectedSlot).first ?? session.food.choices().first {
@@ -60,6 +68,7 @@ struct MealPlanner: View {
             }
         }
         .navigationTitle("一周排餐")
+        .task { await session.reloadMealsFromNutritionStore() }
         .sheet(item: $draft) { meal in ScheduleForm(plan: meal) {} }
     }
 }
@@ -96,7 +105,7 @@ struct ScheduleForm: View {
                 }
                 if let existing {
                     Button("移除这餐", role: .destructive) {
-                        session.food.unschedule(existing.id)
+                        session.unscheduleMealAndSync(existing.id)
                         dismiss()
                     }
                 }
@@ -107,7 +116,7 @@ struct ScheduleForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(existing == nil ? "保存" : "替换") {
-                        session.food.schedule(plan)
+                        session.scheduleMealAndSync(plan)
                         saved()
                         dismiss()
                     }

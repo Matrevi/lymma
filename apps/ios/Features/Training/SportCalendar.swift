@@ -1,4 +1,5 @@
 import Foundation
+import TrainingCore
 
 enum SportDates {
     static var calendar: Calendar {
@@ -95,6 +96,64 @@ extension DayPlan {
     init(focus: TrainingFocus) {
         self.init(title: focus.rawValue + "训练", entries: focus.exercises.map { PlanEntry(exercise: $0) })
     }
+
+    init(calendarPlan: CalendarDayPlan) {
+        if calendarPlan.isRestDay {
+            self.init(title: "", note: calendarPlan.note, entries: [], isRest: true)
+            return
+        }
+        var seen = Set<Exercise>()
+        var entries: [PlanEntry] = []
+        var extraLabels: [String] = []
+        for item in calendarPlan.items {
+            let sets = max(1, min(20, item.targetSets))
+            let reps = max(1, min(100, item.targetRepsMax))
+            if let uiExercise = Exercise.fromCanonicalID(item.exerciseID) {
+                if seen.insert(uiExercise).inserted {
+                    entries.append(PlanEntry(exercise: uiExercise, sets: sets, reps: reps))
+                }
+            } else {
+                let label = ExerciseDisplayName.label(for: item.exerciseID)
+                extraLabels.append("\(label) \(sets)组×\(reps)次")
+            }
+        }
+        var noteLines: [String] = []
+        let trimmedNote = calendarPlan.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedNote.isEmpty { noteLines.append(trimmedNote) }
+        if !extraLabels.isEmpty {
+            noteLines.append("扩展动作：" + extraLabels.joined(separator: "、"))
+        }
+        let rawTitle = calendarPlan.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = (rawTitle.isEmpty && entries.isEmpty) ? "墨驰定制训练" : rawTitle
+        self.init(
+            title: finalTitle,
+            note: noteLines.joined(separator: "\n"),
+            entries: entries,
+            isRest: false
+        )
+    }
+
+    func toCalendarDayPlan(localDate: String) -> CalendarDayPlan? {
+        guard let clean = normalized else { return nil }
+        if clean.isRest {
+            return CalendarDayPlan.restDay(localDate: localDate, note: clean.note)
+        }
+        let items = clean.entries.map { entry in
+            PlanExerciseItem(
+                exerciseID: entry.exercise.canonicalExerciseID,
+                targetSets: entry.sets,
+                targetRepsMin: entry.reps,
+                targetRepsMax: entry.reps
+            )
+        }
+        return CalendarDayPlan(
+            localDate: localDate,
+            title: clean.title,
+            note: clean.note,
+            items: items,
+            isRestDay: false
+        ).normalized()
+    }
 }
 
 /// 日期键是排课当地的公历年月日，跨时区打开不发生前后一天的偏移。
@@ -166,6 +225,36 @@ struct WorkoutSchedule {
         var updated = book
         updated.plans.removeValue(forKey: key)
         updated.removed.insert(key)
+        return commit(updated)
+    }
+
+    func allCalendarDayPlans() -> [CalendarDayPlan] {
+        book.plans.keys.sorted().compactMap { key in
+            book.plans[key]?.toCalendarDayPlan(localDate: key)
+        }
+    }
+
+    /// 将 `LocalPlanStore` 的日历排课账本合并进当前 UI 排课视图并同步落盘，供健康日历实时刷新。
+    @discardableResult
+    mutating func merge(book remote: WorkoutScheduleBook) -> Bool {
+        guard !unreadable else { return false }
+        var updated = book
+        var changed = false
+        for dateKey in remote.removedDates {
+            if updated.plans.removeValue(forKey: dateKey) != nil || updated.removed.insert(dateKey).inserted {
+                changed = true
+            }
+        }
+        for (dateKey, calendarPlan) in remote.plans {
+            let mapped = DayPlan(calendarPlan: calendarPlan)
+            guard let clean = mapped.normalized else { continue }
+            if updated.plans[dateKey] != clean || updated.removed.contains(dateKey) {
+                updated.plans[dateKey] = clean
+                updated.removed.remove(dateKey)
+                changed = true
+            }
+        }
+        guard changed else { return true }
         return commit(updated)
     }
 

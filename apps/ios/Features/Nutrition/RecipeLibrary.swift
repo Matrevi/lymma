@@ -39,6 +39,7 @@ struct MealFilters: View {
         }
         .navigationTitle("饮食筛选")
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { session.syncFoodFiltersToNutritionStore() }
     }
 }
 

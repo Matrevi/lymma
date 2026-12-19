@@ -83,6 +83,8 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
 enum DecisionCardKind: String, Codable, Sendable, Equatable {
     case planDiff = "plan_diff"
     case cartEdit = "cart_edit"
+    case calendarPlan = "calendar_plan"
+    case mealPlan = "meal_plan"
     case mealSwap = "meal_swap"
     case deloadSuggestion = "deload_suggestion"
     case proactiveCheck = "proactive_check"
@@ -101,11 +103,11 @@ enum DecisionCardStatus: String, Codable, Sendable, Equatable {
 /// 餐食替换草案载荷（必须通过本机 `DietaryPreferences` 过敏原二次硬过滤）。
 struct AgentMealSwapDraft: Sendable, Codable, Equatable {
     let localDate: String
-    let slot: MealSlot
+    let slot: TrainingCore.MealSlot
     let recipeID: String
     let servings: Double
 
-    init(localDate: String, slot: MealSlot, recipeID: String, servings: Double = 1.0) {
+    init(localDate: String, slot: TrainingCore.MealSlot, recipeID: String, servings: Double = 1.0) {
         self.localDate = localDate
         self.slot = slot
         self.recipeID = recipeID
@@ -126,7 +128,10 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
     let idempotencyKey: String
     let expectedPlanRevision: Int?
     let expectedCartRevision: Int?
+    let expectedCalendarRevision: Int?
     let operations: [PlanOperation]
+    let calendarPlans: [CalendarDayPlan]
+    let mealPlans: [AgentMealSwapDraft]
     let mealSwap: AgentMealSwapDraft?
     let createdAt: Date
     let expiresAt: Date?
@@ -144,7 +149,10 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         idempotencyKey: String = UUID().uuidString,
         expectedPlanRevision: Int? = nil,
         expectedCartRevision: Int? = nil,
+        expectedCalendarRevision: Int? = nil,
         operations: [PlanOperation] = [],
+        calendarPlans: [CalendarDayPlan] = [],
+        mealPlans: [AgentMealSwapDraft] = [],
         mealSwap: AgentMealSwapDraft? = nil,
         createdAt: Date = .now,
         expiresAt: Date? = nil,
@@ -161,11 +169,43 @@ struct AgentDecisionCard: Identifiable, Sendable, Codable, Equatable {
         self.idempotencyKey = idempotencyKey
         self.expectedPlanRevision = expectedPlanRevision
         self.expectedCartRevision = expectedCartRevision
+        self.expectedCalendarRevision = expectedCalendarRevision
         self.operations = operations
+        self.calendarPlans = calendarPlans
+        self.mealPlans = mealPlans
         self.mealSwap = mealSwap
         self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.status = status
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, accountKey, runID, kind, sourceMode, title, rationale, actionLabel
+        case idempotencyKey, expectedPlanRevision, expectedCartRevision, expectedCalendarRevision
+        case operations, calendarPlans, mealPlans, mealSwap, createdAt, expiresAt, status
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        accountKey = try c.decode(String.self, forKey: .accountKey)
+        runID = try c.decodeIfPresent(String.self, forKey: .runID)
+        kind = try c.decode(DecisionCardKind.self, forKey: .kind)
+        sourceMode = try c.decode(AgentSourceMode.self, forKey: .sourceMode)
+        title = try c.decode(String.self, forKey: .title)
+        rationale = try c.decode(String.self, forKey: .rationale)
+        actionLabel = try c.decode(String.self, forKey: .actionLabel)
+        idempotencyKey = try c.decode(String.self, forKey: .idempotencyKey)
+        expectedPlanRevision = try c.decodeIfPresent(Int.self, forKey: .expectedPlanRevision)
+        expectedCartRevision = try c.decodeIfPresent(Int.self, forKey: .expectedCartRevision)
+        expectedCalendarRevision = try c.decodeIfPresent(Int.self, forKey: .expectedCalendarRevision)
+        operations = try c.decodeIfPresent([PlanOperation].self, forKey: .operations) ?? []
+        calendarPlans = try c.decodeIfPresent([CalendarDayPlan].self, forKey: .calendarPlans) ?? []
+        mealPlans = try c.decodeIfPresent([AgentMealSwapDraft].self, forKey: .mealPlans) ?? []
+        mealSwap = try c.decodeIfPresent(AgentMealSwapDraft.self, forKey: .mealSwap)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
+        status = try c.decode(DecisionCardStatus.self, forKey: .status)
     }
 }
 
@@ -347,22 +387,78 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
     let equipmentEnvironment: EquipmentEnvironment
     let avoidZones: [String]
     let recent7dMuscleSets: [String: Int]
+    let recent30dMuscleSets: [String: Int]
+    let undertrainedZones: [String]
+    let plateauStatus: String
+    let calorieBalanceBand: String
     let highLoadZones48h: [String]
     let activeTrainingDaysLast7: Int
     let weeklyPlanRevision: Int
     let cartRevision: Int
+    let calendarScheduleRevision: Int
     let cartExerciseIDs: [String]
     let allowedExerciseIDs: [String]
     let safeCandidateRecipeIDs: [String]
     let excludedAllergens: [String]
     let localDate: String
     let localHour: Int
+    let localWeekday: Int
+
+    init(
+        goal: FitnessGoal,
+        daysPerWeek: Int,
+        experience: TrainingExperience,
+        equipmentEnvironment: EquipmentEnvironment,
+        avoidZones: [String],
+        recent7dMuscleSets: [String: Int],
+        recent30dMuscleSets: [String: Int] = [:],
+        undertrainedZones: [String] = [],
+        plateauStatus: String = FatLossPlateauStatus.insufficientData.rawValue,
+        calorieBalanceBand: String = CalorieBalanceBand.unknown.rawValue,
+        highLoadZones48h: [String],
+        activeTrainingDaysLast7: Int,
+        weeklyPlanRevision: Int,
+        cartRevision: Int,
+        calendarScheduleRevision: Int = 0,
+        cartExerciseIDs: [String],
+        allowedExerciseIDs: [String],
+        safeCandidateRecipeIDs: [String],
+        excludedAllergens: [String],
+        localDate: String,
+        localHour: Int,
+        localWeekday: Int = 1
+    ) {
+        self.goal = goal
+        self.daysPerWeek = daysPerWeek
+        self.experience = experience
+        self.equipmentEnvironment = equipmentEnvironment
+        self.avoidZones = avoidZones
+        self.recent7dMuscleSets = recent7dMuscleSets
+        self.recent30dMuscleSets = recent30dMuscleSets
+        self.undertrainedZones = undertrainedZones
+        self.plateauStatus = plateauStatus
+        self.calorieBalanceBand = calorieBalanceBand
+        self.highLoadZones48h = highLoadZones48h
+        self.activeTrainingDaysLast7 = activeTrainingDaysLast7
+        self.weeklyPlanRevision = weeklyPlanRevision
+        self.cartRevision = cartRevision
+        self.calendarScheduleRevision = calendarScheduleRevision
+        self.cartExerciseIDs = cartExerciseIDs
+        self.allowedExerciseIDs = allowedExerciseIDs
+        self.safeCandidateRecipeIDs = safeCandidateRecipeIDs
+        self.excludedAllergens = excludedAllergens
+        self.localDate = localDate
+        self.localHour = localHour
+        self.localWeekday = localWeekday
+    }
 }
 
 /// 决策卡在端侧执行后的提交结果。
 enum DecisionCardApplyOutcome: Sendable, Equatable {
     case appliedWeeklyPlan(WeeklyPlan)
     case appliedWorkoutCart(WorkoutCart)
+    case appliedCalendarSchedule(WorkoutScheduleBook)
+    case appliedMealPlan([PlannedMealSlot])
     case appliedMealSwap(PlannedMealSlot)
     case acknowledgedOnly
 }

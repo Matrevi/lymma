@@ -1,4 +1,5 @@
 import SwiftUI
+import TrainingCore
 
 enum TrainingDates {
     static func homeLabel(_ day: Date, timeZone: TimeZone = .autoupdatingCurrent) -> String {
@@ -132,6 +133,22 @@ enum Exercise: String, CaseIterable, Identifiable, Codable {
             return matches && (key.isEmpty || (item.title + item.detail + item.equipment).contains(key))
         }
     }
+
+    var canonicalExerciseID: String {
+        ExerciseCatalog.frontendExerciseIDMap[rawValue] ?? rawValue
+    }
+
+    static func fromCanonicalID(_ exerciseID: String) -> Exercise? {
+        let trimmed = exerciseID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let direct = Exercise(rawValue: trimmed) {
+            return direct
+        }
+        let canonical = FreeExerciseCatalog.canonicalJournalID(for: trimmed)?.id ?? trimmed
+        if let pair = ExerciseCatalog.frontendExerciseIDMap.first(where: { $0.value == canonical }) {
+            return Exercise(rawValue: pair.key)
+        }
+        return nil
+    }
 }
 
 struct PlanEntry: Identifiable, Hashable, Codable {
@@ -169,6 +186,8 @@ struct WorkoutCart {
 final class FrontendSession {
     let conversation: MochiConversation
     private let defaults: UserDefaults?
+    @ObservationIgnored private let planStore: (any PhonePlanStore)?
+    @ObservationIgnored private let nutritionStore: (any PhoneNutritionStore)?
     let previewContent: Bool
     private(set) var hasGoals: Bool
     private(set) var hasWaterPlan: Bool
@@ -179,6 +198,8 @@ final class FrontendSession {
         didSet { preferences.save(to: defaults) }
     }
     var food: MealDiary
+    /// 首页与墨驰讨论减脂平台期后保留的最新分析摘要（供「健康 -> 趋势」平台期曲线卡展示）。
+    var aiPlateauAnalysisNote: String?
     /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
     var healthDate: Date?
     var excludeSoy: Bool {
@@ -193,7 +214,9 @@ final class FrontendSession {
         defaults: UserDefaults? = nil,
         previewContent: Bool = false,
         conversationFolder: URL? = nil,
-        personalAgent: (any PhonePersonalAgent)? = nil
+        personalAgent: (any PhonePersonalAgent)? = nil,
+        planStore: (any PhonePlanStore)? = nil,
+        nutritionStore: (any PhoneNutritionStore)? = nil
     ) {
         conversation = MochiConversation(
             folder: conversationFolder,
@@ -201,6 +224,8 @@ final class FrontendSession {
             agent: previewContent ? nil : personalAgent
         )
         self.defaults = defaults
+        self.planStore = previewContent ? nil : planStore
+        self.nutritionStore = previewContent ? nil : nutritionStore
         self.previewContent = previewContent
         communityChat = CommunityChatStore(previewContent: previewContent)
         followedAuthors = previewContent ? [.ye, .ji, .chen] : []
@@ -217,6 +242,44 @@ final class FrontendSession {
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
             goals = saved
             hasGoals = true
+        }
+        conversation.onCardProposed = { [weak self] card in
+            guard let self else { return }
+            if card.kind == .mealPlan || card.kind == .mealSwap {
+                let drafts = card.mealPlans.isEmpty ? (card.mealSwap.map { [$0] } ?? []) : card.mealPlans
+                if !drafts.isEmpty {
+                    self.food.setAIRecommendedMeals(from: drafts)
+                }
+            }
+        }
+        conversation.onPlateauDiscussed = { [weak self] note in
+            self?.aiPlateauAnalysisNote = note
+        }
+        conversation.onCardApplied = { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .appliedCalendarSchedule(let book):
+                self.applyCalendarBook(book)
+            case .appliedWorkoutCart(let coreCart):
+                self.applyWorkoutCart(coreCart)
+            case .appliedMealPlan(let meals):
+                self.applyPlannedMeals(meals)
+            case .appliedMealSwap(let meal):
+                self.applyPlannedMeals([meal])
+            default:
+                break
+            }
+        }
+        if !previewContent, planStore != nil {
+            Task { [weak self] in
+                await self?.reloadCalendarFromPlanStore()
+                await self?.reloadCartFromPlanStore()
+            }
+        }
+        if !previewContent, nutritionStore != nil {
+            Task { [weak self] in
+                await self?.reloadMealsFromNutritionStore()
+            }
         }
     }
 
@@ -262,8 +325,213 @@ final class FrontendSession {
         dayPlan(date, focus: focus)?.entries ?? []
     }
 
-    func saveSchedule(_ changes: [Date: DayPlan]) -> Bool { schedule.save(changes) }
-    func clearDay(_ date: Date) -> Bool { schedule.clear(date) }
+    func applyCalendarBook(_ book: WorkoutScheduleBook) {
+        _ = schedule.merge(book: book)
+    }
+
+    func reloadCalendarFromPlanStore() async {
+        guard !previewContent, let planStore else { return }
+        guard let book = try? await planStore.calendarSchedule() else { return }
+        if book.revision == 0 && book.plans.isEmpty && book.removedDates.isEmpty {
+            let legacy = schedule.allCalendarDayPlans()
+            if !legacy.isEmpty {
+                _ = try? await planStore.saveCalendarPlans(legacy)
+            }
+            return
+        }
+        _ = schedule.merge(book: book)
+    }
+
+    func saveSchedule(_ changes: [Date: DayPlan]) -> Bool {
+        let saved = schedule.save(changes)
+        if saved, !previewContent, let planStore {
+            let calendarPlans = changes.compactMap { date, plan in
+                plan.toCalendarDayPlan(localDate: SportDates.key(date))
+            }
+            if !calendarPlans.isEmpty {
+                Task { _ = try? await planStore.saveCalendarPlans(calendarPlans) }
+            }
+        }
+        return saved
+    }
+
+    func clearDay(_ date: Date) -> Bool {
+        let cleared = schedule.clear(date)
+        if cleared, !previewContent, let planStore {
+            let key = SportDates.key(date)
+            Task { _ = try? await planStore.clearCalendarPlan(for: key) }
+        }
+        return cleared
+    }
+
+    // MARK: - 训练计划车双向同步（LocalPlanStore <-> WorkoutCart）
+
+    func applyWorkoutCart(_ coreCart: TrainingCore.WorkoutCart) {
+        var seen = Set<Exercise>()
+        var mapped: [PlanEntry] = []
+        for item in coreCart.items {
+            guard let uiExercise = Exercise.fromCanonicalID(item.exerciseID),
+                  seen.insert(uiExercise).inserted else { continue }
+            let sets = max(1, min(20, item.targetSets))
+            let reps = max(1, min(100, item.targetRepsMax))
+            mapped.append(PlanEntry(exercise: uiExercise, sets: sets, reps: reps))
+        }
+        cart.entries = mapped
+    }
+
+    func reloadCartFromPlanStore() async {
+        guard !previewContent, let planStore else { return }
+        guard let coreCart = try? await planStore.cart() else { return }
+        if !coreCart.items.isEmpty {
+            applyWorkoutCart(coreCart)
+        }
+    }
+
+    func syncCartToPlanStore() {
+        guard !previewContent, let planStore else { return }
+        let items = cart.entries.map { entry in
+            PlanExerciseItem(
+                exerciseID: entry.exercise.canonicalExerciseID,
+                targetSets: max(1, min(WorkoutPlanEngine.maxSafeSetsPerExercise, entry.sets)),
+                targetRepsMin: entry.reps,
+                targetRepsMax: entry.reps
+            )
+        }
+        Task {
+            _ = try? await planStore.replaceCartItems(items)
+        }
+    }
+
+    // MARK: - 排餐、饮食记录、热量目标与筛选双向同步（LocalNutritionStore <-> MealDiary）
+
+    func applyPlannedMeals(_ slots: [PlannedMealSlot], today: Date = .now) {
+        food.merge(plannedMeals: slots, today: today, replaceWindow: false)
+    }
+
+    func reloadMealsFromNutritionStore(today: Date = .now) async {
+        guard !previewContent, let nutritionStore else { return }
+        if let prefs = try? await nutritionStore.preferences() {
+            food.filters.apply(prefs)
+        }
+        if let savedGoal = try? await nutritionStore.dailyCalorieGoal() {
+            food.goal = savedGoal
+        }
+        let todayKey = SportDates.key(today)
+        if let savedEntries = try? await nutritionStore.foodEntries(for: todayKey), !savedEntries.isEmpty {
+            food.merge(foodEntries: savedEntries, today: today)
+        }
+        if let planned = try? await nutritionStore.plannedMeals(), !planned.isEmpty {
+            food.merge(plannedMeals: planned, today: today, replaceWindow: true)
+        }
+    }
+
+    func setCalorieGoalAndSync(_ goal: Int?) {
+        food.goal = goal
+        guard !previewContent, let nutritionStore else { return }
+        Task {
+            try? await nutritionStore.setDailyCalorieGoal(goal)
+        }
+    }
+
+    func saveMealEntryAndSync(_ entry: MealEntry) {
+        food.save(entry)
+        guard !previewContent, let nutritionStore else { return }
+        let localDate = SportDates.key(entry.recordedAt)
+        let coreSlot = entry.slot.coreSlot
+        let title = entry.title
+        let recipeID = entry.dish?.id
+        let grams = entry.grams
+        let baseWeight = entry.baseWeight
+        let macros = OptionalNutritionMacros(
+            proteinGrams: entry.base.protein,
+            carbsGrams: entry.base.carbs,
+            fatGrams: entry.base.fat,
+            kcal: entry.base.kcal
+        )
+        let photoData = entry.photos.map(\.data)
+        Task {
+            let existingRev = (try? await nutritionStore.foodEntries(for: localDate))?
+                .first(where: { $0.id == entry.id })?.revision ?? 0
+            _ = try? await nutritionStore.confirmFlexibleFoodEntry(
+                id: entry.id,
+                localDate: localDate,
+                slot: coreSlot,
+                title: title,
+                recipeID: recipeID,
+                grams: grams,
+                baseWeightGrams: baseWeight,
+                macros: macros,
+                photoDataList: photoData,
+                expectedRevision: existingRev
+            )
+        }
+    }
+
+    func removeMealEntryAndSync(_ entry: MealEntry) {
+        food.remove(entry.id)
+        guard !previewContent, let nutritionStore else { return }
+        let localDate = SportDates.key(entry.recordedAt)
+        Task {
+            let existingRev = (try? await nutritionStore.foodEntries(for: localDate))?
+                .first(where: { $0.id == entry.id })?.revision ?? 1
+            try? await nutritionStore.deleteFoodEntry(id: entry.id, expectedRevision: existingRev)
+        }
+    }
+
+    func undoMealScheduleAndSync(today: Date = .now) {
+        food.undoSchedule()
+        guard !previewContent, let nutritionStore else { return }
+        Task {
+            _ = try? await nutritionStore.undoLastPlanChange()
+            await reloadMealsFromNutritionStore(today: today)
+        }
+    }
+
+    func scheduleMealAndSync(_ plan: ScheduledDish, today: Date = .now) {
+        food.schedule(plan)
+        guard !previewContent, let nutritionStore,
+              let date = SportDates.calendar.date(byAdding: .day, value: plan.day, to: SportDates.calendar.startOfDay(for: today)) else {
+            return
+        }
+        let localDate = SportDates.key(date)
+        let coreSlot = plan.slot.coreSlot
+        let recipeID = plan.dish.id
+        let servings = Double(plan.servings)
+        Task {
+            _ = try? await nutritionStore.schedulePlannedMeal(
+                localDate: localDate,
+                slot: coreSlot,
+                recipeID: recipeID,
+                servings: servings
+            )
+        }
+    }
+
+    func unscheduleMealAndSync(_ id: ScheduledDish.ID, today: Date = .now) {
+        let existing = food.plans.first(where: { $0.id == id })
+        food.unschedule(id)
+        guard !previewContent, let nutritionStore, let existing,
+              let date = SportDates.calendar.date(byAdding: .day, value: existing.day, to: SportDates.calendar.startOfDay(for: today)) else {
+            return
+        }
+        let localDate = SportDates.key(date)
+        let coreSlot = existing.slot.coreSlot
+        Task {
+            if let all = try? await nutritionStore.plannedMeals() {
+                for row in all where row.localDate == localDate && row.slot == coreSlot {
+                    try? await nutritionStore.removePlannedMeal(id: row.id)
+                }
+            }
+        }
+    }
+
+    func syncFoodFiltersToNutritionStore() {
+        guard !previewContent, let nutritionStore else { return }
+        let prefs = food.filters.dietaryPreferences
+        Task {
+            try? await nutritionStore.updatePreferences(prefs)
+        }
+    }
 }
 
 enum PhoneRoute: Hashable {

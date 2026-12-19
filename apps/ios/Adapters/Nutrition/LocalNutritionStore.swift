@@ -7,7 +7,7 @@ struct FoodEntryRecord: Identifiable, Sendable, Codable, Equatable {
 
     let id: UUID
     let localDate: String // YYYY-MM-DD
-    let slot: MealSlot
+    let slot: TrainingCore.MealSlot
     let title: String
     let recipeID: String?
     let optionalBaseMacros: OptionalNutritionMacros
@@ -26,7 +26,7 @@ struct FoodEntryRecord: Identifiable, Sendable, Codable, Equatable {
     init(
         id: UUID,
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String?,
         baseMacros: NutritionMacros,
@@ -52,7 +52,7 @@ struct FoodEntryRecord: Identifiable, Sendable, Codable, Equatable {
     init(
         id: UUID,
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String?,
         optionalBaseMacros: OptionalNutritionMacros,
@@ -79,7 +79,7 @@ struct FoodEntryRecord: Identifiable, Sendable, Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         localDate = try container.decode(String.self, forKey: .localDate)
-        slot = try container.decode(MealSlot.self, forKey: .slot)
+        slot = try container.decode(TrainingCore.MealSlot.self, forKey: .slot)
         title = try container.decode(String.self, forKey: .title)
         recipeID = try container.decodeIfPresent(String.self, forKey: .recipeID)
         if let opt = try container.decodeIfPresent(OptionalNutritionMacros.self, forKey: .optionalBaseMacros) {
@@ -145,7 +145,7 @@ struct WaterEntryRecord: Identifiable, Sendable, Codable, Equatable {
 struct PlannedMealSlot: Identifiable, Sendable, Codable, Equatable {
     let id: UUID
     let localDate: String
-    let slot: MealSlot
+    let slot: TrainingCore.MealSlot
     let recipeID: String
     let servings: Double
 }
@@ -300,13 +300,13 @@ actor LocalNutritionStore: PhoneNutritionStore {
     }
 
     /// 结合已保存偏好筛选指定餐次候选菜谱。
-    func recommendRecipes(for slot: MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> [RecipeDefinition] {
+    func recommendRecipes(for slot: TrainingCore.MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> [RecipeDefinition] {
         let prefs = try read().preferences
         return NutritionEngine.recommendRecipes(slot: slot, preferences: prefs, goal: goal)
     }
 
     /// 供 v3 饮食页消费的确定性分时推荐（无安全匹配返回 `nil`）。
-    func dailyRecommendation(for slot: MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> RecipeDefinition? {
+    func dailyRecommendation(for slot: TrainingCore.MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> RecipeDefinition? {
         let prefs = try read().preferences
         return NutritionEngine.dailyRecommendation(slot: slot, preferences: prefs, goal: goal)
     }
@@ -322,7 +322,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
     func confirmFoodEntry(
         id: UUID = UUID(),
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String? = nil,
         baseMacros: NutritionMacros,
@@ -361,7 +361,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
     func confirmFlexibleFoodEntry(
         id: UUID = UUID(),
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String? = nil,
         grams: Int = 100,
@@ -551,7 +551,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
 
     func schedulePlannedMeal(
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         recipeID: String,
         servings: Double = 1.0
     ) throws(TrainingFailure) -> PlannedMealSlot {
@@ -642,7 +642,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
     private func upsertFoodEntry(
         id: UUID,
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String?,
         optionalBaseMacros: OptionalNutritionMacros,

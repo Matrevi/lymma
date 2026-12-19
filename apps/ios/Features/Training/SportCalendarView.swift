@@ -63,7 +63,13 @@ struct SportCalendarView: View {
             .background(Palette.homeCanvas.ignoresSafeArea())
             .navigationTitle("健康日历")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        session.conversation.askMochi("帮我把本周训练排进健康日历")
+                    } label: {
+                        Label("墨驰排期", systemImage: "sparkles")
+                    }
+                    .accessibilityIdentifier("calendarAskMochi")
                     Button("今天") {
                         select(today)
                         proxy.scrollTo("monthHeader", anchor: .top)
@@ -88,6 +94,10 @@ struct SportCalendarView: View {
         }
         .sheet(isPresented: $proposing) {
             WeekProposalView(date: selection, today: today, focus: focus, goals: session.goals)
+        }
+        .task {
+            await session.reloadCalendarFromPlanStore()
+            await session.reloadMealsFromNutritionStore(today: today)
         }
         .sensoryFeedback(.selection, trigger: selection) { _, _ in session.preferences.haptics }
     }

@@ -12,14 +12,14 @@ protocol PhoneNutritionStore: Sendable {
     func hydrationPlan() async throws(TrainingFailure) -> HydrationPlanRecord?
     func saveHydrationPlan(_ plan: HydrationPlanRecord?) async throws(TrainingFailure)
 
-    func recommendRecipes(for slot: MealSlot, goal: FitnessGoal?) async throws(TrainingFailure) -> [RecipeDefinition]
-    func dailyRecommendation(for slot: MealSlot, goal: FitnessGoal?) async throws(TrainingFailure) -> RecipeDefinition?
+    func recommendRecipes(for slot: TrainingCore.MealSlot, goal: FitnessGoal?) async throws(TrainingFailure) -> [RecipeDefinition]
+    func dailyRecommendation(for slot: TrainingCore.MealSlot, goal: FitnessGoal?) async throws(TrainingFailure) -> RecipeDefinition?
 
     func foodEntries(for localDate: String) async throws(TrainingFailure) -> [FoodEntryRecord]
     func confirmFoodEntry(
         id: UUID,
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String?,
         baseMacros: NutritionMacros,
@@ -29,7 +29,7 @@ protocol PhoneNutritionStore: Sendable {
     func confirmFlexibleFoodEntry(
         id: UUID,
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         title: String,
         recipeID: String?,
         grams: Int,
@@ -53,7 +53,7 @@ protocol PhoneNutritionStore: Sendable {
     func plannedMeals() async throws(TrainingFailure) -> [PlannedMealSlot]
     func schedulePlannedMeal(
         localDate: String,
-        slot: MealSlot,
+        slot: TrainingCore.MealSlot,
         recipeID: String,
         servings: Double
     ) async throws(TrainingFailure) -> PlannedMealSlot

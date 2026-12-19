@@ -44,6 +44,13 @@ struct HealthDashboard: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("趋势").font(.title3.bold())
+                            if session.aiPlateauAnalysisNote != nil {
+                                Text("含平台期曲线")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.orange)
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.14), in: Capsule())
+                            }
                             Spacer()
                             Text("近 7 天").font(.subheadline).foregroundStyle(Palette.muted)
                             Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))

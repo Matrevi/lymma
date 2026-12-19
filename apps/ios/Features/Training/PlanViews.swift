@@ -21,11 +21,20 @@ struct CartView: View {
                         ExerciseLabel(exercise: item.exercise, detail: "\(item.sets) 组 × \(item.reps) 次")
                     }
                 }
-                .onMove { session.cart.entries.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { session.cart.entries.remove(atOffsets: $0) }
+                .onMove {
+                    session.cart.entries.move(fromOffsets: $0, toOffset: $1)
+                    session.syncCartToPlanStore()
+                }
+                .onDelete {
+                    session.cart.entries.remove(atOffsets: $0)
+                    session.syncCartToPlanStore()
+                }
                 Menu {
                     ForEach(Exercise.allCases) { exercise in
-                        Button(exercise.title) { session.cart.add(exercise) }
+                        Button(exercise.title) {
+                            session.cart.add(exercise)
+                            session.syncCartToPlanStore()
+                        }
                             .disabled(session.cart.entries.contains { $0.exercise == exercise })
                     }
                 } label: { Label("添加动作", systemImage: "plus") }
@@ -37,7 +46,10 @@ struct CartView: View {
             if session.cart.suggestsPressFirst && !ignored {
                 Section("计划建议") {
                     Text("弯举在卧推之前。建议先练卧推，再做弯举。")
-                    Button("采纳") { session.cart.prioritizePress() }
+                    Button("采纳") {
+                        session.cart.prioritizePress()
+                        session.syncCartToPlanStore()
+                    }
                         .accessibilityIdentifier("acceptOrder")
                     Button("忽略") { ignored = true }
                 }
@@ -57,6 +69,8 @@ struct CartView: View {
         }
         .navigationTitle("训练计划车")
         .toolbar { EditButton() }
+        .task { await session.reloadCartFromPlanStore() }
+        .onDisappear { session.syncCartToPlanStore() }
         .confirmationDialog("替换这一天的计划？", isPresented: $confirmReplacement, titleVisibility: .visible) {
             Button("替换计划") { save() }
             Button("取消", role: .cancel) {}

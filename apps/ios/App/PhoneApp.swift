@@ -138,7 +138,9 @@ enum PhoneData {
             return PhoneContent(journal: runtime.journal,
                                 session: FrontendSession(defaults: preferences,
                                                          conversationFolder: folder,
-                                                         personalAgent: runtime.personalAgent),
+                                                         personalAgent: runtime.personalAgent,
+                                                         planStore: runtime.planStore,
+                                                         nutritionStore: runtime.nutritionStore),
                                 space: PersonalSpace(directory: folder.appending(path: "Profile")),
                                 runtime: runtime)
         #if DEBUG

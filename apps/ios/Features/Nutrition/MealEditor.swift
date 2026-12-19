@@ -20,7 +20,7 @@ struct IntakeGoalEditor: View {
                 }
                 if !input.isEmpty && (goal ?? 0) <= 0 { Text("请输入正整数").foregroundStyle(.red) }
                 Button("清除目标") {
-                    session.food.goal = nil
+                    session.setCalorieGoalAndSync(nil)
                     dismiss()
                 }
             }
@@ -29,7 +29,7 @@ struct IntakeGoalEditor: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成") {
-                    session.food.goal = goal
+                    session.setCalorieGoalAndSync(goal)
                     dismiss()
                 }
                 .disabled((goal ?? 0) <= 0 || input.count > 6)
@@ -221,7 +221,7 @@ struct MealEditor: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", systemImage: "checkmark") {
                     guard let checked else { return }
-                    session.food.save(checked)
+                    session.saveMealEntryAndSync(checked)
                     finish()
                 }
                 .buttonStyle(.borderedProminent)
@@ -233,7 +233,7 @@ struct MealEditor: View {
         }
         .alert("删除这条餐食记录？", isPresented: $deleting) {
             Button("删除", role: .destructive) {
-                session.food.remove(entry.id)
+                session.removeMealEntryAndSync(entry)
                 finish()
             }
             Button("取消", role: .cancel) {}

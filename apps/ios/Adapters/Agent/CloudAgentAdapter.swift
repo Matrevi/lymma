@@ -123,6 +123,30 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         let reason: String?
     }
 
+    private struct WireCalendarItem: Decodable {
+        let exerciseId: String
+        let targetSets: Int?
+        let targetRepsMin: Int?
+        let targetRepsMax: Int?
+        let targetReps: Int?
+    }
+
+    private struct WireCalendarDay: Decodable {
+        let localDate: String
+        let title: String?
+        let note: String?
+        let isRestDay: Bool?
+        let items: [WireCalendarItem]?
+    }
+
+    private struct WireMealPlanItem: Decodable {
+        let localDate: String
+        let slot: String?
+        let recipeId: String?
+        let recipeID: String?
+        let servings: Double?
+    }
+
     func sendTurn(
         sessionID: String?,
         scene: AgentScene,
@@ -141,8 +165,12 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             let actionLabel: String?
             let sourceMode: String?
             let operations: [WireOp]?
+            let calendarPlans: [WireCalendarDay]?
+            let mealPlans: [WireMealPlanItem]?
+            let mealSwap: WireMealPlanItem?
             let expectedPlanRevision: Int?
             let expectedCartRevision: Int?
+            let expectedCalendarRevision: Int?
             let idempotencyKey: String?
             let expiresAt: String?
         }
@@ -181,19 +209,32 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         let cards: [AgentDecisionCard] = (wire.cards ?? []).compactMap { wc in
             guard let uuid = UUID(uuidString: wc.cardId) else { return nil }
             let ops = Self.mapWireOperations(wc.operations ?? [])
+            let calendarPlans = Self.mapWireCalendarPlans(wc.calendarPlans ?? [])
+            let mealPlans = Self.mapWireMealPlans(wc.mealPlans ?? [])
+            let mealSwap = wc.mealSwap.flatMap { Self.mapWireMealPlans([$0]).first } ?? mealPlans.first
+            let kind = DecisionCardKind(rawValue: wc.kind) ?? .planDiff
+            let fallbackActionLabel: String = switch kind {
+            case .calendarPlan: "确认写入日历"
+            case .mealPlan, .mealSwap: "确认写入排餐"
+            default: "查看计划草案"
+            }
             return AgentDecisionCard(
                 id: uuid,
                 accountKey: accountKey,
                 runID: wc.runId,
-                kind: DecisionCardKind(rawValue: wc.kind) ?? .planDiff,
+                kind: kind,
                 sourceMode: AgentSourceMode(rawValue: wc.sourceMode ?? "") ?? .cloudPersonalized,
                 title: wc.title,
                 rationale: wc.rationale,
-                actionLabel: wc.actionLabel ?? "查看计划草案",
+                actionLabel: wc.actionLabel ?? fallbackActionLabel,
                 idempotencyKey: wc.idempotencyKey ?? "card:\(wc.cardId)",
                 expectedPlanRevision: wc.expectedPlanRevision,
                 expectedCartRevision: wc.expectedCartRevision,
+                expectedCalendarRevision: wc.expectedCalendarRevision,
                 operations: ops,
+                calendarPlans: calendarPlans,
+                mealPlans: mealPlans,
+                mealSwap: mealSwap,
                 expiresAt: wc.expiresAt.flatMap { iso.date(from: $0) }
             )
         }
@@ -359,6 +400,102 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         return result
     }
 
+    private static func mapWireMealPlans(_ wireMeals: [WireMealPlanItem]) -> [AgentMealSwapDraft] {
+        var result: [AgentMealSwapDraft] = []
+        for raw in wireMeals {
+            let rid = (raw.recipeId ?? raw.recipeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rid.isEmpty,
+                  CalendarDayPlan.isValidLocalDateKey(raw.localDate),
+                  let recipe = RecipeSeedCatalog.recipe(for: rid) else { continue }
+            let slot = Self.parseMealSlot(raw.slot) ?? recipe.slot
+            let servings = max(0.5, min(5.0, raw.servings ?? 1.0))
+            result.append(
+                AgentMealSwapDraft(
+                    localDate: raw.localDate,
+                    slot: slot,
+                    recipeID: rid,
+                    servings: servings
+                )
+            )
+        }
+        return result
+    }
+
+    private static func parseMealSlot(_ raw: String?) -> TrainingCore.MealSlot? {
+        guard let raw else { return nil }
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "breakfast", "bf": return .breakfast
+        case "lunch", "lu": return .lunch
+        case "afternoon_refuel", "ar", "snack": return .afternoonRefuel
+        case "dinner", "dn": return .dinner
+        case "late_light_snack", "ls", "late": return .lateLightSnack
+        default: return nil
+        }
+    }
+
+    private static func mapWireCalendarPlans(_ wireDays: [WireCalendarDay]) -> [CalendarDayPlan] {
+        var result: [CalendarDayPlan] = []
+        for day in wireDays {
+            let isRest = day.isRestDay ?? false
+            let items: [PlanExerciseItem] = isRest ? [] : (day.items ?? []).compactMap { raw in
+                guard FreeExerciseCatalog.supportsForJournal(raw.exerciseId) else { return nil }
+                let sets = max(1, min(WorkoutPlanEngine.maxSafeSetsPerExercise, raw.targetSets ?? 3))
+                let repsMax = max(1, min(100, raw.targetRepsMax ?? raw.targetReps ?? 10))
+                let repsMin = max(1, min(repsMax, raw.targetRepsMin ?? max(1, repsMax - 2)))
+                return PlanExerciseItem(
+                    exerciseID: raw.exerciseId,
+                    targetSets: sets,
+                    targetRepsMin: repsMin,
+                    targetRepsMax: repsMax
+                )
+            }
+            let draft = CalendarDayPlan(
+                localDate: day.localDate,
+                title: day.title ?? "",
+                note: day.note ?? "",
+                items: items,
+                isRestDay: isRest
+            )
+            if let clean = draft.normalized() {
+                result.append(clean)
+            }
+        }
+        return result
+    }
+
+    private static func mapWireMealPlans(_ wireMeals: [WireMealPlanItem]) -> [AgentMealSwapDraft] {
+        var result: [AgentMealSwapDraft] = []
+        for raw in wireMeals {
+            let rid = (raw.recipeId ?? raw.recipeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rid.isEmpty,
+                  CalendarDayPlan.isValidLocalDateKey(raw.localDate),
+                  let recipe = RecipeSeedCatalog.recipe(for: rid) else { continue }
+            let slot = Self.parseMealSlot(raw.slot) ?? recipe.slot
+            let servings = max(0.5, min(5.0, raw.servings ?? 1.0))
+            result.append(
+                AgentMealSwapDraft(
+                    localDate: raw.localDate,
+                    slot: slot,
+                    recipeID: rid,
+                    servings: servings
+                )
+            )
+        }
+        return result
+    }
+
+    private static func parseMealSlot(_ raw: String?) -> TrainingCore.MealSlot? {
+        guard let raw else { return nil }
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "breakfast", "bf": return .breakfast
+        case "lunch", "lu": return .lunch
+        case "afternoon_refuel", "ar", "snack": return .afternoonRefuel
+        case "dinner", "dn": return .dinner
+        case "late_light_snack", "ls", "late": return .lateLightSnack
+        default: return nil
+        }
+    }
+
     private func encodeToJSONObject<T: Encodable>(_ value: T) throws -> Any {
         let data = try JSONEncoder().encode(value)
         return try JSONSerialization.jsonObject(with: data)
@@ -433,6 +570,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
     private let store: LocalAgentStore
     private let executor: DecisionCardExecutor
     private let planStore: any PhonePlanStore
+    private let nutritionStore: any PhoneNutritionStore
     private let transport: any AgentRemoteTransport
     private let timeoutSeconds: TimeInterval
     private let now: @Sendable () -> Date
@@ -446,6 +584,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         journal: any PhoneJournal,
         planStore: any PhonePlanStore,
         nutritionStore: any PhoneNutritionStore,
+        bodyMetricsStore: (any PhoneBodyMetricsStore)? = nil,
         store: LocalAgentStore,
         transport: any AgentRemoteTransport = OfflineAgentTransport(),
         timeoutSeconds: TimeInterval = CloudAgentAdapter.defaultTimeoutSeconds,
@@ -453,11 +592,13 @@ actor CloudAgentAdapter: PhonePersonalAgent {
     ) {
         self.accountKey = accountKey
         self.planStore = planStore
+        self.nutritionStore = nutritionStore
         self.store = store
         self.projector = AgentContextProjector(
             journal: journal,
             planStore: planStore,
             nutritionStore: nutritionStore,
+            bodyMetricsStore: bodyMetricsStore,
             now: now
         )
         self.executor = DecisionCardExecutor(
@@ -786,6 +927,22 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                 // 端侧二次校验动作库，屏蔽越界卡片
                 if card.kind == .planDiff || card.kind == .cartEdit || card.kind == .deloadSuggestion {
                     guard (try? WorkoutPlanEngine.validate(card.operations)) != nil else { continue }
+                } else if card.kind == .calendarPlan {
+                    guard !card.calendarPlans.isEmpty,
+                          card.calendarPlans.allSatisfy({ day in
+                              guard let clean = day.normalized() else { return false }
+                              if clean.isRestDay || clean.items.isEmpty { return true }
+                              return (try? WorkoutPlanEngine.validate(clean.items.map { .add(weekday: nil, item: $0) })) != nil
+                          }) else { continue }
+                } else if card.kind == .mealPlan || card.kind == .mealSwap {
+                    let drafts = card.mealPlans.isEmpty ? (card.mealSwap.map { [$0] } ?? []) : card.mealPlans
+                    guard !drafts.isEmpty else { continue }
+                    let safeSet = Set(context.safeCandidateRecipeIDs)
+                    guard drafts.allSatisfy({ draft in
+                        CalendarDayPlan.isValidLocalDateKey(draft.localDate)
+                            && safeSet.contains(draft.recipeID)
+                            && draft.servings >= 0.5 && draft.servings <= 5.0
+                    }) else { continue }
                 }
                 try? await store.upsertCard(card)
                 persistedCards.append(card)
@@ -812,6 +969,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         // 断网 / 4.5 s 超时 / 服务端降级：无缝切回本机 Tier-1 规则引擎
         let (fallbackText, fallbackCards) = await buildLocalTier1Fallback(
             scene: scene,
+            prompt: prompt,
             context: context,
             idempotencyKey: idempotencyKey
         )
@@ -837,16 +995,148 @@ actor CloudAgentAdapter: PhonePersonalAgent {
 
     private func buildLocalTier1Fallback(
         scene: AgentScene,
+        prompt: String,
         context: DesensitizedAgentContext,
         idempotencyKey: String
     ) async -> (String, [AgentDecisionCard]) {
+        let expiry = now().addingTimeInterval(24 * 3600)
+        if Self.wantsPlateauAnalysis(prompt) {
+            let status = FatLossPlateauStatus(rawValue: context.plateauStatus) ?? .insufficientData
+            let band = CalorieBalanceBand(rawValue: context.calorieBalanceBand) ?? .unknown
+            let mealCard = await buildOfflineMealPlanCard(
+                localDate: context.localDate,
+                goal: .fatLoss,
+                context: context,
+                idempotencyKey: idempotencyKey,
+                expiry: expiry
+            )
+            let reply: String
+            switch status {
+            case .suspectedPlateau:
+                let bandTip = (band == .nearMaintenance || band == .surplus)
+                    ? "近期摄入接近维持热量，建议核对烹调用油与主食份量微调约 150–250 大卡。"
+                    : "当前已维持温和缺口，建议每天增加 2000 步日常非运动消耗并调整力量动作刺激。"
+                reply = "本机近 28 天体征分析显示你疑似进入减脂平台期。\(bandTip) 已为你备好高蛋白低脂三餐草案，确认后即可同步到一周排餐。"
+            case .progressing:
+                reply = "本机趋势显示你近两周仍在稳步推进，尚未陷入平台期，保持高蛋白饮食与规律力量训练即可。"
+            case .rebounding:
+                reply = "近期体征均值略有回升波动，常见于高盐外食储水或隐形热量。建议连续 7 天清晰记餐并优先采用高蛋白简洁三餐。"
+            case .insufficientData:
+                reply = "近 28 天体重/体脂记录还不足以判断是否进入平台期（建议至少记录 4 天以上晨重）。先稳住高蛋白三餐与每周训练频率。"
+            }
+            return (reply, mealCard.map { [$0] } ?? [])
+        }
+
+        if Self.wantsWeakMuscleAnalysis(prompt) {
+            let weakZones = context.undertrainedZones.compactMap(AvatarMuscleZone.init(rawValue:))
+            if !weakZones.isEmpty {
+                let labels = weakZones.prefix(3).map(MuscleZoneSetCount.label(for:)).joined(separator: "、")
+                let ops = weakZones.prefix(2).compactMap(Self.suggestedOperation(forWeakZone:))
+                var weakCards: [AgentDecisionCard] = []
+                if !ops.isEmpty {
+                    weakCards.append(
+                        AgentDecisionCard(
+                            accountKey: accountKey,
+                            kind: .cartEdit,
+                            sourceMode: .localTier1,
+                            title: "薄弱肌群补强草案（\(labels)）",
+                            rationale: "根据近 30 天各部位累计组数分布，为练得最少的「\(labels)」补充针对性动作。",
+                            actionLabel: "确认加入计划车",
+                            idempotencyKey: "tier1:\(idempotencyKey):weak",
+                            expectedPlanRevision: context.weeklyPlanRevision,
+                            expectedCartRevision: context.cartRevision,
+                            operations: ops,
+                            createdAt: now(),
+                            expiresAt: expiry
+                        )
+                    )
+                }
+                return ("根据近 30 天肌群组数分布，你目前相对薄弱的部位是「\(labels)」。点击下方卡片可直接把补强动作加入计划车。", weakCards)
+            }
+            return ("近 30 天各主要肌群分布整体均衡，或有效训练组数仍在积累中，继续保持推、拉、腿均衡安排即可。", [])
+        }
+
+        if scene == .nutrition || Self.wantsMealPlan(prompt) {
+            let goal: FitnessGoal = prompt.contains("减脂") ? .fatLoss : (prompt.contains("增肌") ? .muscleGain : context.goal)
+            if let mealCard = await buildOfflineMealPlanCard(
+                localDate: context.localDate,
+                goal: goal,
+                context: context,
+                idempotencyKey: idempotencyKey,
+                expiry: expiry
+            ) {
+                return ("已避开你的排除过敏原，为你定制好今日高蛋白健康餐。点击下方卡片确认后，会立即同步到一周排餐与采购清单。", [mealCard])
+            }
+            return ("当前饮食筛选条件较严格，暂未找到同时匹配的安全菜谱。可在「饮食筛选」调整后再让我排餐。", [])
+        }
+
+        let weekdayMap = Self.parseWeekdayMuscleSchedule(from: prompt)
+        if !weekdayMap.isEmpty {
+            let mappedDays = Self.buildWeekdayMuscleCalendar(
+                startLocalDate: context.localDate,
+                weekdayMap: weekdayMap
+            )
+            if !mappedDays.isEmpty {
+                let summary = weekdayMap.keys.sorted().compactMap { wd -> String? in
+                    guard let focus = weekdayMap[wd] else { return nil }
+                    return "\(Self.weekdayName(wd))\(focus.title)"
+                }.joined(separator: "、")
+                let card = AgentDecisionCard(
+                    accountKey: accountKey,
+                    kind: .calendarPlan,
+                    sourceMode: .localTier1,
+                    title: "按星期肌群排课草案",
+                    rationale: "已按「\(summary)」映射到未来两周对应星期几，确认后立即写入健康日历。",
+                    actionLabel: "确认写入日历",
+                    idempotencyKey: "tier1:\(idempotencyKey):weekday_calendar",
+                    expectedPlanRevision: context.weeklyPlanRevision,
+                    expectedCartRevision: context.cartRevision,
+                    expectedCalendarRevision: context.calendarScheduleRevision,
+                    calendarPlans: mappedDays,
+                    createdAt: now(),
+                    expiresAt: expiry
+                )
+                return ("好，我已识别你的按星期肌群计划（\(summary)）。点击下方卡片确认后，会按对应星期几写入健康页日历。", [card])
+            }
+        }
+
+        if Self.wantsCalendarSchedule(prompt) {
+            let weekDates = Self.upcomingSevenLocalDates(from: context.localDate)
+            let goals = (try? await planStore.trainingGoals()) ?? TrainingGoalsRecord(
+                dailyActiveKcalGoal: 500,
+                weeklyDaysGoal: max(2, min(6, context.daysPerWeek)),
+                splitCycle: TrainingSplitKind.three.stages
+            )
+            if let proposed = try? WorkoutPlanEngine.proposeCalendarWeek(
+                weekDates: weekDates,
+                goals: goals,
+                startingFocus: nil
+            ), !proposed.isEmpty {
+                let calendarCard = AgentDecisionCard(
+                    accountKey: accountKey,
+                    kind: .calendarPlan,
+                    sourceMode: .localTier1,
+                    title: "未来 7 天健康日历排期草案",
+                    rationale: "离线规则引擎按你的每周 \(goals.weeklyDaysGoal) 练目标生成的 7 日分化排课，确认后立即写入并同步健康日历。",
+                    actionLabel: "确认写入日历",
+                    idempotencyKey: "tier1:\(idempotencyKey):calendar",
+                    expectedPlanRevision: context.weeklyPlanRevision,
+                    expectedCartRevision: context.cartRevision,
+                    expectedCalendarRevision: context.calendarScheduleRevision,
+                    calendarPlans: proposed,
+                    createdAt: now(),
+                    expiresAt: expiry
+                )
+                return ("已由本机规则引擎为你排好未来 7 天训练日历。点击下方卡片确认后，会立即同步到健康日历。", [calendarCard])
+            }
+        }
+
         let highLoadZones = Set(context.highLoadZones48h.compactMap(AvatarMuscleZone.init(rawValue:)))
         let suggestions = (try? await planStore.inspectCurrentCart(
             highLoadZones48h: highLoadZones,
             unavailableEquipment: []
         )) ?? []
 
-        let expiry = now().addingTimeInterval(24 * 3600)
         var cards: [AgentDecisionCard] = suggestions.enumerated().map { idx, item in
             AgentDecisionCard(
                 accountKey: accountKey,
@@ -896,6 +1186,239 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             ? "当前处于本机离线模式，你的计划结构整体均衡。告诉我今天想练的部位或时长，我可以继续为你整理草案。"
             : "当前已切回本机规则引擎，为你整理了 \(cards.count) 项可一键确认的训练优化建议。"
         return (text, cards)
+    }
+
+    private func buildOfflineMealPlanCard(
+        localDate: String,
+        goal: FitnessGoal,
+        context: DesensitizedAgentContext,
+        idempotencyKey: String,
+        expiry: Date
+    ) async -> AgentDecisionCard? {
+        var drafts: [AgentMealSwapDraft] = []
+        let slots: [TrainingCore.MealSlot] = [.breakfast, .lunch, .dinner]
+        for slot in slots {
+            let candidates = (try? await nutritionStore.recommendRecipes(for: slot, goal: goal)) ?? []
+            if let picked = candidates.first {
+                drafts.append(
+                    AgentMealSwapDraft(
+                        localDate: localDate,
+                        slot: slot,
+                        recipeID: picked.id,
+                        servings: 1.0
+                    )
+                )
+            }
+        }
+        guard !drafts.isEmpty else { return nil }
+        return AgentDecisionCard(
+            accountKey: accountKey,
+            kind: .mealPlan,
+            sourceMode: .localTier1,
+            title: "今日定制健康餐排餐草案",
+            rationale: "严格通过本机过敏原与纯素过滤的高蛋白食谱组合，确认后同步至一周排餐与采购单。",
+            actionLabel: "确认写入排餐",
+            idempotencyKey: "tier1:\(idempotencyKey):meal",
+            expectedPlanRevision: context.weeklyPlanRevision,
+            expectedCartRevision: context.cartRevision,
+            mealPlans: drafts,
+            mealSwap: drafts.first,
+            createdAt: now(),
+            expiresAt: expiry
+        )
+    }
+
+    private static func wantsMealPlan(_ prompt: String) -> Bool {
+        let lowered = prompt.lowercased()
+        let keywords = ["健康餐", "减脂餐", "增肌餐", "排餐", "餐单", "吃什么", "饮食计划", "换菜", "meal", "diet", "recipe"]
+        return keywords.contains { lowered.contains($0) }
+    }
+
+    private static func wantsPlateauAnalysis(_ prompt: String) -> Bool {
+        let lowered = prompt.lowercased()
+        let keywords = ["平台期", "掉秤慢", "体重不动", "瘦不下来", "卡住", "plateau"]
+        return keywords.contains { lowered.contains($0) }
+    }
+
+    private static func wantsWeakMuscleAnalysis(_ prompt: String) -> Bool {
+        let lowered = prompt.lowercased()
+        let keywords = ["薄弱", "练得少", "短板", "肌群均衡", "哪块", "undertrained", "weak"]
+        return keywords.contains { lowered.contains($0) }
+    }
+
+    private static func suggestedOperation(forWeakZone zone: AvatarMuscleZone) -> PlanOperation? {
+        let spec: (String, Int, Int) = switch zone {
+        case .legs: ("bodyweight-squat", 3, 12)
+        case .back: ("single_arm_dumbbell_row", 3, 10)
+        case .chest: ("dumbbell_bench_press", 3, 10)
+        case .shoulders: ("dumbbell_lateral_raise", 3, 12)
+        case .arms: ("dumbbell_bicep_curl", 3, 12)
+        case .abs: ("crunch", 3, 15)
+        }
+        return .add(
+            weekday: nil,
+            item: PlanExerciseItem(
+                exerciseID: spec.0,
+                targetSets: spec.1,
+                targetRepsMin: max(1, spec.2 - 2),
+                targetRepsMax: spec.2
+            )
+        )
+    }
+
+    private enum OfflineMuscleFocus {
+        case chest, back, legs, shoulders, arms, abs, cardio, chestShoulders, backArms, rest
+
+        var title: String {
+            switch self {
+            case .chest: "胸部训练"
+            case .back: "背部训练"
+            case .legs: "腿部训练"
+            case .shoulders: "肩部训练"
+            case .arms: "手臂训练"
+            case .abs: "核心训练"
+            case .cardio: "有氧燃脂"
+            case .chestShoulders: "胸肩训练"
+            case .backArms: "背臂训练"
+            case .rest: "休息日"
+            }
+        }
+
+        var items: [PlanExerciseItem] {
+            let specs: [(String, Int, Int)] = switch self {
+            case .chest: [("dumbbell_bench_press", 4, 10), ("push_up", 3, 12)]
+            case .back: [("single_arm_dumbbell_row", 4, 10)]
+            case .legs: [("bodyweight-squat", 4, 12), ("standing_calf_raise", 3, 15)]
+            case .shoulders: [("dumbbell_lateral_raise", 4, 12)]
+            case .arms: [("dumbbell_bicep_curl", 4, 12)]
+            case .abs: [("crunch", 4, 15)]
+            case .cardio: [("jumping_jack", 3, 25), ("high_knees", 3, 25)]
+            case .chestShoulders: [("dumbbell_bench_press", 3, 10), ("dumbbell_lateral_raise", 3, 12), ("push_up", 3, 10)]
+            case .backArms: [("single_arm_dumbbell_row", 3, 10), ("dumbbell_bicep_curl", 3, 12)]
+            case .rest: []
+            }
+            return specs.map {
+                PlanExerciseItem(exerciseID: $0.0, targetSets: $0.1, targetRepsMin: max(1, $0.2 - 2), targetRepsMax: $0.2)
+            }
+        }
+    }
+
+    private static func weekdayName(_ isoWeekday: Int) -> String {
+        switch isoWeekday {
+        case 1: "周一"
+        case 2: "周二"
+        case 3: "周三"
+        case 4: "周四"
+        case 5: "周五"
+        case 6: "周六"
+        default: "周日"
+        }
+    }
+
+    private static func parseWeekdayMuscleSchedule(from text: String) -> [Int: OfflineMuscleFocus] {
+        let pattern = "(?:星期|礼拜|周)([一二三四五六日天1-7])"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [:] }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return [:] }
+
+        let tokenToWeekday: [String: Int] = [
+            "一": 1, "1": 1, "二": 2, "2": 2, "三": 3, "3": 3,
+            "四": 4, "4": 4, "五": 5, "5": 5, "六": 6, "6": 6, "日": 7, "天": 7, "7": 7
+        ]
+        var result: [Int: OfflineMuscleFocus] = [:]
+        for idx in matches.indices {
+            let match = matches[idx]
+            let token = ns.substring(with: match.range(at: 1))
+            guard let wd = tokenToWeekday[token] else { continue }
+            let start = match.range.location + match.range.length
+            let end = idx + 1 < matches.count ? matches[idx + 1].range.location : ns.length
+            let clause = ns.substring(with: NSRange(location: start, length: max(0, end - start)))
+            if let focus = detectOfflineMuscleFocus(clause) {
+                result[wd] = focus
+            }
+        }
+        return result
+    }
+
+    private static func detectOfflineMuscleFocus(_ clause: String) -> OfflineMuscleFocus? {
+        if clause.contains("休息") || clause.contains("恢复") { return .rest }
+        let chest = clause.contains("胸")
+        let shoulder = clause.contains("肩")
+        let back = clause.contains("背")
+        let arm = clause.contains("臂") || clause.contains("二头") || clause.contains("三头")
+        let leg = clause.contains("腿") || clause.contains("下肢") || clause.contains("臀") || clause.contains("深蹲")
+        let abs = clause.contains("核心") || clause.contains("腹") || clause.contains("卷腹")
+        let cardio = clause.contains("有氧") || clause.contains("燃脂") || clause.contains("跳绳") || clause.contains("全身")
+
+        if chest && shoulder { return .chestShoulders }
+        if back && arm { return .backArms }
+        if chest { return .chest }
+        if back { return .back }
+        if leg { return .legs }
+        if shoulder { return .shoulders }
+        if arm { return .arms }
+        if abs { return .abs }
+        if cardio { return .cardio }
+        return nil
+    }
+
+    private static func buildWeekdayMuscleCalendar(
+        startLocalDate: String,
+        weekdayMap: [Int: OfflineMuscleFocus]
+    ) -> [CalendarDayPlan] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let parts = startLocalDate.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
+              let start = cal.date(from: DateComponents(year: y, month: m, day: d)) else {
+            return []
+        }
+        var plans: [CalendarDayPlan] = []
+        for offset in 0..<14 {
+            guard let day = cal.date(byAdding: .day, value: offset, to: start) else { continue }
+            let rawWd = cal.component(.weekday, from: day)
+            let isoWd = ((rawWd + 5) % 7) + 1
+            guard let focus = weekdayMap[isoWd] else { continue }
+            let dateKey = AgentContextProjector.localDateString(from: day, calendar: cal)
+            if focus == .rest {
+                plans.append(CalendarDayPlan.restDay(localDate: dateKey, note: "\(weekdayName(isoWd))休息恢复"))
+            } else {
+                plans.append(
+                    CalendarDayPlan(
+                        localDate: dateKey,
+                        title: focus.title,
+                        note: "按\(weekdayName(isoWd))肌群计划生成",
+                        items: focus.items,
+                        isRestDay: false
+                    )
+                )
+            }
+        }
+        return plans
+    }
+
+    private static func wantsCalendarSchedule(_ prompt: String) -> Bool {
+        let lowered = prompt.lowercased()
+        let keywords = ["日历", "排期", "排课", "一周计划", "本周计划", "下周计划", "生成一周", "安排这周", "calendar", "schedule"]
+        return keywords.contains { lowered.contains($0) }
+    }
+
+    private static func upcomingSevenLocalDates(from startLocalDate: String) -> [String] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let parts = startLocalDate.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
+              let start = cal.date(from: DateComponents(year: y, month: m, day: d)) else {
+            return []
+        }
+        return (0..<7).compactMap { offset in
+            cal.date(byAdding: .day, value: offset, to: start).map { date in
+                AgentContextProjector.localDateString(from: date, calendar: cal)
+            }
+        }
     }
 
     private static func localDailyBriefText(for trigger: ProactiveTrigger) -> String {

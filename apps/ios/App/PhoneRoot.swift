@@ -90,6 +90,13 @@ struct PhoneRoot: View {
             page = .home
             session.conversation.openRequested = true
         }
+        .onChange(of: session.conversation.openRequested) { _, requested in
+            guard requested else { return }
+            if page != .home || !homePath.isEmpty {
+                homePath = []
+                page = .home
+            }
+        }
         .sheet(item: $review) { current in
             ReviewSheet(request: current, journal: journal) { saved in
                 if current.isWristCandidate { reviewedSegmentIDs.insert(saved.draft.setID) }

@@ -1,4 +1,5 @@
 import Foundation
+import TrainingCore
 
 enum MealSlot: String, Codable, CaseIterable {
     case breakfast = "bf", lunch = "lu", snack = "ar", dinner = "dn", late = "ls"
@@ -10,6 +11,26 @@ enum MealSlot: String, Codable, CaseIterable {
         case .snack: "加餐"
         case .dinner: "晚餐"
         case .late: "夜宵"
+        }
+    }
+
+    var coreSlot: TrainingCore.MealSlot {
+        switch self {
+        case .breakfast: .breakfast
+        case .lunch: .lunch
+        case .snack: .afternoonRefuel
+        case .dinner: .dinner
+        case .late: .lateLightSnack
+        }
+    }
+
+    init(coreSlot: TrainingCore.MealSlot) {
+        switch coreSlot {
+        case .breakfast: self = .breakfast
+        case .lunch: self = .lunch
+        case .afternoonRefuel: self = .snack
+        case .dinner: self = .dinner
+        case .lateLightSnack: self = .late
         }
     }
 
@@ -41,6 +62,30 @@ enum FoodLimit: String, Decodable, CaseIterable {
         case .gluten: "麸质"
         case .egg: "蛋"
         case .meat: "猪牛肉"
+        }
+    }
+
+    var coreAllergen: FoodAllergen {
+        switch self {
+        case .soy: .soy
+        case .dairy: .dairy
+        case .nuts: .nuts
+        case .seafood: .shellfish
+        case .gluten: .gluten
+        case .egg: .egg
+        case .meat: .porkBeef
+        }
+    }
+
+    init(coreAllergen: FoodAllergen) {
+        switch coreAllergen {
+        case .soy: self = .soy
+        case .dairy: self = .dairy
+        case .nuts: self = .nuts
+        case .shellfish: self = .seafood
+        case .gluten: self = .gluten
+        case .egg: self = .egg
+        case .porkBeef: self = .meat
         }
     }
 }
@@ -109,6 +154,35 @@ struct Dish: Decodable, Identifiable {
               let recipes = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
         return recipes
     }()
+
+    /// 按标准菜谱 ID 解析前端 `Dish`（优先匹配 Bundle `recipes_v1.json`，无 Bundle 环境下回退至 `RecipeSeedCatalog`）。
+    static func resolve(recipeID: String) -> Self? {
+        if let found = catalog.first(where: { $0.id == recipeID }) {
+            return found
+        }
+        guard let seed = RecipeSeedCatalog.recipe(for: recipeID) else { return nil }
+        let idx = RecipeSeedCatalog.all.firstIndex(where: { $0.id == recipeID }) ?? 0
+        return Dish(
+            id: seed.id,
+            name: seed.nameZH,
+            slot: MealSlot(coreSlot: seed.slot),
+            minutes: seed.prepMinutes,
+            tools: seed.cookingTools,
+            allergens: seed.allergens.map(FoodLimit.init(coreAllergen:)),
+            vegan: seed.isVegan,
+            photo: idx,
+            base: Nutrients(
+                kcal: seed.macros.kcal,
+                protein: seed.macros.proteinGrams,
+                carbs: seed.macros.carbsGrams,
+                fat: seed.macros.fatGrams
+            ),
+            ingredients: seed.ingredients.map {
+                Ingredient(name: $0.name, grams: Int($0.grams.rounded()), cooked: $0.state == .cooked)
+            },
+            directions: seed.directions
+        )
+    }
 }
 
 struct FoodFilters {
@@ -117,6 +191,29 @@ struct FoodFilters {
     var avoiding = ""
     var minutes = 0
     var tools = ""
+
+    var dietaryPreferences: DietaryPreferences {
+        let custom = Set(
+            avoiding.split { "，,、 \n".contains($0) }.map(String.init).filter { !$0.isEmpty }
+        )
+        return DietaryPreferences(
+            excludedAllergens: Set(excluded.map(\.coreAllergen)),
+            isVeganOnly: veganOnly,
+            customExcludedIngredients: custom,
+            maxPrepMinutes: minutes > 0 ? minutes : nil,
+            preferredTools: tools.isEmpty ? nil : tools
+        )
+    }
+
+    mutating func apply(_ prefs: DietaryPreferences) {
+        excluded = Set(prefs.excludedAllergens.map(FoodLimit.init(coreAllergen:)))
+        veganOnly = prefs.isVeganOnly
+        if !prefs.customExcludedIngredients.isEmpty {
+            avoiding = prefs.customExcludedIngredients.sorted().joined(separator: "、")
+        }
+        minutes = prefs.maxPrepMinutes ?? 0
+        tools = prefs.preferredTools ?? ""
+    }
 
     func allows(_ dish: Dish) -> Bool {
         let words = avoiding.split { "，,、 \n".contains($0) }
@@ -134,7 +231,7 @@ struct MealAttachment: Identifiable {
 }
 
 struct MealEntry: Identifiable {
-    let id = UUID()
+    let id: UUID
     var recordedAt = Date.now
     var slot: MealSlot
     var dish: Dish?
@@ -143,14 +240,33 @@ struct MealEntry: Identifiable {
     var grams = 100
     var base = Nutrients()
 
-    init(slot: MealSlot) { self.slot = slot }
+    init(id: UUID = UUID(), slot: MealSlot) {
+        self.id = id
+        self.slot = slot
+    }
 
     init(_ recipe: Dish) {
+        id = UUID()
         slot = recipe.slot
         dish = recipe
         name = recipe.name
         grams = recipe.grams
         base = recipe.base
+    }
+
+    init(record: FoodEntryRecord, date: Date = .now) {
+        id = record.id
+        recordedAt = date
+        slot = MealSlot(coreSlot: record.slot)
+        dish = record.recipeID.flatMap(Dish.resolve(recipeID:))
+        name = record.title
+        grams = record.grams ?? dish?.grams ?? 100
+        base = Nutrients(
+            kcal: record.optionalBaseMacros.kcal,
+            protein: record.optionalBaseMacros.proteinGrams,
+            carbs: record.optionalBaseMacros.carbsGrams,
+            fat: record.optionalBaseMacros.fatGrams
+        )
     }
 
     var baseWeight: Int { dish?.grams ?? 100 }
@@ -182,6 +298,13 @@ struct ScheduledDish: Identifiable {
         self.servings = servings
         slot = dish.slot
     }
+
+    init(dish: Dish, day: Int, servings: Int, slot: MealSlot) {
+        self.dish = dish
+        self.day = day
+        self.servings = servings
+        self.slot = slot
+    }
 }
 
 /// 本次前端体验的独立数据。只有已确认的记录参与摄入计算。
@@ -195,7 +318,16 @@ struct MealDiary {
     private let previewContent: Bool
 
     var recommendation: Dish? {
-        previewContent ? choices(for: selectedSlot).first : nil
+        if let ai = aiDailyMealRecommendations.first(where: { $0.slot == selectedSlot })?.dish {
+            return ai
+        }
+        return previewContent ? choices(for: selectedSlot).first : nil
+    }
+    private(set) var aiDailyMealRecommendations: [ScheduledDish] = []
+
+    var aiMealsTotalNutrients: Nutrients {
+        let amounts = aiDailyMealRecommendations.map { $0.dish.base.scaled(by: Double($0.servings)) }
+        return amounts.isEmpty ? Nutrients() : Nutrients.sum(amounts)
     }
 
     init(previewContent: Bool = false) {
@@ -243,6 +375,16 @@ struct MealDiary {
 
     mutating func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
 
+    /// 将 `LocalNutritionStore` 当日已确认记餐合并进 `MealDiary.entries`（重启恢复不丢记录）。
+    mutating func merge(foodEntries: [FoodEntryRecord], today: Date = .now) {
+        let calendar = SportDates.calendar
+        for record in foodEntries {
+            if entries.contains(where: { $0.id == record.id }) { continue }
+            let day = Self.parseLocalDate(record.localDate, calendar: calendar) ?? today
+            entries.append(MealEntry(record: record, date: day))
+        }
+    }
+
     func scheduled(on date: Date, today: Date) -> [ScheduledDish] {
         let calendar = SportDates.calendar
         let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today),
@@ -270,6 +412,75 @@ struct MealDiary {
         plans = previous
         self.previous = nil
         checked.removeAll()
+    }
+
+    /// 将 `LocalNutritionStore` 的计划排餐合并至未来 7 天排餐视图，供「一周排餐」与「健康日历」即时刷新。
+    mutating func merge(plannedMeals: [PlannedMealSlot], today: Date = .now, replaceWindow: Bool = false) {
+        let calendar = SportDates.calendar
+        let startToday = calendar.startOfDay(for: today)
+        var nextPlans = replaceWindow ? [] : plans
+
+        for item in plannedMeals {
+            guard let date = Self.parseLocalDate(item.localDate, calendar: calendar) else { continue }
+            let offset = calendar.dateComponents([.day], from: startToday, to: calendar.startOfDay(for: date)).day ?? -1
+            guard (0..<7).contains(offset),
+                  let dish = Dish.resolve(recipeID: item.recipeID),
+                  filters.allows(dish) else { continue }
+            let uiSlot = MealSlot(coreSlot: item.slot)
+            let clampedServings = max(
+                PhonePreferences.portionRange.lowerBound,
+                min(PhonePreferences.portionRange.upperBound, Int(item.servings.rounded()))
+            )
+            let scheduled = ScheduledDish(dish: dish, day: offset, servings: clampedServings, slot: uiSlot)
+            nextPlans.removeAll { $0.id == scheduled.id }
+            nextPlans.append(scheduled)
+        }
+        plans = nextPlans
+        checked.removeAll()
+        refreshAIRecommendationsFromPlans()
+    }
+
+    /// 在首页与墨驰对话生成健康餐推荐时，按本机过敏原过滤后即时生成「饮食摄入」页早/中/晚餐推荐（含热量与营养成分）。
+    mutating func setAIRecommendedMeals(from drafts: [AgentMealSwapDraft]) {
+        let slotOrder: [MealSlot] = [.breakfast, .lunch, .dinner, .snack, .late]
+        var bySlot: [MealSlot: ScheduledDish] = [:]
+        for draft in drafts {
+            guard let dish = Dish.resolve(recipeID: draft.recipeID),
+                  filters.allows(dish) else { continue }
+            let uiSlot = MealSlot(coreSlot: draft.slot)
+            let servings = max(
+                PhonePreferences.portionRange.lowerBound,
+                min(PhonePreferences.portionRange.upperBound, Int(draft.servings.rounded()))
+            )
+            if bySlot[uiSlot] == nil {
+                bySlot[uiSlot] = ScheduledDish(dish: dish, day: 0, servings: servings, slot: uiSlot)
+            }
+        }
+        let ordered = slotOrder.compactMap { bySlot[$0] }
+        if !ordered.isEmpty {
+            aiDailyMealRecommendations = ordered
+        }
+    }
+
+    private mutating func refreshAIRecommendationsFromPlans() {
+        let slotOrder: [MealSlot] = [.breakfast, .lunch, .dinner, .snack, .late]
+        let dayZero = plans.filter { $0.day == 0 && filters.allows($0.dish) }
+        let source = dayZero.isEmpty ? plans.filter { filters.allows($0.dish) } : dayZero
+        var bySlot: [MealSlot: ScheduledDish] = [:]
+        for item in source where bySlot[item.slot] == nil {
+            bySlot[item.slot] = item
+        }
+        let ordered = slotOrder.compactMap { bySlot[$0] }
+        if !ordered.isEmpty {
+            aiDailyMealRecommendations = ordered
+        }
+    }
+
+    private static func parseLocalDate(_ key: String, calendar: Calendar) -> Date? {
+        let parts = key.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return nil }
+        return calendar.date(from: DateComponents(year: y, month: m, day: d))
     }
 
     var shopping: [Ingredient] {

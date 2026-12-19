@@ -43,6 +43,9 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     private var history = History()
     private let file: URL?
     @ObservationIgnored private let agent: (any PhonePersonalAgent)?
+    @ObservationIgnored var onCardProposed: ((AgentDecisionCard) -> Void)?
+    @ObservationIgnored var onCardApplied: ((DecisionCardApplyOutcome) -> Void)?
+    @ObservationIgnored var onPlateauDiscussed: ((String) -> Void)?
     private var loadFailed = false
     @ObservationIgnored private var reply: Task<Void, Never>?
     @ObservationIgnored private var draftSave: Task<Void, Never>?
@@ -58,6 +61,7 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     var failedID: UUID? { busy ? nil : history.pending }
     var schedule: MochiSchedule { history.schedule }
     var lastDay: Date? { history.lastDay }
+    var supportsMemoryManagement: Bool { agent != nil }
     var readAloud: Bool {
         get { history.readAloud }
         set { history.readAloud = newValue; save() }
@@ -127,6 +131,29 @@ struct MochiSchedule: Codable, Equatable, Sendable {
               due <= now, due > history.scheduledFrom, calendar.isDate(due, inSameDayAs: now) else { return }
         let day = calendar.startOfDay(for: now)
         if let lastDay, calendar.startOfDay(for: lastDay) >= day { return }
+        if let agent {
+            history.lastDay = now
+            save()
+            let localDate = SportDates.key(now, calendar: calendar)
+            let localHour = calendar.component(.hour, from: now)
+            Task { [weak self] in
+                let trigger = ProactiveTrigger(
+                    kind: .dailyBrief,
+                    localDate: localDate,
+                    localHour: localHour
+                )
+                if let outcome = try? await agent.evaluateProactive(trigger: trigger) {
+                    guard outcome.decision == .notify, let text = outcome.message?.text, !text.isEmpty else {
+                        return
+                    }
+                    await MainActor.run {
+                        self?.history.messages.append(MochiMessage(date: now, kind: .daily, text: text, unread: true))
+                        self?.save()
+                    }
+                }
+            }
+            return
+        }
         let morning = ["今天想在家练，还是去健身房？", "今天有多少时间留给运动？", "今天想练力量，还是做点有氧？"]
         let evening = ["今天哪一段训练最有意思？", "明天想动一动，还是留给自己休息？", "今晚有空聊聊明天的安排吗？"]
         let prompts = calendar.component(.hour, from: now) < 17 ? morning : evening
@@ -134,6 +161,11 @@ struct MochiSchedule: Codable, Equatable, Sendable {
             text: prompts[calendar.component(.day, from: now) % prompts.count], unread: true))
         history.lastDay = now
         save()
+    }
+
+    func askMochi(_ prompt: String) {
+        openRequested = true
+        send(prompt)
     }
 
     func send(_ text: String, spoken: Bool = false, onAnswer: @escaping (String) -> Void = { _ in }) {
@@ -205,7 +237,11 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                     } else {
                         pendingCards.insert(card, at: 0)
                     }
+                    onCardProposed?(card)
                 }
+            }
+            if let userPrompt = lastUser?.text, Self.isPlateauPrompt(userPrompt) {
+                onPlateauDiscussed?(answer)
             }
             history.pending = nil
             busy = false
@@ -219,10 +255,23 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         guard let agent else { return }
         Task { [weak self] in
             do {
-                _ = try await agent.applyCard(card, feedback: feedback)
+                let outcome = try await agent.applyCard(card, feedback: feedback)
                 await MainActor.run {
-                    self?.pendingCards.removeAll { $0.id == card.id }
-                    self?.cardNotice = "已确认并应用「\(card.title)」"
+                    guard let self else { return }
+                    self.pendingCards.removeAll { $0.id == card.id }
+                    switch outcome {
+                    case .appliedCalendarSchedule:
+                        self.cardNotice = "已写入健康日历（共 \(card.calendarPlans.count) 天安排，已实时同步）"
+                    case .appliedWorkoutCart(let cart):
+                        self.cardNotice = "已同步至训练计划车（共 \(cart.items.count) 个动作）"
+                    case .appliedMealPlan(let meals):
+                        self.cardNotice = "已写入一周排餐（共 \(meals.count) 餐，已实时同步）"
+                    case .appliedMealSwap:
+                        self.cardNotice = "已更新排餐并实时同步至一周排餐"
+                    default:
+                        self.cardNotice = "已确认并应用「\(card.title)」"
+                    }
+                    self.onCardApplied?(outcome)
                 }
             } catch {
                 await MainActor.run {
@@ -247,15 +296,28 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         }
     }
 
+    private static func isPlateauPrompt(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        return ["平台期", "掉秤", "体重不动", "瘦不下来", "plateau"].contains { lowered.contains($0) }
+    }
+
     private static func inferScene(from text: String) -> AgentScene {
         let lowered = text.lowercased()
-        if lowered.contains("吃") || lowered.contains("餐") || lowered.contains("蛋白") || lowered.contains("饮食") {
+        if lowered.contains("平台期") || lowered.contains("掉秤") || lowered.contains("体重不动")
+            || lowered.contains("复盘") || lowered.contains("总结") || lowered.contains("plateau") {
+            return .weeklyReview
+        }
+        if lowered.contains("吃") || lowered.contains("餐") || lowered.contains("蛋白")
+            || lowered.contains("饮食") || lowered.contains("菜谱") || lowered.contains("meal") || lowered.contains("diet") {
             return .nutrition
         }
-        if lowered.contains("计划") || lowered.contains("安排") || lowered.contains("哑铃") || lowered.contains("练什么") {
+        if lowered.contains("日历") || lowered.contains("排期") || lowered.contains("排课")
+            || lowered.contains("薄弱") || lowered.contains("练得少") || lowered.contains("短板")
+            || lowered.contains("计划") || lowered.contains("安排") || lowered.contains("哑铃")
+            || lowered.contains("练什么") || lowered.contains("calendar") || lowered.contains("schedule") {
             return .planCoach
         }
-        if lowered.contains("复盘") || lowered.contains("总结") || lowered.contains("本周") {
+        if lowered.contains("本周") {
             return .weeklyReview
         }
         if lowered.contains("刚练完") || lowered.contains("练后") || lowered.contains("酸痛") {
@@ -290,6 +352,33 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         if edit { draft = [draft, original.text].filter { !$0.isEmpty }.joined(separator: "\n") }
         history.pending = nil
         save()
+    }
+
+    func loadMemorySnapshot() async -> AgentMemorySnapshot? {
+        guard let agent else { return nil }
+        return try? await agent.memorySnapshot()
+    }
+
+    func deleteMemoryEntry(targetType: String, targetID: String) async -> Bool {
+        guard let agent else { return false }
+        do {
+            try await agent.deleteMemoryEntry(targetType: targetType, targetID: targetID)
+            return true
+        } catch {
+            self.error = "当前离线或服务暂不可用，未能删除该记忆条目。"
+            return false
+        }
+    }
+
+    func clearCloudMemory() async -> Bool {
+        guard let agent else { return false }
+        do {
+            try await agent.clearCloudMemory()
+            return true
+        } catch {
+            self.error = "当前离线或服务暂不可用，未能清空云端记忆。"
+            return false
+        }
     }
 
     func clear() {

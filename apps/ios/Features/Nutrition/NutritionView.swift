@@ -52,6 +52,9 @@ struct NutritionView: View {
                 logging
                 records
                 recommendation
+                if !session.food.aiDailyMealRecommendations.isEmpty {
+                    aiMealRecommendationsCard
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -60,6 +63,7 @@ struct NutritionView: View {
         .background(Palette.homeCanvas.ignoresSafeArea())
         .navigationTitle(inProfile ? "饮食记录" : "")
         .toolbar(inProfile ? .visible : .hidden, for: .navigationBar)
+        .task { await session.reloadMealsFromNutritionStore() }
         .sheet(item: $panel) { item in
             NavigationStack {
                 sheetContent(item)
@@ -301,6 +305,89 @@ struct NutritionView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, 6)
         }
+    }
+
+    private var aiMealRecommendationsCard: some View {
+        let meals = session.food.aiDailyMealRecommendations
+        let total = session.food.aiMealsTotalNutrients
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Label("墨驰定制早中晚餐推荐", systemImage: "sparkles")
+                    .font(.headline)
+                Spacer(minLength: 4)
+                if total.kcal != nil {
+                    Text("共 \(total.energy) 大卡")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Palette.sun, in: Capsule())
+                }
+            }
+            if total.kcal != nil {
+                Text("三餐汇总：蛋白质 \(Nutrients.grams(total.protein)) · 碳水 \(Nutrients.grams(total.carbs)) · 脂肪 \(Nutrients.grams(total.fat))")
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+            }
+            ForEach(meals) { meal in
+                let scaled = meal.dish.base.scaled(by: Double(meal.servings))
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { panel = .recipe(meal.dish) } label: {
+                        HStack(spacing: 12) {
+                            MealPhoto(dish: meal.dish)
+                                .frame(width: 54, height: 54)
+                                .clipShape(.rect(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(meal.slot.label)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(HealthMetrics.berry)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(HealthMetrics.berry.opacity(0.14), in: Capsule())
+                                    Text(meal.dish.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                Text("\(scaled.energy) 大卡 · \(meal.servings) 人份")
+                                    .font(.caption.weight(.medium))
+                                    .monospacedDigit()
+                                Text("蛋白 \(Nutrients.grams(scaled.protein)) · 碳水 \(Nutrients.grams(scaled.carbs)) · 脂肪 \(Nutrients.grams(scaled.fat))")
+                                    .font(.caption2)
+                                    .foregroundStyle(Palette.muted)
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    HStack {
+                        Spacer()
+                        Button {
+                            var entry = MealEntry(meal.dish)
+                            entry.slot = meal.slot
+                            entry.grams = meal.dish.grams * meal.servings
+                            session.saveMealEntryAndSync(entry)
+                        } label: {
+                            Label("记入今天", systemImage: "plus.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Palette.sun.opacity(0.9), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("logAIMeal." + meal.slot.rawValue)
+                    }
+                }
+                .padding(12)
+                .background(Palette.homeCanvas, in: .rect(cornerRadius: 16))
+            }
+        }
+        .padding(14)
+        .background(Palette.group, in: .rect(cornerRadius: 20))
+        .accessibilityIdentifier("aiMealRecommendationsCard")
     }
 }
 

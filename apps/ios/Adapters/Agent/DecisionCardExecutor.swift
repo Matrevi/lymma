@@ -97,10 +97,75 @@ actor DecisionCardExecutor {
                 throw failure
             }
 
+        case .calendarPlan:
+            guard !card.calendarPlans.isEmpty, card.calendarPlans.count <= 14 else {
+                throw .invalidInput
+            }
+            var normalizedPlans: [CalendarDayPlan] = []
+            normalizedPlans.reserveCapacity(card.calendarPlans.count)
+            for day in card.calendarPlans {
+                guard let normalized = day.normalized() else {
+                    throw .invalidInput
+                }
+                if !normalized.isRestDay && !normalized.items.isEmpty {
+                    try WorkoutPlanEngine.validate(
+                        normalized.items.map { .add(weekday: nil, item: $0) }
+                    )
+                }
+                normalizedPlans.append(normalized)
+            }
+            if let expectedRevision = card.expectedCalendarRevision {
+                let currentBook = try await planStore.calendarSchedule()
+                guard currentBook.revision == expectedRevision else {
+                    try await agentStore.updateCardStatus(id: card.id, status: .conflictDropped)
+                    try await agentStore.enqueueFeedback(
+                        PendingCardFeedback(
+                            cardID: card.id,
+                            decision: .conflictDropped,
+                            feedback: feedback,
+                            idempotencyKey: "decide:\(card.id.uuidString):conflict",
+                            recordedAt: now()
+                        )
+                    )
+                    throw .staleRevision
+                }
+            }
+            let updatedBook = try await planStore.saveCalendarPlans(normalizedPlans)
+            outcome = .appliedCalendarSchedule(updatedBook)
+
+        case .mealPlan:
+            let drafts = card.mealPlans.isEmpty ? (card.mealSwap.map { [$0] } ?? []) : card.mealPlans
+            guard !drafts.isEmpty, drafts.count <= 21 else {
+                throw .invalidInput
+            }
+            // 先全量校验日期、份量与本机过敏原/纯素安全候选集，避免半写入
+            for draft in drafts {
+                guard CalendarDayPlan.isValidLocalDateKey(draft.localDate),
+                      draft.servings.isFinite, draft.servings >= 0.5, draft.servings <= 5.0 else {
+                    throw .invalidInput
+                }
+                let safeRecipes = try await nutritionStore.recommendRecipes(for: draft.slot, goal: nil)
+                guard safeRecipes.contains(where: { $0.id == draft.recipeID }) else {
+                    throw .invalidInput
+                }
+            }
+            var scheduledAll: [PlannedMealSlot] = []
+            scheduledAll.reserveCapacity(drafts.count)
+            for draft in drafts {
+                let scheduled = try await nutritionStore.schedulePlannedMeal(
+                    localDate: draft.localDate,
+                    slot: draft.slot,
+                    recipeID: draft.recipeID,
+                    servings: draft.servings
+                )
+                scheduledAll.append(scheduled)
+            }
+            outcome = .appliedMealPlan(scheduledAll)
+
         case .mealSwap:
-            guard let draft = card.mealSwap,
+            guard let draft = card.mealSwap ?? card.mealPlans.first,
                   CalendarDayPlan.isValidLocalDateKey(draft.localDate),
-                  draft.servings.isFinite, draft.servings > 0, draft.servings <= 5.0 else {
+                  draft.servings.isFinite, draft.servings >= 0.5, draft.servings <= 5.0 else {
                 throw .invalidInput
             }
             let safeRecipes = try await nutritionStore.recommendRecipes(for: draft.slot, goal: nil)
@@ -133,7 +198,10 @@ actor DecisionCardExecutor {
                 idempotencyKey: card.idempotencyKey,
                 expectedPlanRevision: card.expectedPlanRevision,
                 expectedCartRevision: card.expectedCartRevision,
+                expectedCalendarRevision: card.expectedCalendarRevision,
                 operations: card.operations,
+                calendarPlans: card.calendarPlans,
+                mealPlans: card.mealPlans,
                 mealSwap: card.mealSwap,
                 createdAt: card.createdAt,
                 expiresAt: card.expiresAt,

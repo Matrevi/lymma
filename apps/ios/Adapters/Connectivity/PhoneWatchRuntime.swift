@@ -106,6 +106,7 @@ final class PhoneWatchRuntime: Sendable {
             journal: journal,
             planStore: planStore,
             nutritionStore: nutritionStore,
+            bodyMetricsStore: bodyMetricsStore,
             store: LocalAgentStore(accountKey: namespace.storageAccountKey)
         )
         self.phoneLink = phoneLink
@@ -186,6 +187,7 @@ final class PhoneWatchRuntime: Sendable {
             journal: journal,
             planStore: planStore,
             nutritionStore: nutritionStore,
+            bodyMetricsStore: bodyMetricsStore,
             store: LocalAgentStore(folder: folder.appending(path: "Agent"), accountKey: folder.lastPathComponent),
             transport: agentTransport
         )

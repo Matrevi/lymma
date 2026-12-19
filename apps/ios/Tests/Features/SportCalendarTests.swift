@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TrainingCore
 @testable import LymmaPhone
 
 private func testCalendar() -> Calendar {
@@ -85,4 +86,87 @@ private func testCalendar() -> Calendar {
     #expect(sample.points(.volume, days: 90).count == 13)
     #expect(sample.points(.fat, days: 7).last?.date == cal.startOfDay(for: now))
     #expect(sample.muscles(days: 7).allSatisfy { $0.sets > 0 })
+}
+
+@MainActor @Test func agentCalendarCardSyncsToCalendarUIAndTwoWayPlanStore() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "lymma-cal-sync-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let journal = LocalJournal(folder: dir.appending(path: "Journal"))
+    let planStore = LocalPlanStore(folder: dir.appending(path: "Plans"))
+    let nutritionStore = LocalNutritionStore(folder: dir.appending(path: "Nutrition"))
+    let agentStore = LocalAgentStore(folder: dir.appending(path: "Agent"), accountKey: "acct-sync")
+    let agent = CloudAgentAdapter(
+        accountKey: "acct-sync",
+        journal: journal,
+        planStore: planStore,
+        nutritionStore: nutritionStore,
+        store: agentStore,
+        transport: OfflineAgentTransport()
+    )
+
+    let session = FrontendSession(
+        defaults: defaults,
+        conversationFolder: dir.appending(path: "Conv"),
+        personalAgent: agent,
+        planStore: planStore
+    )
+
+    let cal = SportDates.calendar
+    let day1 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+    let day2 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 21)))
+    let key1 = SportDates.key(day1)
+    let key2 = SportDates.key(day2)
+
+    let card = AgentDecisionCard(
+        accountKey: "acct-sync",
+        kind: .calendarPlan,
+        sourceMode: .cloudPersonalized,
+        title: "墨驰两日排期",
+        rationale: "力量与恢复结合",
+        actionLabel: "确认写入日历",
+        expectedCalendarRevision: 0,
+        calendarPlans: [
+            CalendarDayPlan(
+                localDate: key1,
+                title: "背腿综合训练",
+                note: "控制节奏",
+                items: [
+                    PlanExerciseItem(exerciseID: "single_arm_dumbbell_row", targetSets: 4, targetRepsMin: 8, targetRepsMax: 10),
+                    PlanExerciseItem(exerciseID: "bodyweight-squat", targetSets: 3, targetRepsMin: 10, targetRepsMax: 12),
+                    PlanExerciseItem(exerciseID: "plank", targetSets: 3, targetRepsMin: 30, targetRepsMax: 45)
+                ]
+            ),
+            CalendarDayPlan.restDay(localDate: key2, note: "拉伸放松")
+        ]
+    )
+
+    // 1. Agent 确认卡片落盘并实时同步至日历 UI
+    let outcome = try await agent.applyCard(card)
+    guard case .appliedCalendarSchedule(let book) = outcome else {
+        Issue.record("预期返回 .appliedCalendarSchedule")
+        return
+    }
+    session.applyCalendarBook(book)
+
+    let uiPlan1 = try #require(session.dayPlan(day1, today: day1, focus: nil))
+    #expect(uiPlan1.title == "背腿综合训练")
+    #expect(uiPlan1.entries.map(\.exercise) == [.row, .squat])
+    #expect(uiPlan1.entries[0].sets == 4 && uiPlan1.entries[0].reps == 10)
+    #expect(uiPlan1.note.contains("控制节奏"))
+    #expect(uiPlan1.note.contains("扩展动作"))
+
+    let uiPlan2 = try #require(session.dayPlan(day2, today: day1, focus: nil))
+    #expect(uiPlan2.isRest == true)
+
+    // 2. 新建会话无 UserDefaults 时，可从 LocalPlanStore 完整恢复日历排课
+    let freshSession = FrontendSession(defaults: nil, planStore: planStore)
+    await freshSession.reloadCalendarFromPlanStore()
+    #expect(freshSession.dayPlan(day1, today: day1, focus: nil)?.title == "背腿综合训练")
+    #expect(freshSession.dayPlan(day2, today: day1, focus: nil)?.isRest == true)
 }
