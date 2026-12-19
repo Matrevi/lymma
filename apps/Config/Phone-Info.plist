@@ -4,5 +4,7 @@
 <dict>
     <key>NSCameraUsageDescription</key>
     <string>拍摄餐食照片，供你在本机核对菜品和份量。照片不会上传。</string>
+    <key>NSMotionUsageDescription</key>
+    <string>首页水杯会根据手机倾斜方向保持水面水平。仅在本机实时使用方向，不保存或上传。</string>
 </dict>
 </plist>

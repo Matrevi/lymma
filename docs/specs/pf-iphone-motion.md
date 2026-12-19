@@ -4,7 +4,7 @@
 
 ## 需求与边界
 
-在手持 iPhone 上，用户点按后能立刻看懂哪条记录变了、去了哪里，并可继续操作。沿用[五个入口](pf-iphone-frontend.md)和[材质规范](pf-iphone-liquid-glass.md)。本次只改手机界面与测试。训练记录、社群关系、服务、手表、系统权限和原有触感偏好保持不变。
+在手持 iPhone 上，用户点按后能立刻看懂哪条记录变了、去了哪里，并可继续操作。沿用[五个入口](pf-iphone-frontend.md)和[材质规范](pf-iphone-liquid-glass.md)。本次只改手机界面与测试。训练记录、社群关系、服务、手表和原有触感偏好保持不变。仅[首页水杯](pf-home-water-level.md)使用手机实时重力方向并增加手机运动用途说明。
 
 参考清晨方白晓的 [DawnUI 组件库](https://dawnuix.vercel.app/components/)和[项目入口](https://github.com/csuyincs-creator/dawnui)。在网页中核对了爱心与粒子、弧线落袋、书签填充、关注按钮变宽和数字滚动的演示。下面的时长、比例和颜色由 Lymma 自行选择。用 SwiftUI、SF Symbols 与现有色板实现，不引入网页脚本、素材、依赖或自动播放。
 

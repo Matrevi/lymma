@@ -4,22 +4,24 @@ import SwiftUI
 struct WaterGlass: View {
     let amount: Int
     let plan: HydrationPlan
+    var tilt: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let level = plan.remainingFraction(after: amount)
+        let angle = tilt
         ZStack {
             Tumbler().fill(.linearGradient(colors: [.secondary.opacity(0.16), .clear, .secondary.opacity(0.13)],
                                            startPoint: .leading, endPoint: .trailing))
             Group {
                 if reduceMotion {
-                    Self.liquid(level, wave: 0)
+                    Self.liquid(level, wave: 0, angle: 0)
                 } else {
                     Color.clear.keyframeAnimator(initialValue: 1.0, trigger: amount) { surface, phase in
                         surface.overlay {
-                            Self.liquid(level, wave: sin(phase * .pi * 4) * (1 - phase))
+                            Self.liquid(level, wave: sin(phase * .pi * 4) * (1 - phase), angle: angle)
                                 .animation(.smooth(duration: 0.44), value: level)
                         }
                     } keyframes: { _ in
@@ -40,10 +42,10 @@ struct WaterGlass: View {
         .accessibilityHidden(true)
     }
 
-    nonisolated private static func liquid(_ level: Double, wave: Double) -> some View {
+    nonisolated private static func liquid(_ level: Double, wave: Double, angle: Double) -> some View {
         ZStack {
-            WaterLevel(level: level, wave: -wave).fill(.cyan.opacity(0.6))
-            WaterLevel(level: level, wave: wave)
+            WaterLevel(level: level, wave: -wave, angle: angle).fill(.cyan.opacity(0.6))
+            WaterLevel(level: level, wave: wave, angle: angle)
                 .fill(.linearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
         }
         .padding(.top, 5)
@@ -64,9 +66,10 @@ private struct Tumbler: Shape {
     }
 }
 
-private struct WaterLevel: Shape {
+struct WaterLevel: Shape {
     var level: Double
     let wave: Double
+    let angle: Double
 
     nonisolated var animatableData: Double {
         get { level }
@@ -74,17 +77,24 @@ private struct WaterLevel: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let y = rect.height * (1 - level)
+        guard level > 0 else { return Path() }
+        if level >= 1 { return Path(rect) }
+        let y = CupLevel.offset(size: rect.size, angle: angle, fraction: level)
+        let half = (rect.width * abs(cos(angle)) + rect.height * abs(sin(angle))) / 2
+        let bottom = (rect.width * abs(sin(angle)) + rect.height * abs(cos(angle))) / 2
         let crest = wave * 10
         var water = Path()
-        water.move(to: CGPoint(x: 0, y: y))
-        water.addCurve(to: CGPoint(x: rect.width, y: y),
-                       control1: CGPoint(x: rect.width / 3, y: y - crest),
-                       control2: CGPoint(x: rect.width * 2 / 3, y: y + crest))
-        water.addLine(to: CGPoint(x: rect.width, y: rect.height))
-        water.addLine(to: CGPoint(x: 0, y: rect.height))
+        water.move(to: CGPoint(x: -half, y: y))
+        water.addCurve(to: CGPoint(x: half, y: y),
+                       control1: CGPoint(x: -half / 3, y: y - crest),
+                       control2: CGPoint(x: half / 3, y: y + crest))
+        water.addLine(to: CGPoint(x: half, y: bottom))
+        water.addLine(to: CGPoint(x: -half, y: bottom))
         water.closeSubpath()
-        return water
+        let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: angle)
+        // 仅裁切视图仍会让辅助功能边框伸出杯底。直接裁切旋转后的路径。
+        let rotated = water.applying(transform)
+        return angle == 0 ? rotated : rotated.intersection(Path(rect))
     }
 }
 
@@ -92,6 +102,7 @@ struct HydrationLine: View {
     let log: HydrationLog
     let plan: HydrationPlan
     let stacked: Bool
+    let onHome: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -103,7 +114,7 @@ struct HydrationLine: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
                 HStack(spacing: 8) {
-                    WaterGlass(amount: amount, plan: plan)
+                    HomeWaterGlass(onHome: onHome, amount: amount, plan: plan)
                     let count = Text(String(amount)).font(.system(.title3, design: .rounded, weight: .bold))
                     let target = Text(verbatim: "/\(plan.goal) mL").font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
                     let label = Text("已喝 ").font(.subheadline).foregroundStyle(Palette.muted)

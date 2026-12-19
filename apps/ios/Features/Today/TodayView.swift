@@ -3,6 +3,7 @@ import SwiftUI
 struct TodayView: View {
     let today: Date
     let progress: WeekProgress?
+    let isCurrent: Bool
 
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
@@ -37,7 +38,8 @@ struct TodayView: View {
                         WeekLine(progress: progress, goals: session.goals, stacked: stacked)
                             .frame(minHeight: 54)
                         Divider()
-                        HydrationLine(log: session.food.hydration, plan: session.waterPlan, stacked: stacked)
+                        HydrationLine(log: session.food.hydration, plan: session.waterPlan,
+                                      stacked: stacked, onHome: isCurrent)
                             .frame(minHeight: 50)
                     }
                     .padding(.horizontal, narrow ? 14 : 18)

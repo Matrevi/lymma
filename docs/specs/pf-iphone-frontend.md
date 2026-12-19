@@ -6,7 +6,7 @@
 
 ## 需求与边界
 
-在 `codex/iphone-frontend` 按[四入口界面](../../assets/previews/lymma-iphone/index.html)落地原生 SwiftUI，iOS 18 起，优先验证 iPhone 17 Pro Max 模拟器和已连接的 iPhone。覆盖[评审稿](pf-iphone-design-preview.md)的首页、运动、社群、我的及其主要操作。保持手记与现有 PhoneJournal 的接口。仅修改手机视图、前端状态、资源与对应测试和说明。Watch、手机后端、权限、签名配置和共享协议不变。
+在 `codex/iphone-frontend` 按[四入口界面](../../assets/previews/lymma-iphone/index.html)落地原生 SwiftUI，iOS 18 起，优先验证 iPhone 17 Pro Max 模拟器和已连接的 iPhone。覆盖[评审稿](pf-iphone-design-preview.md)的首页、运动、社群、我的及其主要操作。保持手记与现有 PhoneJournal 的接口。仅修改手机视图、前端状态、资源与对应测试和说明。Watch、手机后端、签名配置和共享协议不变。手机运动用途限于[首页水杯](pf-home-water-level.md)。
 
 ## 行为与异常
 
