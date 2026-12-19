@@ -8,17 +8,48 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / 'packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json'
+FIXTURE_DIR = ROOT / 'packages/training-core/Tests/Fixtures/Sync'
+FIXTURE = FIXTURE_DIR / 'set-confirmed-v1.json'
+DELETED_FIXTURE = FIXTURE_DIR / 'set-deleted-v1.json'
+ACK_FIXTURE = FIXTURE_DIR / 'ack-v1.json'
+STAMP = '%Y-%m-%dT%H:%M:%SZ'
+
+
+def parse_utc(text):
+    parsed = datetime.strptime(text, STAMP)
+    if parsed.strftime(STAMP) != text:
+        raise ValueError('非 UTC 整秒时间')
+    return parsed
 
 
 def confirmation(event):
     if event['schema'] != 1 or event['kind'] != 'setConfirmed' or event['source'] != 'phone':
         raise ValueError('不支持的手机事件')
-    stamp = '%Y-%m-%dT%H:%M:%SZ'
-    issued = datetime.strptime(event['recordedAtUTC'], stamp)
+    issued = parse_utc(event['recordedAtUTC'])
     payload = event['payload']
-    deadline = datetime.strptime(payload['restUntilUTC'], stamp)
+    deadline = parse_utc(payload['restUntilUTC'])
     return payload['confirmedReps'], (deadline - issued).total_seconds()
+
+
+def deletion(event):
+    if event['schema'] != 1 or event['kind'] != 'setDeleted' or event['source'] != 'phone':
+        raise ValueError('不支持的删除事件')
+    if event['sequence'] <= 0 or event['elapsedMs'] < 0:
+        raise ValueError('非法头部计数')
+    parse_utc(event['recordedAtUTC'])
+    payload = event['payload']
+    if payload['revision'] <= 0:
+        raise ValueError('非法修订号')
+    return payload['setID'], payload['revision']
+
+
+def event_ack(event):
+    if event['schema'] != 1 or event['kind'] != 'ack' or event['source'] != 'watch':
+        raise ValueError('不支持的回执事件')
+    if event['sequence'] <= 0 or event['elapsedMs'] < 0:
+        raise ValueError('非法头部计数')
+    parse_utc(event['recordedAtUTC'])
+    return event['payload']['ackedEventID']
 
 
 class TrainingEventTests(unittest.TestCase):
@@ -36,6 +67,27 @@ class TrainingEventTests(unittest.TestCase):
         for field, invalid in [('schema', 2), ('source', 'watch'), ('kind', 'unknown')]:
             with self.assertRaises(ValueError):
                 confirmation({**self.event, field: invalid})
+
+    def test_set_deleted_v1_fixture(self):
+        deleted = json.loads(DELETED_FIXTURE.read_text(encoding='utf-8'))
+        self.assertEqual(deleted['sessionID'], self.event['sessionID'])
+        self.assertEqual(
+            deletion(deleted),
+            (self.event['payload']['setID'], 2),
+        )
+        for field, invalid in [('schema', 2), ('source', 'watch'), ('kind', 'setConfirmed')]:
+            with self.assertRaises(ValueError):
+                deletion({**deleted, field: invalid})
+        with self.assertRaises(ValueError):
+            deletion({**deleted, 'payload': {**deleted['payload'], 'revision': 0}})
+
+    def test_ack_v1_fixture(self):
+        ack = json.loads(ACK_FIXTURE.read_text(encoding='utf-8'))
+        self.assertEqual(ack['sessionID'], self.event['sessionID'])
+        self.assertEqual(event_ack(ack), self.event['eventID'])
+        for field, invalid in [('schema', 2), ('source', 'phone'), ('kind', 'setDeleted')]:
+            with self.assertRaises(ValueError):
+                event_ack({**ack, field: invalid})
 
 
 if __name__ == '__main__':

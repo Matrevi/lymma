@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "eventID": "00000000-0000-4000-8000-000000000011",
+  "sessionID": "00000000-0000-4000-8000-000000000002",
+  "source": "phone",
+  "sequence": 2,
+  "recordedAtUTC": "2026-12-18T08:02:15Z",
+  "elapsedMs": 195000,
+  "kind": "setDeleted",
+  "payload": {
+    "setID": "00000000-0000-4000-8000-000000000003",
+    "revision": 2
+  }
+}

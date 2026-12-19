@@ -8,6 +8,7 @@ extension SetDraft: Identifiable {
 struct ReviewSheet: View {
     let draft: SetDraft
     let journal: any PhoneJournal
+    let isWristCandidate: Bool
     let didSave: (SavedSet) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var input: String
@@ -15,9 +16,15 @@ struct ReviewSheet: View {
     @State private var failure: TrainingFailure?
     @State private var discarding = false
 
-    init(draft: SetDraft, journal: any PhoneJournal, didSave: @escaping (SavedSet) -> Void) {
+    init(
+        draft: SetDraft,
+        journal: any PhoneJournal,
+        isWristCandidate: Bool = false,
+        didSave: @escaping (SavedSet) -> Void
+    ) {
         self.draft = draft
         self.journal = journal
+        self.isWristCandidate = isWristCandidate
         self.didSave = didSave
         _input = State(initialValue: String(draft.detectedReps ?? 8))
     }
@@ -35,9 +42,13 @@ struct ReviewSheet: View {
                         Image(systemName: "figure.strengthtraining.traditional")
                             .font(.title2).frame(width: 54, height: 54)
                             .foregroundStyle(Palette.ink).background(Palette.sun, in: Circle())
-                        Text("徒手深蹲").font(.title2.bold())
-                        if let count = draft.detectedReps {
-                            Text("合成示例 · 相机识别 \(count) 次").foregroundStyle(.secondary)
+                        Text(ExerciseDisplayName.label(for: draft.exerciseID)).font(.title2.bold())
+                        if let detected = draft.detectedReps {
+                            let isWatchSource = isWristCandidate || draft.sessionID != nil || draft.exerciseID != "bodyweight-squat"
+                            Text(isWatchSource
+                                ? "腕部候选 · 仅供参考 \(detected) 次"
+                                : "合成示例 · 相机识别 \(detected) 次")
+                                .foregroundStyle(.secondary)
                         }
                     }
                     VStack(spacing: 12) {
@@ -63,7 +74,10 @@ struct ReviewSheet: View {
                     .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("saveSet")
                     .disabled(reps == nil)
-                    Text("仅保存在这台 iPhone 上").font(.footnote).foregroundStyle(.secondary)
+                    Text(draft.sessionID != nil
+                        ? "确认后保存至本机日记，并同步至已关联的 Apple Watch"
+                        : "仅保存在这台 iPhone 上")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(20)
                 .disabled(saving)

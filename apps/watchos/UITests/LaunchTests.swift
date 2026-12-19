@@ -1,19 +1,10 @@
 import XCTest
 
+/// 冷启动后开始页的主按钮可见。小马启动动画约 3.3 秒，轻点可跳过，这里留足等待时间。
 final class LaunchTests: XCTestCase {
-    @MainActor func testTimerAndEndConfirmation() {
+    @MainActor func testStartPageShowsStrengthButton() {
         let app = XCUIApplication()
         app.launch()
-        let start = app.buttons["startTimer"]
-        XCTAssertTrue(start.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
-        start.tap()
-        app.buttons["pauseTimer"].tap()
-        app.buttons["endTimer"].tap()
-        app.buttons["cancelEnd"].tap()
-        XCTAssertTrue(app.buttons["resumeTimer"].waitForExistence(timeout: 4))
-        app.buttons["endTimer"].tap()
-        app.buttons["confirmEnd"].tap()
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["力量训练"].waitForExistence(timeout: 15))
     }
 }

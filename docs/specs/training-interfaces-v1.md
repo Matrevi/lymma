@@ -148,6 +148,8 @@ protocol WatchTraining: Sendable {
 - `watch → phone` 的 `ack` 使用独立事件头，`payload` 只含 `ackedEventID`。接收端完成本地持久化后回执。重复投递或已被持久化的更高修订覆盖时只补回执，不重复执行。回执本身不要求回执。手机只移除同会话内匹配的待发项。断线保留待发项，恢复后沿用原 ID。
 - 同 ID 异内容、同修订异内容、缺字段或错误来源均不覆盖记录或报成功。未知版本或类型保留本机数据，接收端提示升级且不回成功回执。发送端无回执时保留待发项，退避重试，确认对端不支持时暂停该项。向后兼容的新增字段可选，旧读端忽略未知可选字段。破坏性变更升 `schema`，先发双读，再启用新写。禁止发送影像、原始关键点、腕部波形、系统健康标识和样本。
 
+> **双平面完整协议与后续扩展**：`setDeleted` 与 `ack` 的固定合成夹具、表端持久化优先回执账本（`WatchSyncLedger`）、手机端出站合并与退避队列（`PhoneSyncOutbox`）、显式 `sessionID` 握手（`SessionHandshake` / `WatchControlCommand`）、状态镜像（`updateApplicationContext`），以及与组事件通道严格分离的 `50 Hz` `576 B` `LWM1` 腕部遥测协议，均详见 [双端双平面通信与手表力量训练会话](wb-watch-connectivity-strength.md)；表端力量训练分页界面与显式关联交互见 [Apple Watch 力量训练界面与双端联动交互](wf-watch-strength-ui.md)。
+
 ### 第一次交接演练
 
 工程未接入时，四人可在仓库根目录执行下面的命令，用本机 Swift 6 工具链核对上方签名和合成消息。它从同一份规格读取声明与样例，按字段检查解码，再编码比较。输出应为「8 次，剩余 51 秒」。此处只演练首种消息的格式，正式接收仍须先校验版本、来源、会话和修订。
@@ -209,3 +211,4 @@ SWIFT
 
 - 2026-12-18，整理端内签名、跨端合成样例与验收输入。业务实现及配对设备结果按各任务 Spec 单独记录。
 - 2026-12-18，将示例按文件注释拆到临时目录，`xcrun swiftc -swift-version 6 -emit-module -module-name TrainingCore TrainingFailure.swift` 成功，导入该模块后分别用 `xcrun swiftc -swift-version 6 -warnings-as-errors -I . -typecheck` 检查手机和手表声明，均通过。运行上方「第一次交接演练」，JSON 解码与再编码字段一致，输出「8 次，剩余 51 秒」。仅验证声明和合成样例，未执行真实通信、存储或健康写入。
+- 2026-12-18，增量补充指向 [双端双平面通信与手表力量训练会话](wb-watch-connectivity-strength.md) 与 [Apple Watch 力量训练界面与双端联动交互](wf-watch-strength-ui.md) 的交叉引用，保持本文件既有 `swift` 与 `json` 代码块不变。复跑「第一次交接演练」仍输出「8 次，剩余 51 秒」；`CI_SCOPES=apps python3 -m tools.repo job --job F` 通过全部 4 项联测（新增 `set-deleted-v1.json` 与 `ack-v1.json`）。

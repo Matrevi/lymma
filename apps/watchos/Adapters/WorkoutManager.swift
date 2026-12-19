@@ -1,0 +1,783 @@
+import CoreMotion
+import Foundation
+import HealthKit
+import MotionKit
+import WatchKit
+
+/// 训练模式。
+struct WorkoutMode: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let symbol: String
+    let activity: HKWorkoutActivityType
+    let location: HKWorkoutSessionLocationType
+
+    static let all: [WorkoutMode] = [
+        .init(id: "strength", title: "力量训练", symbol: "dumbbell.fill", activity: .traditionalStrengthTraining, location: .indoor),
+        .init(id: "run", title: "跑步", symbol: "figure.run", activity: .running, location: .outdoor),
+        .init(id: "free", title: "自由运动", symbol: "figure.mixed.cardio", activity: .other, location: .unknown),
+    ]
+
+    var kind: SessionKind { SessionKind.of(activity) }
+
+    static func title(for activity: HKWorkoutActivityType) -> String {
+        // 步行已并入跑步；旧版 iPhone 仍可能发来 .walking
+        if activity == .walking { return "跑步" }
+        // 功能训练已去掉入口；旧版 iPhone 仍可能发来，按力量训练处理
+        if activity == .functionalStrengthTraining { return "力量训练" }
+        return all.first { $0.activity == activity }?.title ?? "训练"
+    }
+}
+
+extension SessionKind {
+    /// 跑步类运动记录地图位移；其余按健身处理（默认原地，记录手部动作）。
+    static func of(_ a: HKWorkoutActivityType) -> SessionKind {
+        switch a {
+        case .running, .walking, .hiking, .cycling, .wheelchairRunPace, .wheelchairWalkPace: return .route
+        default: return .motion
+        }
+    }
+}
+
+/// 近 3 秒的波形环形缓冲（约 50 Hz）。
+struct LiveWaveform {
+    static let capacity = 150
+    var acc: [Double] = []
+    var gyro: [Double] = []
+    var vel: [Double] = []
+
+    mutating func append(acc a: Double, gyro g: Double, vel v: Double) {
+        acc.append(a); gyro.append(g); vel.append(v)
+        if acc.count > Self.capacity {
+            acc.removeFirst(acc.count - Self.capacity)
+            gyro.removeFirst(gyro.count - Self.capacity)
+            vel.removeFirst(vel.count - Self.capacity)
+        }
+    }
+}
+
+/// 刚结束的一组（界面弹出完成图标用）。
+struct CompletedSet: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let number: Int
+    let reps: Int
+}
+
+/// 线程安全暂停门控：暂停期间立即阻断运动分析器计次与组切分，防止误计次或破坏冻结休息计时。
+private final class WorkoutPauseGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var paused = false
+
+    var isPaused: Bool {
+        lock.withLock { paused }
+    }
+
+    func setPaused(_ value: Bool) {
+        lock.withLock { paused = value }
+    }
+}
+
+@MainActor
+final class WorkoutManager: NSObject, ObservableObject {
+    static let shared = WorkoutManager()
+
+    enum Phase { case idle, starting, running, paused, finishing, summary }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var live = LiveSnapshot()
+    /// 本次休息的起点。界面按真实时钟计算休息时间，不依赖传感器数据刷新。
+    @Published private(set) var restStartDate: Date?
+    /// 最近结束的一组；界面据此弹出完成图标。
+    @Published private(set) var completedSet: CompletedSet?
+    @Published private(set) var waveform = LiveWaveform()
+    @Published private(set) var heartRate = 0.0
+    @Published private(set) var activeEnergy = 0.0
+    @Published private(set) var steps = 0
+    @Published private(set) var cadence = 0.0
+    @Published private(set) var lastMeta: SessionMeta?
+    /// 训练结束后总结页用的数据（只在内存里，下次开始训练时清除）
+    @Published private(set) var recap: WorkoutRecap?
+    @Published var errorMessage: String?
+    /// 本次训练的记录方式
+    @Published private(set) var kind: SessionKind = .motion
+    /// 跑步：GPS 路线统计
+    @Published private(set) var routeDistance = 0.0
+    @Published private(set) var currentPace = 0.0
+    @Published private(set) var averagePace = 0.0
+    @Published private(set) var gpsPoints = 0
+    @Published private(set) var gpsStatus = "等待定位"
+    /// 实时推送到 iPhone 的统计
+    @Published private(set) var linkSent = 0
+    @Published private(set) var linkDropped = 0
+
+    /// 跑步目标距离（米，iPhone 设定；nil 表示不设）
+    @Published private(set) var runTargetMeters: Double? = WorkoutManager.storedRunTarget()
+    /// 是否已达成目标（每次训练只提示一次）
+    @Published private(set) var goalReached = false
+    /// 最近一次 GPS 点的水平精度（米）；还没有定位点为 nil
+    @Published private(set) var gpsAccuracy: Double?
+
+    /// 无感模式：不打断用户，只在组结束时轻触一下（可关闭）
+    @Published var hapticOnSetEnd = true
+    /// 组间休息自动判定模式（持久化于 UserDefaults）
+    @Published var restDetectionMode: RestDetectionMode {
+        didSet {
+            UserDefaults.standard.set(restDetectionMode.rawValue, forKey: Self.restDetectionModeDefaultsKey)
+            restTracker.mode = restDetectionMode
+        }
+    }
+    /// 已完成的组数（结合手动结组与水位线去重）
+    @Published private(set) var completedSetsCount = 0
+    /// 当前组已计次数（基于完成水位线，手动结组后立即归零）
+    @Published private(set) var displayedRepsInSet = 0
+    /// 当前是否处于组间休息态
+    @Published private(set) var isInRest = false
+    /// 手表本地保存的最近训练回看列表（按结束时间倒序，最多 20 条）
+    @Published private(set) var recentHistory: [WatchWorkoutHistoryItem] = []
+    /// 本地历史存储是否检测到损坏文件（不自动覆盖原件，待用户确认清空）
+    @Published private(set) var historyStoreDamaged = false
+
+    private(set) var modeTitle = "训练"
+    private(set) var startDate: Date?
+    private var pedometerDistance = 0.0
+    private var healthDistance = 0.0
+    var distance: Double { max(pedometerDistance, healthDistance) }
+
+    let healthStore = HKHealthStore()
+    private var session: HKWorkoutSession?
+    private var builder: HKLiveWorkoutBuilder?
+    private let pedometer = CMPedometer()
+    private let recorder = MotionRecorder()
+    private var analyzer: LiveMotionAnalyzer?
+    private var restTracker: WorkoutRestTracker
+    private let historyStore = WorkoutHistoryStore()
+    private let pauseGate = WorkoutPauseGate()
+    private var sessionID = UUID()
+    private var rawURL: URL?
+    private var heartRates: [Double] = []
+    private var tracker: LocationTracker?
+    private var routePoints: [RoutePoint] = []
+    private var ticker: Timer?
+    private var tick = 0
+    private var goalNotified = false
+    private var aborting = false
+    private var setRepsHistory: [Int] = []
+    private var pausedAccum: TimeInterval = 0
+    private var pausedAt: Date?
+
+    private static let restDetectionModeDefaultsKey = "lymma.restDetectionMode"
+
+    private static func storedRestDetectionMode() -> RestDetectionMode {
+        UserDefaults.standard.string(forKey: restDetectionModeDefaultsKey)
+            .flatMap(RestDetectionMode.init(rawValue:)) ?? .standard
+    }
+
+    override init() {
+        let initialMode = Self.storedRestDetectionMode()
+        _restDetectionMode = Published(initialValue: initialMode)
+        restTracker = WorkoutRestTracker(mode: initialMode)
+        super.init()
+        reloadHistory()
+    }
+
+    /// 跑步页显示的已跑距离：与结束时写入记录的取值一致。
+    var runDistance: Double { max(distance, routeDistance) }
+
+    /// 已用时间，不含暂停。
+    func elapsed(at date: Date) -> TimeInterval {
+        guard let start = startDate else { return 0 }
+        let pausedNow = pausedAt.map { date.timeIntervalSince($0) } ?? 0
+        return max(0, date.timeIntervalSince(start) - pausedAccum - pausedNow)
+    }
+
+    /// 当前组间休息时长，不含暂停。
+    func restElapsed(at date: Date) -> TimeInterval {
+        restTracker.restElapsed(at: date)
+    }
+
+    var canCompleteSetManually: Bool {
+        kind == .motion && (phase == .running || phase == .paused) && displayedRepsInSet > 0
+    }
+
+    var canEndRestManually: Bool {
+        kind == .motion && (phase == .running || phase == .paused) && isInRest
+    }
+
+    func completeCurrentSetManually() {
+        guard canCompleteSetManually else { return }
+        let update = restTracker.completeCurrentSetManually(at: Date())
+        syncRestTrackerState()
+        applyRestTrackerUpdate(update)
+    }
+
+    func endRestManually() {
+        guard canEndRestManually else { return }
+        restTracker.endRestManually()
+        syncRestTrackerState()
+    }
+
+    func reloadHistory() {
+        do {
+            recentHistory = try historyStore.load()
+            historyStoreDamaged = false
+        } catch HistoryStoreError.damagedStore {
+            recentHistory = []
+            historyStoreDamaged = true
+        } catch {
+            print("[LS-HISTORY] 读取本地历史失败：\(error)")
+        }
+    }
+
+    func deleteHistoryItem(id: UUID) {
+        do {
+            recentHistory = try historyStore.delete(id: id)
+            historyStoreDamaged = false
+        } catch HistoryStoreError.damagedStore {
+            recentHistory = []
+            historyStoreDamaged = true
+        } catch {
+            print("[LS-HISTORY] 删除历史记录失败：\(error)")
+        }
+    }
+
+    func resetDamagedHistory() {
+        do {
+            try historyStore.resetDamagedStore()
+            recentHistory = []
+            historyStoreDamaged = false
+        } catch {
+            print("[LS-HISTORY] 清空损坏历史失败：\(error)")
+        }
+    }
+
+    private func syncRestTrackerState() {
+        if completedSetsCount != restTracker.completedSetsCount { completedSetsCount = restTracker.completedSetsCount }
+        if displayedRepsInSet != restTracker.displayedRepsInSet { displayedRepsInSet = restTracker.displayedRepsInSet }
+        if isInRest != restTracker.isInRest { isInRest = restTracker.isInRest }
+        if restStartDate != restTracker.restStartDate { restStartDate = restTracker.restStartDate }
+    }
+
+    private func applyRestTrackerUpdate(_ update: RestTrackerUpdate) {
+        if let reps = update.finalizedSetReps {
+            setRepsHistory.append(reps)
+        }
+        if let set = update.completedSet {
+            completedSet = set
+            if hapticOnSetEnd { WKInterfaceDevice.current().play(.click) }
+        }
+    }
+
+    // MARK: 跑步目标距离
+
+    private static let runTargetDefaultsKey = "lymma.runTargetMeters"
+
+    static func storedRunTarget() -> Double? {
+        let v = UserDefaults.standard.double(forKey: runTargetDefaultsKey)
+        return v > 0 && v <= LiveLink.maxRunTargetMeters ? v : nil
+    }
+
+    /// iPhone 发来的目标距离（米）；0 或无效表示不设。训练中收到立即生效。
+    func setRunTarget(meters: Double) {
+        let target = meters > 0 && meters <= LiveLink.maxRunTargetMeters ? meters : nil
+        runTargetMeters = target
+        UserDefaults.standard.set(target ?? 0, forKey: Self.runTargetDefaultsKey)
+        // 目标改大回到未达成；已达成过的不重复提示
+        if let target, runDistance < target { goalNotified = false; goalReached = false }
+        evaluateGoal()
+    }
+
+    private func evaluateGoal() {
+        guard kind == .route, phase == .running || phase == .paused || phase == .starting,
+              let target = runTargetMeters else { goalReached = false; return }
+        let reached = runDistance >= target
+        goalReached = reached
+        if reached, !goalNotified {
+            goalNotified = true
+            WKInterfaceDevice.current().play(.success)
+        }
+    }
+
+    // MARK: 权限
+
+    func requestAuthorization() async {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        let share: Set<HKSampleType> = [HKQuantityType.workoutType(), HKSeriesType.workoutRoute()]
+        let read: Set<HKObjectType> = [
+            HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned),
+            HKQuantityType(.distanceWalkingRunning), HKQuantityType(.stepCount),
+            HKObjectType.activitySummaryType(), HKQuantityType.workoutType(), HKSeriesType.workoutRoute(),
+        ]
+        try? await healthStore.requestAuthorization(toShare: share, read: read)
+    }
+
+    // MARK: 开始 / 暂停 / 结束
+
+    func start(mode: WorkoutMode) async {
+        let config = HKWorkoutConfiguration()
+        config.activityType = mode.activity
+        config.locationType = mode.location
+        await start(configuration: config)
+    }
+
+    /// 也会被 iPhone 端远程唤起（WKApplicationDelegate.handle(_:)）调用。
+    func start(configuration: HKWorkoutConfiguration) async {
+        guard phase == .idle || phase == .summary else { return }
+        phase = .starting
+        errorMessage = nil
+        await requestAuthorization()
+
+        do {
+            let session = try HKWorkoutSession(healthStore: healthStore, configuration: configuration)
+            let builder = session.associatedWorkoutBuilder()
+            builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: configuration)
+            session.delegate = self
+            builder.delegate = self
+            self.session = session
+            self.builder = builder
+
+            let start = Date()
+            session.startActivity(with: start)
+            try await builder.beginCollection(at: start)
+            // 会话在启动过程中已经失败（失败回调先到）：不能再当作成功去走后面的流程
+            if errorMessage != nil { throw NSError(domain: "Lymma", code: 2, userInfo: [NSLocalizedDescriptionKey: "训练会话启动失败"]) }
+
+            startDate = start
+            modeTitle = WorkoutMode.title(for: configuration.activityType)
+            kind = SessionKind.of(configuration.activityType)
+            resetLiveState()
+            lastCrownTowardHand = Self.crownTowardHand()
+            if kind == .motion { try startMotion() } else { startRoute(from: start) }
+            startPedometer(from: start)
+            LiveLinkSender.shared.begin(.init(id: sessionID, kind: kind, title: modeTitle, startDate: start,
+                                              sampleRate: kind == .motion ? LiveLink.streamRate : 0,
+                                              crownTowardHand: lastCrownTowardHand))
+            LiveStreamer.shared.sendInterval = 0.5   // 原始数据已全量推送，摘要包降到 2 Hz
+            startTicker()
+            phase = .running
+        } catch {
+            if errorMessage == nil { errorMessage = Self.startErrorText(error) }   // 失败回调已写了提示就保留
+            abortStart()
+            phase = .idle
+        }
+    }
+
+    /// 开始失败的中文提示。系统错误多是英文原文，不直接给用户看；详情写到日志。
+    private static func startErrorText(_ error: Error) -> String {
+        let ns = error as NSError
+        print("[LS-WORKOUT] 开始失败：\(ns.domain) \(ns.code) \(ns.localizedDescription)")
+        if ns.domain == "Lymma" { return "无法开始训练：\(ns.localizedDescription)" }   // 我们自己的中文提示
+        if ns.domain == HKError.errorDomain, let code = HKError.Code(rawValue: ns.code) {
+            switch code {
+            case .errorAuthorizationDenied, .errorAuthorizationNotDetermined, .errorRequiredAuthorizationDenied:
+                return "没有「健康」权限。请在 iPhone 的「健康」里允许 Lymma 记录训练。"
+            default: break
+            }
+        }
+        return "无法开始训练，请稍后再试。"
+    }
+
+    /// 开始失败后的清理：结束已经启动的系统训练会话，停止已启动的采集，丢弃残留文件。
+    /// 否则界面回到开始页，但系统里的训练仍在后台运行（持续用心率与定位，再点开始还会开出第二个）。
+    private func abortStart() {
+        ticker?.invalidate(); ticker = nil
+        recorder.onSample = nil
+        recorder.stop()
+        tracker?.stop(); tracker = nil
+        pedometer.stopUpdates()
+        PhoneConnector.shared.activeRaw = nil
+        if let raw = rawURL { try? FileManager.default.removeItem(at: raw); rawURL = nil }
+        if let session {
+            aborting = true            // session.end() 会触发 .ended，不能当作一次正常的训练结束去总结
+            session.end()
+        }
+        builder?.discardWorkout()
+        session = nil; builder = nil; analyzer = nil
+        startDate = nil
+    }
+
+    func togglePause() {
+        guard let session else { return }
+        if phase == .running { session.pause() } else if phase == .paused { session.resume() }
+    }
+
+    func end() {
+        guard phase == .running || phase == .paused else { return }
+        phase = .finishing
+        session?.end()
+    }
+
+    // MARK: iPhone 远程指令（LiveLink.Command）
+
+    var watchStatus: LiveLink.WatchStatus {
+        let st: LiveLink.WatchStatus.State = switch phase {
+        case .idle: .idle
+        case .starting: .starting
+        case .running: .running
+        case .paused: .paused
+        case .finishing: .finishing
+        case .summary: .summary
+        }
+        let active = phase != .idle
+        return LiveLink.WatchStatus(ok: true, state: st, session: active ? sessionID : nil, kind: active ? kind : nil,
+                                    title: active ? modeTitle : nil,
+                                    elapsed: startDate.map { Date().timeIntervalSince($0) } ?? 0)
+    }
+
+    func handle(_ cmd: LiveLink.Command) async -> LiveLink.WatchStatus {
+        print("[LS-CMD] 收到 iPhone 指令：\(cmd.rawValue)")
+        func fail(_ msg: String) -> LiveLink.WatchStatus { var s = watchStatus; s.ok = false; s.error = msg; return s }
+        switch cmd {
+        case .status:
+            return watchStatus
+        case .pause:
+            guard phase == .running else { return fail(phase == .paused ? "已经是暂停状态" : "没有进行中的训练") }
+            togglePause()
+            await waitPhase { $0 == .paused }
+        case .resume:
+            guard phase == .paused else { return fail("训练没有暂停") }
+            togglePause()
+            await waitPhase { $0 == .running }
+        case .end:
+            guard phase == .running || phase == .paused else { return fail("没有进行中的训练") }
+            end()
+        }
+        return watchStatus
+    }
+
+    /// 暂停 / 继续由 HealthKit 异步回调改变状态，最多等 1.5 秒再回复 iPhone。
+    private func waitPhase(_ ok: (Phase) -> Bool) async {
+        for _ in 0..<15 where !ok(phase) { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// 退出总结页。只在总结页时生效，连点或迟到的点按不会影响之后的训练。
+    func dismissSummary() {
+        guard phase == .summary else { return }
+        lastSummaryDismiss = Date()
+        phase = .idle
+    }
+
+    private var lastSummaryDismiss = Date.distantPast
+
+    /// 开始页的按钮是否接受点按：退出总结页后 0.8 秒内忽略，防止连点的第二下误开始训练。
+    var acceptsStartTap: Bool { Date().timeIntervalSince(lastSummaryDismiss) > 0.8 }
+
+    // MARK: 采集
+
+    private func resetLiveState() {
+        live = LiveSnapshot()
+        restTracker.reset()
+        restTracker.mode = restDetectionMode
+        completedSetsCount = 0
+        displayedRepsInSet = 0
+        isInRest = false
+        restStartDate = nil
+        completedSet = nil
+        waveform = LiveWaveform()
+        heartRate = 0; activeEnergy = 0; steps = 0; cadence = 0
+        pedometerDistance = 0; healthDistance = 0
+        heartRates = []
+        routePoints = []; routeDistance = 0; currentPace = 0; averagePace = 0; gpsPoints = 0; gpsStatus = "等待定位"
+        linkSent = 0; linkDropped = 0; tick = 0
+        goalNotified = false; goalReached = false; gpsAccuracy = nil
+        setRepsHistory = []; recap = nil
+        pausedAccum = 0; pausedAt = nil
+        pauseGate.setPaused(false)
+        sessionID = UUID()
+    }
+
+    private static func crownTowardHand() -> Bool {
+        let device = WKInterfaceDevice.current()
+        return (device.wristLocation == .left && device.crownOrientation == .right)
+            || (device.wristLocation == .right && device.crownOrientation == .left)
+    }
+
+    /// 每秒：推送心率 / 步数等指标；每 2 秒：推送新的 GPS 点。
+    private func startTicker() {
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.onTick() }
+        }
+    }
+
+    private func onTick() {
+        tick += 1
+        var st = LiveLink.Stats()
+        st.elapsed = startDate.map { Date().timeIntervalSince($0) } ?? 0
+        st.heartRate = heartRate; st.steps = steps; st.distance = distance; st.cadence = cadence; st.energy = activeEnergy
+        st.reps = live.repCount; st.sets = live.setCount; st.inSet = live.inSet
+        LiveLinkSender.shared.send(stats: st)
+        evaluateGoal()
+        if kind == .route, tick % 2 == 0 { LiveLinkSender.shared.flushRoute() }
+        let ls = LiveLinkSender.shared.stats
+        linkSent = ls.sent; linkDropped = ls.dropped
+    }
+
+    private func startRoute(from start: Date) {
+        let t = LocationTracker()
+        t.onPoints = { [weak self] pts in
+            guard let self else { return }
+            self.routePoints += pts
+            LiveLinkSender.shared.offer(route: pts)
+            let sum = RouteAnalyzer.summarize(self.routePoints)
+            self.routeDistance = sum.distance
+            self.averagePace = sum.averagePace
+            self.currentPace = RouteAnalyzer.recentPace(self.routePoints)
+            self.gpsPoints = self.routePoints.count
+            self.gpsAccuracy = pts.last?.hAcc
+            self.gpsStatus = String(format: "GPS 精度 %.0f m", pts.last?.hAcc ?? 0)
+        }
+        t.onStatus = { [weak self] s in self?.gpsStatus = s }
+        t.start(healthStore: healthStore, startDate: start)
+        tracker = t
+        print("[LS-WORKOUT] 开始 \(modeTitle)（地图位移模式，不记录手部轨迹）")
+    }
+
+    private func startMotion() throws {
+        guard recorder.isAvailable else { throw NSError(domain: "Lymma", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持运动传感器"]) }
+        let url = PhoneConnector.outbox.appendingPathComponent("\(sessionID.uuidString).raw")
+        rawURL = url
+        PhoneConnector.shared.activeRaw = url
+        let crownTowardHand = lastCrownTowardHand
+
+        try recorder.start(writingTo: url, preferHighRate: true)
+        print("[LS-WORKOUT] 开始 \(modeTitle) 采样 \(Int(recorder.sampleRate))Hz 高频:\(recorder.isHighRate) 文件:\(url.lastPathComponent)")
+        let analyzer = LiveMotionAnalyzer(sampleRate: recorder.sampleRate, crownTowardHand: crownTowardHand)
+        self.analyzer = analyzer
+
+        // 采集线程：逐帧实时分析；每 ~0.1 s 把快照推到主线程刷新界面
+        let uiEvery = max(1, Int(recorder.sampleRate / 10))
+        let waveEvery = max(1, Int(recorder.sampleRate / 50))
+        var counter = 0
+        var pendingWave: [(Double, Double, Double)] = []
+        var meter = RateMeter()
+        let pauseGate = self.pauseGate
+        recorder.onSample = { [weak self] s in
+            guard !pauseGate.isPaused else { return }
+            LiveLinkSender.shared.offer(s)
+            let counted = analyzer.process(s)
+            meter.tick(s.t)
+            LiveStreamer.shared.offer(mode: "workout", sample: s, rate: meter.rate, snapshot: analyzer.snapshot)
+            if counted {
+                print(String(format: "[LS-REP] 第%d次 t=%.2fs 峰值加速度 %.1f m/s² 峰值速度 %.2f m/s",
+                             analyzer.snapshot.repCount, s.t, analyzer.snapshot.lastRepPeakAccel, analyzer.snapshot.lastRepPeakVelocity))
+            }
+            counter += 1
+            if counter % waveEvery == 0 {
+                pendingWave.append((s.userAcceleration.length, s.rotationRate.length * 180 / .pi, analyzer.snapshot.currentVelocity))
+            }
+            if counter % uiEvery == 0 || counted {
+                let snap = analyzer.snapshot
+                let wave = pendingWave
+                pendingWave.removeAll(keepingCapacity: true)
+                DispatchQueue.main.async {
+                    guard let self, self.phase == .running || self.phase == .paused else { return }
+                    self.live = snap
+                    for w in wave { self.waveform.append(acc: w.0, gyro: w.1, vel: w.2) }
+                    let update = self.restTracker.ingest(snapshot: snap, at: Date())
+                    self.syncRestTrackerState()
+                    self.applyRestTrackerUpdate(update)
+                }
+            }
+        }
+    }
+
+    private var lastCrownTowardHand = true
+
+    private func startPedometer(from date: Date) {
+        guard CMPedometer.isStepCountingAvailable() else { return }
+        pedometer.startUpdates(from: date) { [weak self] data, _ in
+            guard let data else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.steps = data.numberOfSteps.intValue
+                if let d = data.distance?.doubleValue { self.pedometerDistance = d }
+                if let c = data.currentCadence?.doubleValue { self.cadence = c * 60 }
+                LiveStreamer.shared.updateContext(steps: self.steps, distance: self.distance, heartRate: self.heartRate)
+            }
+        }
+    }
+
+    // MARK: 收尾
+
+    private func finish(at endDate: Date) async {
+        ticker?.invalidate(); ticker = nil
+        LiveStreamer.shared.sendInterval = 0.1
+        if kind == .motion {
+            recorder.onSample = nil
+            recorder.stop()
+            analyzer?.finish()
+            if let snap = analyzer?.snapshot {
+                live = snap
+                restTracker.observeFinalRepCount(snap.repCount)
+            }
+            if let finalReps = restTracker.finish() {
+                setRepsHistory.append(finalReps)
+            }
+            isInRest = false
+            restStartDate = nil
+            displayedRepsInSet = 0
+            completedSetsCount = setRepsHistory.count
+        }
+        tracker?.stop()
+        pedometer.stopUpdates()
+
+        var workout: HKWorkout?
+        if let builder {
+            try? await builder.endCollection(at: endDate)
+            workout = try? await builder.finishWorkout()
+        }
+        await tracker?.attach(to: workout)
+        let routeSummary = RouteAnalyzer.summarize(routePoints)
+
+        // 健身：200 Hz 原始文件降到 15 Hz 再压缩传给 iPhone（流式处理，放到后台避免卡住界面）
+        var packed: (url: URL, count: Int)?
+        if kind == .motion, let raw = rawURL {
+            let id = sessionID
+            packed = await Task.detached(priority: .utility) { () -> (url: URL, count: Int)? in
+                let out = PhoneConnector.outbox.appendingPathComponent("\(id.uuidString).lsms")
+                guard let r = try? MotionDownsampler.downsampleFile(at: raw),
+                      let zipped = try? MotionSampleCodec.compress(r.data),
+                      (try? zipped.write(to: out)) != nil else { return nil }
+                print("[LS-WORKOUT] 完整文件降采样 \(r.sourceCount) 帧（\(Int(r.sourceRate)) Hz）→ \(r.count) 帧（\(Int(LiveLink.fileRate)) Hz），压缩后 \(zipped.count / 1024) KB")
+                try? FileManager.default.removeItem(at: raw)
+                return (out, r.count)
+            }.value
+            PhoneConnector.shared.activeRaw = nil
+        }
+
+        var meta = SessionMeta(
+            id: sessionID,
+            startDate: startDate ?? endDate, endDate: endDate,
+            sampleRate: kind == .motion ? (packed != nil ? LiveLink.fileRate : recorder.sampleRate) : 0,
+            sampleCount: kind == .motion ? (packed?.count ?? recorder.sampleCount) : routePoints.count,
+            activityName: modeTitle, steps: steps, distanceMeters: max(distance, routeSummary.distance),
+            activeEnergyKcal: activeEnergy,
+            averageHeartRate: heartRates.isEmpty ? nil : heartRates.reduce(0, +) / Double(heartRates.count),
+            maxHeartRate: heartRates.max(),
+            liveRepCount: live.repCount, crownTowardHand: lastCrownTowardHand,
+            isHighRate: kind == .motion && recorder.isHighRate, kind: kind
+        )
+        if kind == .motion { meta.captureRate = recorder.sampleRate }
+        lastMeta = meta
+        let newRecap = WorkoutRecap(
+            kind: kind, title: modeTitle, duration: max(0, meta.duration),
+            setReps: setRepsHistory, totalReps: live.repCount,
+            distanceMeters: meta.distanceMeters,
+            splitPaces: WorkoutRecap.splitPaces(from: routeSummary.splits),
+            averagePace: routeSummary.averagePace,
+            averageHeartRate: meta.averageHeartRate,
+            heartSeries: WorkoutRecap.heartSeries(from: heartRates),
+            targetMeters: kind == .route ? runTargetMeters : nil,
+            goalReached: kind == .route && goalReached)
+        recap = newRecap
+
+        let historyItem = WatchWorkoutHistoryItem(id: sessionID, finishedAt: endDate, recap: newRecap)
+        let store = historyStore
+        let historySaveResult: Result<[WatchWorkoutHistoryItem], Error> = await Task.detached(priority: .utility) {
+            Result { try store.append(historyItem) }
+        }.value
+        switch historySaveResult {
+        case .success(let items):
+            recentHistory = items
+            historyStoreDamaged = false
+        case .failure(let error):
+            if let storeError = error as? HistoryStoreError, storeError == .damagedStore {
+                historyStoreDamaged = true
+            }
+            print("[LS-HISTORY] 保存本地历史失败：\(error)")
+        }
+        LiveLinkSender.shared.end(meta: meta)
+        print("[LS-WORKOUT] 结束 时长 \(Int(meta.duration))s 帧数 \(meta.sampleCount) 实时计次 \(meta.liveRepCount) 步数 \(meta.steps) 距离 \(Int(meta.distanceMeters))m")
+
+        if kind == .route {
+            let out = PhoneConnector.outbox.appendingPathComponent("\(sessionID.uuidString).lsroute")
+            if (try? JSONEncoder().encode(routePoints).write(to: out)) != nil {
+                print("[LS-WORKOUT] 路线 \(routePoints.count) 点 \(Int(routeSummary.distance)) m，开始传给 iPhone")
+                PhoneConnector.shared.send(dataURL: out, meta: meta)
+            }
+        } else if let packed {
+            print("[LS-WORKOUT] 开始传给 iPhone：\(packed.url.lastPathComponent)")
+            PhoneConnector.shared.send(dataURL: packed.url, meta: meta)
+        } else if rawURL != nil {
+            // 降采样失败：保留 .raw，下次启动时由 PhoneConnector 修复后再同步
+            print("[LS-WORKOUT] 完整文件处理失败，已保留原始数据，下次启动重试")
+        }
+        tracker = nil
+        rawURL = nil
+
+        WKInterfaceDevice.current().play(.success)
+        session = nil
+        builder = nil
+        analyzer = nil
+        phase = .summary
+    }
+}
+
+// MARK: - HKWorkoutSessionDelegate
+
+extension WorkoutManager: HKWorkoutSessionDelegate {
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                                    from fromState: HKWorkoutSessionState, date: Date) {
+        switch toState {
+        case .paused:
+            pauseGate.setPaused(true)
+        case .running, .ended:
+            pauseGate.setPaused(false)
+        default:
+            break
+        }
+        Task { @MainActor in
+            switch toState {
+            case .running:
+                if self.phase == .paused {
+                    self.phase = .running
+                    if let at = self.pausedAt { self.pausedAccum += date.timeIntervalSince(at); self.pausedAt = nil }
+                    self.restTracker.setPaused(false, at: date)
+                }
+            case .paused:
+                self.phase = .paused
+                if self.pausedAt == nil { self.pausedAt = date }
+                self.restTracker.setPaused(true, at: date)
+            case .ended:
+                if self.aborting { self.aborting = false } else { await self.finish(at: date) }
+            default: break
+            }
+        }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in
+            self.errorMessage = Self.startErrorText(error)
+            // 训练进行中会话失败：结束并保存已有数据，不能让界面停在一个已失效的训练上
+            if self.phase == .running || self.phase == .paused { self.end() }
+        }
+    }
+}
+
+// MARK: - HKLiveWorkoutBuilderDelegate
+
+extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+
+    nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        var hr: Double?, energy: Double?, dist: Double?
+        for type in collectedTypes {
+            guard let qt = type as? HKQuantityType, let stats = workoutBuilder.statistics(for: qt) else { continue }
+            switch qt {
+            case HKQuantityType(.heartRate):
+                hr = stats.mostRecentQuantity()?.doubleValue(for: .count().unitDivided(by: .minute()))
+            case HKQuantityType(.activeEnergyBurned):
+                energy = stats.sumQuantity()?.doubleValue(for: .kilocalorie())
+            case HKQuantityType(.distanceWalkingRunning):
+                dist = stats.sumQuantity()?.doubleValue(for: .meter())
+            default: break
+            }
+        }
+        Task { @MainActor in
+            if let hr { self.heartRate = hr; self.heartRates.append(hr) }
+            if let energy { self.activeEnergy = energy }
+            if let dist { self.healthDistance = dist }
+            LiveStreamer.shared.updateContext(steps: self.steps, distance: self.distance, heartRate: self.heartRate)
+        }
+    }
+}

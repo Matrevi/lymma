@@ -23,6 +23,19 @@
 			isa = PBXBuildFile;
 			productRef = 3DADDA30B9BABAF5FDC2395F /* TrainingCore */;
 		};
+		A1B2C3D4E5F60718293A4B5C /* MotionKit in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = A1B2C3D4E5F60718293A4B5D /* MotionKit */;
+		};
+		B8C1000B000000000000000B /* lymma-watch-widget.appex in Embed Foundation Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = B8C100020000000000000002 /* lymma-watch-widget.appex */;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +74,13 @@
 			remoteGlobalIDString = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
 			remoteInfo = "lymma-watch";
 		};
+		B8C1000D000000000000000D /* Target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B8C1000A000000000000000A /* lymma-watch-widget */;
+			remoteInfo = "lymma-watch-widget";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -73,6 +93,17 @@
 				1535F4FC5E77E060A33841EF /* lymma-watch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8C1000C000000000000000C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B8C1000B000000000000000B /* lymma-watch-widget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -88,6 +119,24 @@
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			path = "Watch-Info.plist";
+			sourceTree = "<group>";
+		};
+		B8C100010000000000000001 /* WatchWidget-Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "WatchWidget-Info.plist";
+			sourceTree = "<group>";
+		};
+		A4E2F19B83C74D61095E2A1B /* LymmaPhone.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = LymmaPhone.entitlements;
+			sourceTree = "<group>";
+		};
+		B7D3E84C92A65F1804C13D2E /* LymmaWatch.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = LymmaWatch.entitlements;
 			sourceTree = "<group>";
 		};
 		7EAF77316BD48645654CB5CB /* lymma.app */ = {
@@ -130,6 +179,13 @@
 			explicitFileType = wrapper.cfbundle;
 			includeInIndex = 0;
 			path = WatchUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B8C100020000000000000002 /* lymma-watch-widget.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "lymma-watch-widget.appex";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXFileReference section */
@@ -215,6 +271,11 @@
 			path = UITests;
 			sourceTree = "<group>";
 		};
+		B8C100030000000000000003 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widget;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -245,6 +306,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3D0BA98A9AFD59CE8A5734F6 /* TrainingCore in Frameworks */,
+				A1B2C3D4E5F60718293A4B5C /* MotionKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -262,6 +324,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B8C100050000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -270,6 +339,9 @@
 			children = (
 				CDFD9E32084BBFA43CAB041C /* Base.xcconfig */,
 				C1FB96BF879E8C7284D610C5 /* Watch-Info.plist */,
+				B8C100010000000000000001 /* WatchWidget-Info.plist */,
+				A4E2F19B83C74D61095E2A1B /* LymmaPhone.entitlements */,
+				B7D3E84C92A65F1804C13D2E /* LymmaWatch.entitlements */,
 			);
 			sourceTree = "<group>";
 			path = Config;
@@ -300,6 +372,7 @@
 				C0241FDE8C8FC0318470980E /* Resources */,
 				34D0EB4CD8A0E70A5A8CFCC1 /* Tests */,
 				D980361818B93B1025E9989C /* UITests */,
+				B8C100030000000000000003 /* Widget */,
 			);
 			sourceTree = "<group>";
 			path = watchos;
@@ -313,6 +386,7 @@
 				9F7DB5B231F21A8089FB79EC /* lymma-watch.app */,
 				F1D974ACD66D11F445F000CF /* WatchTests.xctest */,
 				25948A06993C62230186A822 /* WatchUITests.xctest */,
+				B8C100020000000000000002 /* lymma-watch-widget.appex */,
 			);
 			sourceTree = "<group>";
 			name = Products;
@@ -414,10 +488,12 @@
 				E5849A154740CD8C816C00A4 /* Sources */,
 				2AA9F4FBD8FB710C0CBF8D36 /* Frameworks */,
 				ACFD9AAE50F20297A5B08060 /* Resources */,
+				B8C1000C000000000000000C /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B8C1000E000000000000000E /* lymma-watch-widget */,
 			);
 			fileSystemSynchronizedGroups = (
 				6378E45203FC5658A9F7188B /* App */,
@@ -430,6 +506,7 @@
 			name = "lymma-watch";
 			packageProductDependencies = (
 				3DADDA30B9BABAF5FDC2395F /* TrainingCore */,
+				A1B2C3D4E5F60718293A4B5D /* MotionKit */,
 			);
 			productName = "lymma-watch";
 			productReference = 9F7DB5B231F21A8089FB79EC /* lymma-watch.app */;
@@ -481,6 +558,28 @@
 			productReference = 25948A06993C62230186A822 /* WatchUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		B8C1000A000000000000000A /* lymma-watch-widget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B8C100090000000000000009 /* Build configuration list for lymma-watch-widget */;
+			buildPhases = (
+				B8C100040000000000000004 /* Sources */,
+				B8C100050000000000000005 /* Frameworks */,
+				B8C100060000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B8C100030000000000000003 /* Widget */,
+			);
+			name = "lymma-watch-widget";
+			packageProductDependencies = (
+			);
+			productName = "lymma-watch-widget";
+			productReference = B8C100020000000000000002 /* lymma-watch-widget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -514,6 +613,7 @@
 			mainGroup = 41446E8BA80EA0E038508B0A /* Lymma */;
 			packageReferences = (
 				582681C2EAE02B3F3D399C0C /* TrainingCore */,
+				A1B2C3D4E5F60718293A4B5E /* MotionKit */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D83A561CD747EDCF660E3076 /* Products */;
@@ -526,6 +626,7 @@
 				76F678ABD05A1DD4D2FED1CD /* lymma-watch */,
 				69374B2BB07370A4DF24F5F5 /* WatchTests */,
 				0AEB9CE661B4059A2DD883A8 /* WatchUITests */,
+				B8C1000A000000000000000A /* lymma-watch-widget */,
 			);
 		};
 /* End PBXProject section */
@@ -567,6 +668,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0524A6513B4F9A2CD141ABBC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8C100060000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -618,6 +726,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B8C100040000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -646,12 +761,18 @@
 			target = 76F678ABD05A1DD4D2FED1CD /* lymma-watch */;
 			targetProxy = C1106E3C361DEAE7E2552273 /* Target proxy */;
 		};
+		B8C1000E000000000000000E /* lymma-watch-widget */ = {
+			isa = PBXTargetDependency;
+			target = B8C1000A000000000000000A /* lymma-watch-widget */;
+			targetProxy = B8C1000D000000000000000D /* Target proxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		CA811D8D056AD3D26CAAEA4A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -659,7 +780,10 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaPhone;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 读取已授权的训练与活动汇总，用于在手机端与本地组记录并列回看。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 用于从 iPhone 启动配对的 Apple Watch 力量训练会话。";
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -671,6 +795,7 @@
 		6E444E409529C6D5406BD853 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -678,7 +803,10 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaPhone;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaPhone.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Lymma 读取已授权的训练与活动汇总，用于在手机端与本地组记录并列回看。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Lymma 用于从 iPhone 启动配对的 Apple Watch 力量训练会话。";
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -744,6 +872,7 @@
 		3C4686DFAA67C52D0C3473AD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SDKROOT = watchos;
 				TARGETED_DEVICE_FAMILY = 4;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -751,6 +880,9 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -762,6 +894,7 @@
 		2BF11940C877853D9149F616 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SDKROOT = watchos;
 				TARGETED_DEVICE_FAMILY = 4;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -769,6 +902,9 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -828,6 +964,52 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				TEST_TARGET_NAME = "lymma-watch";
+			};
+			name = Release;
+		};
+		B8C100070000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WatchWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.widget";
+				PRODUCT_MODULE_NAME = LymmaWatchWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		B8C100080000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WatchWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID).watchkitapp.widget";
+				PRODUCT_MODULE_NAME = LymmaWatchWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Release;
 		};
@@ -910,6 +1092,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		B8C100090000000000000009 /* Build configuration list for lymma-watch-widget */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B8C100070000000000000007 /* Debug */,
+				B8C100080000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		128D1971520EF7E0088A5374 /* Build configuration list for Project */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -926,6 +1117,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/training-core";
 		};
+		A1B2C3D4E5F60718293A4B5E /* MotionKit */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../Watch/Packages/MotionKit";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -938,6 +1133,11 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TrainingCore;
 			package = 582681C2EAE02B3F3D399C0C /* TrainingCore */;
+		};
+		A1B2C3D4E5F60718293A4B5D /* MotionKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MotionKit;
+			package = A1B2C3D4E5F60718293A4B5E /* MotionKit */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

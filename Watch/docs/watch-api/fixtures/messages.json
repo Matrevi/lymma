@@ -1,0 +1,202 @@
+[
+  {
+    "message" : {
+      "crown" : true,
+      "fs" : 15,
+      "id" : "11111111-2222-4333-8444-555555555555",
+      "kind" : "lsStart",
+      "start" : 1797588000,
+      "title" : "力量训练",
+      "type" : "motion",
+      "v" : 1
+    },
+    "name" : "lsStart",
+    "note" : "手表 → iPhone，训练开始（健身）",
+    "transport" : "sendMessage（失败或不可达时 transferUserInfo）"
+  },
+  {
+    "message" : {
+      "crown" : true,
+      "fs" : 0,
+      "id" : "66666666-7777-4888-9999-AAAAAAAAAAAA",
+      "kind" : "lsStart",
+      "start" : 1797588000,
+      "title" : "跑步",
+      "type" : "route",
+      "v" : 1
+    },
+    "name" : "lsStart",
+    "note" : "手表 → iPhone，训练开始（跑步）",
+    "transport" : "sendMessage（失败或不可达时 transferUserInfo）"
+  },
+  {
+    "message" : {
+      "cad" : 0,
+      "dist" : 0,
+      "el" : 42.5,
+      "hr" : 118,
+      "id" : "11111111-2222-4333-8444-555555555555",
+      "inSet" : true,
+      "kcal" : 6.2000000000000002,
+      "kind" : "lsStat",
+      "reps" : 7,
+      "sets" : 2,
+      "steps" : 12,
+      "v" : 1
+    },
+    "name" : "lsStat",
+    "note" : "手表 → iPhone，每秒一次",
+    "transport" : "sendMessage，无回复"
+  },
+  {
+    "message" : {
+      "id" : "66666666-7777-4888-9999-AAAAAAAAAAAA",
+      "kind" : "lsRoute",
+      "pts" : {
+        "$data_utf8_json" : [
+          {
+            "alt" : 6,
+            "course" : 90,
+            "hAcc" : 5.6263032872229815,
+            "lat" : 31.2196081864811,
+            "lon" : 121.54469985739969,
+            "speed" : 2.9090986045077445,
+            "t" : 0
+          },
+          {
+            "alt" : 6.0333317901448904,
+            "course" : 90,
+            "hAcc" : 4.3884582966566086,
+            "lat" : 31.219593503794094,
+            "lon" : 121.544726683753,
+            "speed" : 2.9288234747946262,
+            "t" : 1
+          }
+        ]
+      },
+      "v" : 1
+    },
+    "name" : "lsRoute",
+    "note" : "手表 → iPhone，跑步时每 2 秒一批新 GPS 点",
+    "transport" : "sendMessage，需要回复（空字典即可）"
+  },
+  {
+    "message" : {
+      "kind" : "lsEnd",
+      "meta" : {
+        "$data_utf8_json" : {
+          "activeEnergyKcal" : 18.5,
+          "activityName" : "力量训练",
+          "averageHeartRate" : 112,
+          "captureRate" : 200,
+          "crownTowardHand" : true,
+          "distanceMeters" : 0,
+          "endDate" : "2026-12-18T10:00:47Z",
+          "id" : "11111111-2222-4333-8444-555555555555",
+          "isDemo" : false,
+          "isHighRate" : true,
+          "kind" : "motion",
+          "liveRepCount" : 12,
+          "maxHeartRate" : 138,
+          "sampleCount" : 706,
+          "sampleRate" : 15,
+          "startDate" : "2026-12-18T10:00:00Z",
+          "steps" : 12
+        }
+      },
+      "v" : 1
+    },
+    "name" : "lsEnd",
+    "note" : "手表 → iPhone，训练结束",
+    "transport" : "sendMessage（失败或不可达时 transferUserInfo）"
+  },
+  {
+    "message" : {
+      "cmd" : "pause",
+      "kind" : "lsCmd",
+      "v" : 1
+    },
+    "name" : "lsCmd",
+    "note" : "iPhone → 手表，指令",
+    "transport" : "sendMessage，必须带 replyHandler"
+  },
+  {
+    "message" : {
+      "elapsed" : 42.5,
+      "id" : "11111111-2222-4333-8444-555555555555",
+      "kind" : "lsStatus",
+      "ok" : true,
+      "state" : "paused",
+      "title" : "力量训练",
+      "type" : "motion",
+      "v" : 1
+    },
+    "name" : "lsStatus",
+    "note" : "手表 → iPhone",
+    "transport" : "lsCmd 的回复"
+  },
+  {
+    "message" : {
+      "elapsed" : 0,
+      "error" : "没有进行中的训练",
+      "kind" : "lsStatus",
+      "ok" : false,
+      "state" : "idle",
+      "v" : 1
+    },
+    "name" : "lsStatus",
+    "note" : "手表 → iPhone",
+    "transport" : "lsCmd 的回复（失败）"
+  },
+  {
+    "message" : {
+      "acc" : [
+        0.0086691686844577957,
+        0.022833630824296198,
+        0.029076253461019934
+      ],
+      "att" : [
+        0,
+        -7.6910842014741005,
+        0
+      ],
+      "dist" : 0,
+      "elev" : 7.6910842014741005,
+      "grav" : [
+        -0.13383197686164033,
+        0,
+        -0.99100403731231357
+      ],
+      "gyro" : [
+        -0.18409667676648483,
+        96.70940206213595,
+        -0.083895571101071903
+      ],
+      "hr" : 118,
+      "inSet" : true,
+      "kind" : "live",
+      "mode" : "workout",
+      "peak" : 1.9183543238338612,
+      "rate" : 200,
+      "reps" : 4,
+      "sets" : 0,
+      "steps" : 12,
+      "t" : 11.995000000000475,
+      "vel" : -0.60143970720274043,
+      "wroll" : 0
+    },
+    "name" : "live",
+    "note" : "手表 → iPhone，旧版摘要包：训练中 2 Hz，自检时 10 Hz",
+    "transport" : "sendMessage，无回复"
+  },
+  {
+    "message" : {
+      "kind" : "motion",
+      "meta" : "{\"isDemo\":false,\"activityName\":\"力量训练\",\"steps\":12,\"sampleRate\":15,\"maxHeartRate\":138,\"averageHeartRate\":112,\"activeEnergyKcal\":18.5,\"startDate\":\"2026-12-18T10:00:00Z\",\"id\":\"11111111-2222-4333-8444-555555555555\",\"sampleCount\":706,\"liveRepCount\":12,\"crownTowardHand\":true,\"endDate\":\"2026-12-18T10:00:47Z\",\"isHighRate\":true,\"kind\":\"motion\",\"captureRate\":200,\"distanceMeters\":0}",
+      "v" : 1
+    },
+    "name" : "transferFile.metadata",
+    "note" : "手表 → iPhone，训练结束后的完整文件",
+    "transport" : "transferFile 的 metadata"
+  }
+]
