@@ -233,6 +233,73 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
         )
     }
 
+    /// 融合手表运动记录与本机日记，生成驱动 iPhone 数字人分身（墨驰）成长、表情、房间活动与 6 肌群充能的完整快照。
+    func avatarEnhancement(
+        for date: Date = .now,
+        timeZone: TimeZone = .current
+    ) async throws(TrainingFailure) -> AvatarEnhancementSnapshot {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let dayKey = Self.localDateKey(for: date, calendar: calendar)
+        let dayInterval = Self.windowInterval(endingOn: date, days: 1, calendar: calendar)
+        let weekInterval = Self.windowInterval(endingOn: date, days: 7, calendar: calendar)
+
+        let allWatchSessions = (try? await watchStore.listSummaries()) ?? []
+        let watchToday = allWatchSessions.filter { dayInterval.contains($0.meta.startDate) }
+        let watchWeek = allWatchSessions.filter { weekInterval.contains($0.meta.startDate) }
+
+        let watchMinutesToday = Int((watchToday.reduce(0.0) { $0 + max(0, $1.meta.duration) } / 60.0).rounded())
+
+        // 将近 7 天手表训练会话折算为幂等成长 XP 增益，自动写入 profileStore 推动数字人进阶
+        var watchEvents: [GrowthXPEvent] = []
+        for session in watchWeek where session.meta.duration >= 300 {
+            let sessionDayKey = Self.localDateKey(for: session.meta.startDate, calendar: calendar)
+            let bonus = session.meta.duration >= 1_200
+            let event = GrowthXPEvent(
+                sourceKey: "watch:\(session.id.uuidString)",
+                localDate: sessionDayKey,
+                kind: .confirmedSet,
+                bonusQualified: bonus
+            )
+            watchEvents.append(event)
+            _ = try? await profileStore.recordGrowthEvent(event, currentLocalDate: dayKey)
+        }
+
+        let watchOnlyGrowth = AvatarGrowthEngine.evaluate(events: watchEvents, currentLocalDate: dayKey)
+        let snapshot = try await bodySnapshot(
+            for: date,
+            isDayFinished: false,
+            restingEnergyEstimateKcal: nil,
+            timeZone: timeZone
+        )
+        let roomMoment = try await mochiRoomMoment(for: date, timeZone: timeZone)
+        let weeklyTrends = try await trends(today: date, windowDays: 7, timeZone: timeZone)
+
+        let headline: String
+        if watchMinutesToday > 0 {
+            headline = "今日手表记录 \(watchMinutesToday) 分钟训练，墨驰已获得充能（Lv.\(snapshot.growth.currentTier.rawValue)）"
+        } else if !snapshot.highLoadZones48h.isEmpty {
+            let zonesText = snapshot.highLoadZones48h.map { MuscleZoneSetCount.label(for: $0) }.sorted().joined(separator: "、")
+            headline = "近 48 小时「\(zonesText)」训练充沛，墨驰正处于恢复蓄力态"
+        } else if snapshot.effectiveTrainingDaysLast7 > 0 {
+            headline = "本周已完成 \(snapshot.effectiveTrainingDaysLast7) 个有效训练日，墨驰当前 Lv.\(snapshot.growth.currentTier.rawValue)"
+        } else {
+            headline = "开启手表训练或完成一组手记，即可为墨驰分身充能升级"
+        }
+
+        return AvatarEnhancementSnapshot(
+            localDate: dayKey,
+            roomMoment: roomMoment,
+            growth: snapshot.growth,
+            muscleZoneLevels48h: snapshot.muscleZoneLevels,
+            muscleZoneSets7d: weeklyTrends.muscleZones,
+            watchSessionsTodayCount: watchToday.count,
+            watchActiveMinutesToday: watchMinutesToday,
+            watchBoostXP7d: watchOnlyGrowth.rawEarnedXP,
+            enhancementHeadline: headline
+        )
+    }
+
     // MARK: - Helpers
 
     private func mergedBodyMetrics(

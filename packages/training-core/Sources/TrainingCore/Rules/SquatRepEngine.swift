@@ -84,6 +84,11 @@ public struct SquatRepEngine: Sendable {
         public let zoneDwellMs: Int64
         public let minRepDurationMs: Int64
         public let maxRepDurationMs: Int64
+        public let shallowAttemptAngleDegrees: Double
+        public let fastRepThresholdMs: Int64
+        public let maxBilateralAngleDiffDegrees: Double
+        public let kneeValgusMinWidthRatio: Double
+        public let cueCooldownMs: Int64
 
         public init(
             minConfidence: Double = 0.55,
@@ -92,7 +97,12 @@ public struct SquatRepEngine: Sendable {
             bottomAngleDegrees: Double = 105.0,
             zoneDwellMs: Int64 = 120,
             minRepDurationMs: Int64 = 550,
-            maxRepDurationMs: Int64 = 8000
+            maxRepDurationMs: Int64 = 8000,
+            shallowAttemptAngleDegrees: Double = 140.0,
+            fastRepThresholdMs: Int64 = 900,
+            maxBilateralAngleDiffDegrees: Double = 18.0,
+            kneeValgusMinWidthRatio: Double = 0.78,
+            cueCooldownMs: Int64 = 2_500
         ) {
             self.minConfidence = minConfidence
             self.maxFrameGapMs = maxFrameGapMs
@@ -101,6 +111,11 @@ public struct SquatRepEngine: Sendable {
             self.zoneDwellMs = zoneDwellMs
             self.minRepDurationMs = minRepDurationMs
             self.maxRepDurationMs = maxRepDurationMs
+            self.shallowAttemptAngleDegrees = shallowAttemptAngleDegrees
+            self.fastRepThresholdMs = fastRepThresholdMs
+            self.maxBilateralAngleDiffDegrees = maxBilateralAngleDiffDegrees
+            self.kneeValgusMinWidthRatio = kneeValgusMinWidthRatio
+            self.cueCooldownMs = cueCooldownMs
         }
     }
 
@@ -116,40 +131,115 @@ public struct SquatRepEngine: Sendable {
 
     public let config: Config
     public private(set) var completedReps: Int = 0
+    /// 最近一帧通过冷却与不适门控的深蹲纠偏提示（无触发时为 `nil`）。
+    public private(set) var latestCue: CoachingCue?
+    /// 已完成各次深蹲的逐次复盘摘要（含节奏耗时与该次触发的纠偏标签）。
+    public private(set) var repSummaries: [RepEvaluationSummary] = []
+
     private var phase: Phase = .calibrating(standingSinceMs: nil)
     private var lockedSide: Side?
     private var lastTimestampMs: Int64?
     private var groupingWindow = GroupingWindow()
+    private var cuePolicy: CoachingCuePolicy
+    private var currentAttemptMinAngle: Double = 180.0
+    private var currentBottomMs: Int64?
+    private var currentRepCues: [CoachingCueID] = []
 
     public init(config: Config = Config()) {
         self.config = config
+        self.cuePolicy = CoachingCuePolicy(cooldownMs: config.cueCooldownMs)
+    }
+
+    public mutating func setUserReportedDiscomfort(_ discomfort: Bool) {
+        cuePolicy.setUserReportedDiscomfort(discomfort)
+        if discomfort {
+            latestCue = nil
+        }
     }
 
     public mutating func reset() {
         completedReps = 0
+        latestCue = nil
+        repSummaries = []
         phase = .calibrating(standingSinceMs: nil)
         lockedSide = nil
         lastTimestampMs = nil
         groupingWindow.reset()
+        cuePolicy.reset()
+        resetAttemptTracking()
     }
 
     /// 退出「待核对」并继续本组：保留已完成次数，清除半次、旧帧时间戳与静止计时，恢复前重新校准。
     public mutating func resumeAfterReview() {
+        latestCue = nil
         phase = .calibrating(standingSinceMs: nil)
         lockedSide = nil
         lastTimestampMs = nil
         groupingWindow.reset()
+        resetAttemptTracking()
     }
 
     /// 外部中断（如相机被系统抢占、来电或退回后台）：丢弃未完成半次并重置静止窗口，保留已完成次数。
     public mutating func interrupt() {
+        latestCue = nil
         phase = .calibrating(standingSinceMs: nil)
         lockedSide = nil
         lastTimestampMs = nil
         groupingWindow.reset()
+        resetAttemptTracking()
+    }
+
+    private mutating func resetAttemptTracking() {
+        currentAttemptMinAngle = 180.0
+        currentBottomMs = nil
+        currentRepCues = []
+    }
+
+    private mutating func emitCue(_ cueID: CoachingCueID, side: String, evidence: String, at ts: Int64) {
+        if !currentRepCues.contains(cueID) {
+            currentRepCues.append(cueID)
+        }
+        let candidate = CoachingCue(
+            cueID: cueID,
+            side: side,
+            repIndex: completedReps + 1,
+            evidence: evidence,
+            issuedAtMs: ts
+        )
+        if let admitted = cuePolicy.admit(candidate) {
+            latestCue = admitted
+        }
+    }
+
+    private mutating func evaluateBilateralForm(frame: PoseFrame2D, activeAngle: Double, at ts: Int64) {
+        guard let left = frame.left, let right = frame.right,
+              left.minimumConfidence >= config.minConfidence,
+              right.minimumConfidence >= config.minConfidence,
+              let leftAngle = left.kneeAngleDegrees(),
+              let rightAngle = right.kneeAngleDegrees() else {
+            return
+        }
+        // 1. 膝盖内扣检查（双侧正面/半正视角下蹲中段，双膝横向间距明显小于双踝间距）
+        if min(leftAngle, rightAngle) <= 135.0 {
+            let ankleSpan = abs(left.ankle.x - right.ankle.x)
+            let kneeSpan = abs(left.knee.x - right.knee.x)
+            if ankleSpan >= 0.08, kneeSpan < ankleSpan * config.kneeValgusMinWidthRatio {
+                let ratioPct = Int((kneeSpan / ankleSpan * 100.0).rounded())
+                emitCue(.squatKneeInward, side: "bilateral", evidence: "knee_ankle_ratio_\(ratioPct)pct", at: ts)
+                return
+            }
+        }
+        // 2. 双腿发力不对称（下蹲过程中左右膝角偏差 >= 18°）
+        if activeAngle < config.standingAngleDegrees - 10.0 {
+            let diff = abs(leftAngle - rightAngle)
+            if diff >= config.maxBilateralAngleDiffDegrees {
+                emitCue(.squatAsymmetry, side: "bilateral", evidence: "knee_diff_\(Int(diff.rounded()))deg", at: ts)
+            }
+        }
     }
 
     public mutating func process(_ frame: PoseFrame2D) -> RepEngineUpdate {
+        latestCue = nil
         let ts = frame.timestampMs
         if let previous = lastTimestampMs {
             if ts < previous {
@@ -199,6 +289,8 @@ public struct SquatRepEngine: Sendable {
 
         case .standing:
             if angle < config.standingAngleDegrees {
+                resetAttemptTracking()
+                currentAttemptMinAngle = angle
                 phase = .descending(repStartMs: ts)
                 _ = groupingWindow.update(.moving, at: ts)
                 return .counting(completedReps)
@@ -210,20 +302,36 @@ public struct SquatRepEngine: Sendable {
 
         case .descending(let repStart):
             _ = groupingWindow.update(.moving, at: ts)
+            currentAttemptMinAngle = min(currentAttemptMinAngle, angle)
+            evaluateBilateralForm(frame: frame, activeAngle: angle, at: ts)
             if angle <= config.bottomAngleDegrees {
+                currentBottomMs = ts
                 phase = .bottom(repStartMs: repStart, bottomSinceMs: ts, dwelled: config.zoneDwellMs == 0)
             } else if angle >= config.standingAngleDegrees {
-                // 未达最低点即站起：浅蹲不计数
+                // 未达最低点即站起：若已明显下蹲（<= 140°）则触发深度不足纠偏提示，仍不计次
+                if currentAttemptMinAngle <= config.shallowAttemptAngleDegrees {
+                    let sideLabel = lockedSide == .right ? "right" : "left"
+                    emitCue(
+                        .squatShallowDepth,
+                        side: sideLabel,
+                        evidence: "min_knee_\(Int(currentAttemptMinAngle.rounded()))deg",
+                        at: ts
+                    )
+                }
+                resetAttemptTracking()
                 phase = .standing
             }
             return .counting(completedReps)
 
         case .bottom(let repStart, let bottomSince, let dwelled):
             _ = groupingWindow.update(.moving, at: ts)
+            currentAttemptMinAngle = min(currentAttemptMinAngle, angle)
+            evaluateBilateralForm(frame: frame, activeAngle: angle, at: ts)
             if angle <= config.bottomAngleDegrees {
                 let reached = dwelled || (ts - bottomSince >= config.zoneDwellMs)
                 phase = .bottom(repStartMs: repStart, bottomSinceMs: bottomSince, dwelled: reached)
             } else if dwelled {
+                currentBottomMs = currentBottomMs ?? bottomSince
                 let standingStart = angle >= config.standingAngleDegrees ? ts : nil
                 phase = .ascending(repStartMs: repStart, standingSinceMs: standingStart)
             } else {
@@ -233,17 +341,36 @@ public struct SquatRepEngine: Sendable {
             return .counting(completedReps)
 
         case .ascending(let repStart, let standingSince):
+            evaluateBilateralForm(frame: frame, activeAngle: angle, at: ts)
             if angle >= config.standingAngleDegrees {
                 if let since = standingSince {
                     if ts - since >= config.zoneDwellMs {
                         let duration = ts - repStart
                         phase = .standing
                         if duration >= config.minRepDurationMs && duration <= config.maxRepDurationMs {
+                            if duration < config.fastRepThresholdMs {
+                                let sideLabel = lockedSide == .right ? "right" : "left"
+                                emitCue(.squatTooFast, side: sideLabel, evidence: "rep_\(duration)ms", at: ts)
+                            }
                             completedReps += 1
+                            let bottomMark = currentBottomMs ?? (repStart + duration / 2)
+                            repSummaries.append(
+                                RepEvaluationSummary(
+                                    repIndex: completedReps,
+                                    startMs: repStart,
+                                    peakMs: bottomMark,
+                                    endMs: ts,
+                                    concentricMs: max(0, ts - bottomMark),
+                                    eccentricMs: max(0, bottomMark - repStart),
+                                    triggeredCues: currentRepCues,
+                                    concentricVelocityMPS: nil
+                                )
+                            )
                             _ = groupingWindow.update(.completedRep, at: ts)
                         } else {
                             _ = groupingWindow.update(.moving, at: ts)
                         }
+                        resetAttemptTracking()
                         return .counting(completedReps)
                     }
                 } else {

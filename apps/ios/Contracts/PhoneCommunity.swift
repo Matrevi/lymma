@@ -201,6 +201,17 @@ struct CommunityFeedPage: Sendable, Codable, Equatable {
     let usedSampleFallback: Bool
 }
 
+/// 社区训练技术建议与动作指导知识卡（对齐 `services/community` `/v1/knowledge`）。
+struct CommunityKnowledgeCardRecord: Identifiable, Sendable, Codable, Equatable {
+    let id: String
+    let category: String
+    let muscles: [String]
+    let title: String
+    let creator: String
+    let url: String?
+    let summary: String
+}
+
 /// 离线重发执行汇总。
 struct CommunityOutboxFlushResult: Sendable, Equatable {
     let flushedCount: Int
@@ -231,6 +242,18 @@ protocol PhoneCommunityService: Sendable {
         authorID: String,
         authorName: String
     ) async throws(TrainingFailure) -> CommunityPostRecord
+
+    @discardableResult
+    func publishAdviceRequest(
+        exerciseName: String,
+        question: String,
+        mediaIDs: [String],
+        circleID: CommunityCircleID?,
+        authorID: String,
+        authorName: String
+    ) async throws(TrainingFailure) -> CommunityPostRecord
+
+    func listKnowledgeCards(category: String?) async throws(TrainingFailure) -> [CommunityKnowledgeCardRecord]
 
     @discardableResult
     func updateVisibility(postID: String, visibility: CommunityPostVisibility) async throws(TrainingFailure) -> CommunityPostRecord?

@@ -33,6 +33,13 @@ protocol CommunityRemoteTransport: Sendable {
         targetID: String,
         reason: String
     ) async throws -> CommunityReportReceipt
+    func fetchKnowledgeCards(category: String?) async throws -> [CommunityKnowledgeCardRecord]
+}
+
+extension CommunityRemoteTransport {
+    func fetchKnowledgeCards(category: String?) async throws -> [CommunityKnowledgeCardRecord] {
+        throw OfflineCommunityTransport.OfflineError()
+    }
 }
 
 /// 默认离线传输：主动抛出离线错误，使 `CommunityAdapter` 走本机草稿/待发队列与示例兜底。
@@ -670,6 +677,84 @@ actor CommunityAdapter: PhoneCommunityService {
     }
 
     // MARK: - Outbox Replay
+
+    @discardableResult
+    func publishAdviceRequest(
+        exerciseName: String,
+        question: String,
+        mediaIDs: [String] = [],
+        circleID: CommunityCircleID? = .strength,
+        authorID: String,
+        authorName: String
+    ) async throws(TrainingFailure) -> CommunityPostRecord {
+        let cleanExercise = exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanExercise.isEmpty, !cleanQuestion.isEmpty else {
+            throw .invalidInput
+        }
+        return try await publishPost(
+            title: "【动作求助】\(cleanExercise)",
+            text: cleanQuestion,
+            mediaIDs: mediaIDs,
+            topics: ["动作求助", "建议指导", cleanExercise],
+            visibility: .everyone,
+            circleID: circleID,
+            authorID: authorID,
+            authorName: authorName
+        )
+    }
+
+    /// 获取社区训练技术指导知识卡（优先拉取云端 `/v1/knowledge`，离线自动回退至内置精选卡片）。
+    func listKnowledgeCards(category: String? = nil) async throws(TrainingFailure) -> [CommunityKnowledgeCardRecord] {
+        if let remote = try? await transport.fetchKnowledgeCards(category: category), !remote.isEmpty {
+            return remote
+        }
+        let seeds = Self.offlineKnowledgeCards
+        guard let category, !category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return seeds
+        }
+        let target = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        return seeds.filter { $0.category == target || $0.muscles.contains(target) }
+    }
+
+    private static let offlineKnowledgeCards: [CommunityKnowledgeCardRecord] = [
+        CommunityKnowledgeCardRecord(
+            id: "know_01_single_arm_row",
+            category: "训练技术",
+            muscles: ["背", "臂"],
+            title: "单臂哑铃划船：手肘轨迹与防代偿要点",
+            creator: "Lymma 精选动作指导",
+            url: nil,
+            summary: "三点稳固保持脊柱中立；先沉肩，手肘向髋部后下方微弧线拉起，避免转身借力；顶峰停 1 秒，离心控制 2–3 秒。"
+        ),
+        CommunityKnowledgeCardRecord(
+            id: "know_04_dumbbell_bicep_curl",
+            category: "训练技术",
+            muscles: ["臂"],
+            title: "哑铃二头弯举：肘部稳定、前臂旋后与全程离心",
+            creator: "Lymma 精选动作指导",
+            url: nil,
+            summary: "大臂贴近躯干固定不前甩；上举时小指微旋外顶峰挤压，下放控制 2 秒避免惯性晃腰。"
+        ),
+        CommunityKnowledgeCardRecord(
+            id: "know_05_bodyweight_squat",
+            category: "训练技术",
+            muscles: ["腿", "核心"],
+            title: "徒手深蹲：重心居中、膝盖顺脚尖与下蹲深度",
+            creator: "Lymma 精选动作指导",
+            url: nil,
+            summary: "双脚略宽于肩、脚尖微外展；下蹲时膝盖顺脚尖方向打开避免内扣，臀部向后坐至大腿接近平行地面后匀速站起。"
+        ),
+        CommunityKnowledgeCardRecord(
+            id: "know_02_lateral_raise",
+            category: "训练技术",
+            muscles: ["肩"],
+            title: "哑铃侧平举：沉肩孤立中束防斜方代偿",
+            creator: "Lymma 精选动作指导",
+            url: nil,
+            summary: "全程沉肩不耸肩；在躯干前约 30° 肩胛骨平面由手肘引领抬至与肩平齐，避免过度内旋倒水。"
+        )
+    ]
 
     func pendingOutbox() throws(TrainingFailure) -> [CommunityOutboxOperation] {
         try readOutbox()

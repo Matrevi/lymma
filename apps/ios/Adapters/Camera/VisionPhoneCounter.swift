@@ -36,7 +36,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
         var repSummaries: [RepEvaluationSummary] {
             switch self {
-            case .squat: return []
+            case .squat(let engine): return engine.repSummaries
             case .dumbbell(let engine): return engine.repSummaries
             }
         }
@@ -101,10 +101,14 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         }
     }
 
-    /// 标记或解除用户不适自评：不适时立即停止激励与纠偏提示。
+    /// 标记或解除用户不适自评：不适时立即停止激励与纠偏提示（深蹲与哑铃统一生效）。
     func setUserReportedDiscomfort(_ discomfort: Bool) {
         userReportedDiscomfort = discomfort
-        if case .dumbbell(var current) = activeEngine {
+        switch activeEngine {
+        case .squat(var current):
+            current.setUserReportedDiscomfort(discomfort)
+            activeEngine = .squat(current)
+        case .dumbbell(var current):
             current.setUserReportedDiscomfort(discomfort)
             activeEngine = .dumbbell(current)
         }
@@ -144,7 +148,9 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         }
 
         if definition.id == ExerciseCatalog.bodyweightSquatID {
-            activeEngine = .squat(SquatRepEngine())
+            var squatEngine = SquatRepEngine()
+            squatEngine.setUserReportedDiscomfort(userReportedDiscomfort)
+            activeEngine = .squat(squatEngine)
         } else if let dumbbellKind = DumbbellRepEngine.Kind(rawValue: definition.id) {
             var dumbbellEngine = DumbbellRepEngine(
                 kind: dumbbellKind,
@@ -236,6 +242,11 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
             guard frozenDraft == nil, case .squat(var engine) = activeEngine else { return true }
             let update = engine.process(frame)
             activeEngine = .squat(engine)
+            if let cue = engine.latestCue {
+                for subscriber in cueContinuations.values {
+                    subscriber.yield(cue)
+                }
+            }
             emitStateUpdate(update, to: continuation)
             return true
 

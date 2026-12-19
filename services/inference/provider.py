@@ -69,12 +69,21 @@ class OpenAICompatibleProvider:
         vision_model: str | None = None,
         text_model: str | None = None,
         http_executor: HTTPExecutor | None = None,
+        response_format_mode: str | None = None,
+        disable_thinking: bool | None = None,
     ) -> None:
         self.base_url = (base_url or os.environ.get('LYMMA_LLM_BASE_URL', '')).rstrip('/')
         self.api_key = api_key if api_key is not None else os.environ.get('LYMMA_LLM_API_KEY', '')
         self.vision_model = vision_model or os.environ.get('LYMMA_LLM_VISION_MODEL', 'gpt-4o-mini')
         self.text_model = text_model or os.environ.get('LYMMA_LLM_TEXT_MODEL', 'gpt-4o-mini')
         self._executor = http_executor or default_http_executor
+        raw_mode = (response_format_mode or os.environ.get('LYMMA_LLM_RESPONSE_FORMAT', 'auto')).strip().lower()
+        self.response_format_mode = raw_mode if raw_mode in ('auto', 'json_object', 'json_schema') else 'auto'
+        if disable_thinking is None:
+            env_flag = os.environ.get('LYMMA_LLM_DISABLE_THINKING', '0').strip().lower()
+            self.disable_thinking = env_flag in ('1', 'true', 'yes', 'on')
+        else:
+            self.disable_thinking = bool(disable_thinking)
 
     @property
     def is_configured(self) -> bool:
@@ -99,43 +108,54 @@ class OpenAICompatibleProvider:
             'Authorization': f'Bearer {self.api_key}',
         }
 
-        strict_payload = {
+        base_payload: dict[str, Any] = {
             'model': model,
             'temperature': 0.2,
             'messages': messages,
-            'response_format': {
-                'type': 'json_schema',
-                'json_schema': {
-                    'name': schema_name,
-                    'strict': True,
-                    'schema': json_schema,
-                },
-            },
         }
+        if self.disable_thinking:
+            base_payload['enable_thinking'] = False
 
-        status, raw = self._executor(
-            endpoint,
-            headers,
-            json.dumps(strict_payload, ensure_ascii=False).encode('utf-8'),
-            timeout,
-        )
-        used_fallback = False
-
-        # 若兼容网关返回 400 不支持 json_schema，自动降级为 json_object 重试一次
-        if status == 400:
+        if self.response_format_mode == 'json_object':
             used_fallback = True
-            fallback_payload = {
-                'model': model,
-                'temperature': 0.2,
-                'messages': messages,
-                'response_format': {'type': 'json_object'},
-            }
+            direct_payload = {**base_payload, 'response_format': {'type': 'json_object'}}
             status, raw = self._executor(
                 endpoint,
                 headers,
-                json.dumps(fallback_payload, ensure_ascii=False).encode('utf-8'),
+                json.dumps(direct_payload, ensure_ascii=False).encode('utf-8'),
                 timeout,
             )
+        else:
+            strict_payload = {
+                **base_payload,
+                'response_format': {
+                    'type': 'json_schema',
+                    'json_schema': {
+                        'name': schema_name,
+                        'strict': True,
+                        'schema': json_schema,
+                    },
+                },
+            }
+
+            status, raw = self._executor(
+                endpoint,
+                headers,
+                json.dumps(strict_payload, ensure_ascii=False).encode('utf-8'),
+                timeout,
+            )
+            used_fallback = False
+
+            # 若兼容网关返回 400 不支持 json_schema，自动降级为 json_object 重试一次
+            if status == 400 and self.response_format_mode == 'auto':
+                used_fallback = True
+                fallback_payload = {**base_payload, 'response_format': {'type': 'json_object'}}
+                status, raw = self._executor(
+                    endpoint,
+                    headers,
+                    json.dumps(fallback_payload, ensure_ascii=False).encode('utf-8'),
+                    timeout,
+                )
 
         if status < 200 or status >= 300:
             raise ProviderError('upstream_error', f'推理上游返回异常状态码: {status}', status_code=502)

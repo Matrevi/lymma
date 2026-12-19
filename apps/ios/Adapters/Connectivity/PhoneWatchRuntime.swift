@@ -47,6 +47,7 @@ final class PhoneWatchRuntime: Sendable {
     let communityService: CommunityAdapter
     let communityChatService: CommunityChatAdapter
     let inferenceClient: InferenceClient
+    let personalAgent: CloudAgentAdapter
     let phoneLink: PhoneConnectivityAdapter?
     let legacyConnectivity: JournalSyncAdapter?
 
@@ -69,6 +70,7 @@ final class PhoneWatchRuntime: Sendable {
         communityService: CommunityAdapter = CommunityAdapter(),
         communityChatService: CommunityChatAdapter = CommunityChatAdapter(),
         inferenceClient: InferenceClient = InferenceClient(),
+        personalAgent: CloudAgentAdapter? = nil,
         phoneLink: PhoneConnectivityAdapter? = nil,
         legacyConnectivity: JournalSyncAdapter? = nil
     ) {
@@ -99,6 +101,13 @@ final class PhoneWatchRuntime: Sendable {
         self.communityService = communityService
         self.communityChatService = communityChatService
         self.inferenceClient = inferenceClient
+        self.personalAgent = personalAgent ?? CloudAgentAdapter(
+            accountKey: namespace.storageAccountKey,
+            journal: journal,
+            planStore: planStore,
+            nutritionStore: nutritionStore,
+            store: LocalAgentStore(accountKey: namespace.storageAccountKey)
+        )
         self.phoneLink = phoneLink
         self.legacyConnectivity = legacyConnectivity
     }
@@ -164,6 +173,22 @@ final class PhoneWatchRuntime: Sendable {
             folder: folder.appending(path: "Inference"),
             transport: inferenceTransport
         )
+        let agentTransport: any AgentRemoteTransport = cloud.inferenceBaseURL.map {
+            URLSessionAgentTransport(
+                baseURL: $0,
+                clientID: cloud.clientID,
+                accountKey: folder.lastPathComponent,
+                tokenProvider: tokenProvider
+            )
+        } ?? OfflineAgentTransport()
+        let personalAgent = CloudAgentAdapter(
+            accountKey: folder.lastPathComponent,
+            journal: journal,
+            planStore: planStore,
+            nutritionStore: nutritionStore,
+            store: LocalAgentStore(folder: folder.appending(path: "Agent"), accountKey: folder.lastPathComponent),
+            transport: agentTransport
+        )
 
         #if canImport(UserNotifications)
         let hydrationScheduler: (any PhoneHydrationReminderScheduler)? = HydrationReminderScheduler()
@@ -189,6 +214,7 @@ final class PhoneWatchRuntime: Sendable {
             communityService: communityService,
             communityChatService: communityChatService,
             inferenceClient: inferenceClient,
+            personalAgent: personalAgent,
             phoneLink: phoneLink
         )
     }
@@ -258,6 +284,22 @@ final class PhoneWatchRuntime: Sendable {
             folder: root.appending(path: "Inference"),
             transport: inferenceTransport
         )
+        let agentTransport: any AgentRemoteTransport = cloud.inferenceBaseURL.map {
+            URLSessionAgentTransport(
+                baseURL: $0,
+                clientID: cloud.clientID,
+                accountKey: namespace.storageAccountKey,
+                tokenProvider: tokenProvider
+            )
+        } ?? OfflineAgentTransport()
+        let personalAgent = CloudAgentAdapter(
+            accountKey: namespace.storageAccountKey,
+            journal: journal,
+            planStore: planStore,
+            nutritionStore: nutritionStore,
+            store: LocalAgentStore(folder: root.appending(path: "Agent"), accountKey: namespace.storageAccountKey),
+            transport: agentTransport
+        )
 
         #if canImport(UserNotifications)
         let scheduler: (any PhoneHydrationReminderScheduler)? = HydrationReminderScheduler()
@@ -283,6 +325,7 @@ final class PhoneWatchRuntime: Sendable {
             communityService: communityService,
             communityChatService: communityChatService,
             inferenceClient: inferenceClient,
+            personalAgent: personalAgent,
             phoneLink: phoneLink
         )
     }
@@ -333,5 +376,13 @@ final class PhoneWatchRuntime: Sendable {
             exercises: journalExercises,
             timeZone: timeZone
         )
+    }
+
+    /// 一键融合手表运动记录与本机日记，返回驱动首页墨驰数字人分身的成长、活动与肌群充能快照。
+    func avatarEnhancement(
+        for date: Date = .now,
+        timeZone: TimeZone = .current
+    ) async throws(TrainingFailure) -> AvatarEnhancementSnapshot {
+        try await analytics.avatarEnhancement(for: date, timeZone: timeZone)
     }
 }

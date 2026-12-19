@@ -39,6 +39,12 @@ public enum CoachingCueID: String, CaseIterable, Codable, Sendable, Equatable, H
     case curlWristSup = "curl_wrist_sup"
     case curlFastEcc = "curl_fast_ecc"
 
+    // 徒手深蹲姿势纠偏（PB-P5）
+    case squatShallowDepth = "squat_shallow_depth"
+    case squatTooFast = "squat_too_fast"
+    case squatAsymmetry = "squat_asymmetry"
+    case squatKneeInward = "squat_knee_inward"
+
     public var spokenText: String {
         switch self {
         case .rowTorsoTwist: return "躯干稳住，别转身借力"
@@ -57,12 +63,16 @@ public enum CoachingCueID: String, CaseIterable, Codable, Sendable, Equatable, H
         case .curlTorsoSwing: return "收紧核心，别靠后仰借力"
         case .curlWristSup: return "手腕再外旋一点，顶峰挤一下"
         case .curlFastEcc: return "下放慢两秒，别直接丢下来"
+        case .squatShallowDepth: return "再蹲深一点，大腿尽量接近平行地面"
+        case .squatTooFast: return "放慢下蹲节奏，控制核心稳住膝盖"
+        case .squatAsymmetry: return "双腿均匀发力，保持髋部水平"
+        case .squatKneeInward: return "膝盖顺脚尖方向打开，不要内扣"
         }
     }
 
     public var priority: CoachingCuePriority {
         switch self {
-        case .rowFastEcc, .curlFastEcc:
+        case .rowFastEcc, .curlFastEcc, .squatTooFast:
             return .tempo
         default:
             return .persistentDeviation
@@ -73,10 +83,11 @@ public enum CoachingCueID: String, CaseIterable, Codable, Sendable, Equatable, H
         switch self {
         case .rowTorsoTwist, .curlTorsoSwing: return "torso"
         case .rowShortRom, .benchElbowFlare, .curlElbowDrift: return "elbow"
-        case .rowFastEcc, .curlFastEcc, .benchShortRom: return "tempo_rom"
+        case .rowFastEcc, .curlFastEcc, .benchShortRom, .squatTooFast, .squatShallowDepth: return "tempo_rom"
         case .rowWristCurl, .latWristTwist, .benchWristExt, .curlWristSup: return "wrist"
         case .latLowHeight, .latShrug: return "shoulder"
-        case .latAsym, .benchAsym: return "bilateral_symmetry"
+        case .latAsym, .benchAsym, .squatAsymmetry: return "bilateral_symmetry"
+        case .squatKneeInward: return "knee_alignment"
         }
     }
 }

@@ -86,6 +86,19 @@ protocol PhoneBodyMetricsStore: Sendable {
     func clearRecord(for localDate: String) async throws(TrainingFailure)
 }
 
+/// 手表运动数据与手机训练记录驱动 iPhone 端数字人分身（墨驰）的统一增强快照（PB-P5）。
+struct AvatarEnhancementSnapshot: Sendable, Codable, Equatable {
+    let localDate: String
+    let roomMoment: MochiRoomMomentDecision
+    let growth: AvatarGrowthSnapshot
+    let muscleZoneLevels48h: [AvatarMuscleZone: MuscleLoadLevel]
+    let muscleZoneSets7d: [MuscleZoneSetCount]
+    let watchSessionsTodayCount: Int
+    let watchActiveMinutesToday: Int
+    let watchBoostXP7d: Int
+    let enhancementHeadline: String
+}
+
 /// 跨源运动趋势、首页能量与六维身体摘要聚合契约（PB → PF）。
 protocol PhoneTrainingAnalytics: Sendable {
     func trends(
@@ -101,4 +114,5 @@ protocol PhoneTrainingAnalytics: Sendable {
         timeZone: TimeZone
     ) async throws(TrainingFailure) -> BodySnapshot
     func mochiRoomMoment(for date: Date, timeZone: TimeZone) async throws(TrainingFailure) -> MochiRoomMomentDecision
+    func avatarEnhancement(for date: Date, timeZone: TimeZone) async throws(TrainingFailure) -> AvatarEnhancementSnapshot
 }

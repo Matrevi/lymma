@@ -400,4 +400,26 @@ struct URLSessionCommunityTransport: CommunityRemoteTransport {
         }
         return wire.mediaId
     }
+
+    func fetchKnowledgeCards(category: String?) async throws -> [CommunityKnowledgeCardRecord] {
+        struct WireList: Decodable {
+            let items: [CommunityKnowledgeCardRecord]
+        }
+        var query: [URLQueryItem] = []
+        if let category, !category.isEmpty {
+            query.append(URLQueryItem(name: "category", value: category))
+        }
+        let data = try await CommunityWireCodec.sendJSON(
+            executor: executor,
+            baseURL: baseURL,
+            path: "v1/knowledge",
+            queryItems: query,
+            method: "GET",
+            bearerToken: await tokenProvider()
+        )
+        guard let wire = try? JSONDecoder().decode(WireList.self, from: data) else {
+            throw CommunityTransportError.decodingFailed
+        }
+        return wire.items
+    }
 }
