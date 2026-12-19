@@ -170,6 +170,12 @@ struct SettingsDetail: View {
                 Section {
                     LabeledContent("版本", value: Installation.version)
                     LabeledContent("构建号", value: Installation.build)
+                } header: {
+                    BrandLockup()
+                        .frame(width: 186)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                        .accessibilityHidden(true)
                 }
                 Section("使用帮助") {
                     DisclosureGroup("如何修改每日消耗目标？") {

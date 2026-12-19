@@ -17,8 +17,9 @@ final class FrontendTests: XCTestCase {
 
     @MainActor func testFirstRowsReplaceTabTitles() {
         let app = launch()
-        let logo = app.staticTexts["Lymma"]
+        let logo = app.images["homeBrand"]
         XCTAssertTrue(logo.waitForExistence(timeout: 10))
+        XCTAssertEqual(logo.label, "Lymma")
         let top = logo.frame.minY
 
         func checkRow(_ tab: String, _ leading: XCUIElement, _ trailing: XCUIElement) {

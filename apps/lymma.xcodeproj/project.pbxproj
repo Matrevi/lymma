@@ -6,6 +6,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		89291B8CDE83489EB812E405 /* PhoneBrand.xcassets in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 77C674C4E79B46939689E101 /* PhoneBrand.xcassets */;
+		};
 		29514B3F29046DF988433754 /* TrainingCore in Frameworks */ = {
 			isa = PBXBuildFile;
 			productRef = A76EF86CFD586DFD03B9B898 /* TrainingCore */;
@@ -78,6 +82,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		77C674C4E79B46939689E101 /* PhoneBrand.xcassets */ = {
+			isa = PBXFileReference;
+			explicitFileType = folder.assetcatalog;
+			path = PhoneBrand.xcassets;
+			sourceTree = DERIVED_FILE_DIR;
+		};
 		CDFD9E32084BBFA43CAB041C /* Base.xcconfig */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.xcconfig;
@@ -268,6 +278,7 @@
 		61C9254AAEF228A9D79CD93B /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				77C674C4E79B46939689E101 /* PhoneBrand.xcassets */,
 				CDFD9E32084BBFA43CAB041C /* Base.xcconfig */,
 				C1FB96BF879E8C7284D610C5 /* Watch-Info.plist */,
 			);
@@ -335,6 +346,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 863B43A8046BCC39D21547BA /* Build configuration list for lymma */;
 			buildPhases = (
+				174E96D63E7146CFAE01393A /* Assemble iPhone Brand */,
 				5C367F77601ACF12CB32C9BA /* Sources */,
 				0737FDD347D314EF2DD7DF56 /* Frameworks */,
 				9205F7DCD18E423F5F38E56D /* Resources */,
@@ -535,6 +547,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				89291B8CDE83489EB812E405 /* PhoneBrand.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -574,6 +587,40 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		174E96D63E7146CFAE01393A /* Assemble iPhone Brand */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/PhoneBrand/Contents.json",
+				"$(SRCROOT)/Config/PhoneBrand/AppIcon.appiconset/Contents.json",
+				"$(SRCROOT)/Config/PhoneBrand/LymmaBrand.imageset/Contents.json",
+				"$(SRCROOT)/../assets/lymma-logo-icon.png",
+				"$(SRCROOT)/../assets/lymma-logo-icon-dark.png",
+				"$(SRCROOT)/../assets/lymma-logo-horizontal.svg",
+				"$(SRCROOT)/../assets/lymma-logo-horizontal-dark.svg",
+			);
+			name = "Assemble iPhone Brand";
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/AppIcon.appiconset",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/Contents.json",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/AppIcon.appiconset/Contents.json",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset/Contents.json",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/AppIcon.appiconset/lymma-logo-icon.png",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/AppIcon.appiconset/lymma-logo-icon-dark.png",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset/lymma-logo-horizontal.svg",
+				"$(DERIVED_FILE_DIR)/PhoneBrand.xcassets/LymmaBrand.imageset/lymma-logo-horizontal-dark.svg",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ncatalog=\"$SCRIPT_OUTPUT_FILE_0\"\nmkdir -p \"$catalog/AppIcon.appiconset\" \"$catalog/LymmaBrand.imageset\"\ncp \"$SCRIPT_INPUT_FILE_0\" \"$catalog/\"\ncp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_3\" \"$SCRIPT_INPUT_FILE_4\" \"$catalog/AppIcon.appiconset/\"\ncp \"$SCRIPT_INPUT_FILE_2\" \"$SCRIPT_INPUT_FILE_5\" \"$SCRIPT_INPUT_FILE_6\" \"$catalog/LymmaBrand.imageset/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5C367F77601ACF12CB32C9BA /* Sources */ = {
@@ -658,6 +705,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_MODULE_NAME = LymmaPhone;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
@@ -677,6 +725,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LYMMA_BUNDLE_ID)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_MODULE_NAME = LymmaPhone;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;

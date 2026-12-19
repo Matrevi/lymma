@@ -46,6 +46,13 @@ final class HomeOverviewUITests: XCTestCase {
         let app = launch()
         let date = app.staticTexts["homeDate"]
         XCTAssertTrue(date.waitForExistence(timeout: 4))
+        let brand = app.images["homeBrand"]
+        XCTAssertTrue(brand.exists)
+        XCTAssertEqual(brand.label, "Lymma")
+        XCTAssertGreaterThan(brand.frame.height, 24)
+        XCTAssertLessThanOrEqual(brand.frame.maxX, date.frame.minX)
+        XCTAssertEqual(brand.frame.midY, date.frame.midY, accuracy: 2)
+        XCTAssertFalse(app.buttons["homeBrand"].exists)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "M月d日 EEE"

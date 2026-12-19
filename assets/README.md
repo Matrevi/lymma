@@ -4,7 +4,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `assets/` 根目录 | [项目 Logo](../AGENTS.md)，如 `lymma-logo-master.svg`、`lymma-logo-icon.png` |
+| [Lymma 品牌](brand/README.md) | [浅色组合标](lymma-logo-horizontal.svg) · [深色组合标](lymma-logo-horizontal-dark.svg) · [主图标](lymma-logo-icon.png) · [深色图标](lymma-logo-icon-dark.png)。[源文件规范](../AGENTS.md) |
 | [`badges/`](badges/README.md) | 平台与开发工具徽章 |
 | [`previews/`](previews/training-preview.svg) | 首页与设计文档共用的训练界面示意图 |
 | [iPhone 运动徽章](../apps/ios/Resources/Achievements.xcassets/lymma-sport-badges.imageset/lymma-sport-badges.png) | [「我的」与徽章库](previews/lymma-iphone/lymma-profile-design.png)共用的 12 枚图案，见[生成与切片说明](previews/lymma-iphone/prompts.md#我的形象与徽章库) |

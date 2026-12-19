@@ -63,12 +63,14 @@ struct TodayView: View {
 
 private struct HomeHeader: View {
     let today: Date
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let date = TrainingDates.homeLabel(today)
         HStack(spacing: 12) {
-            Text("Lymma").font(.system(.largeTitle, weight: .black)).italic()
-                .minimumScaleFactor(0.6).lineLimit(1)
+            BrandLockup()
+                .frame(width: type.isAccessibilitySize ? 124 : 156)
+                .accessibilityIdentifier("homeBrand")
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
