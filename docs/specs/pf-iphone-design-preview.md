@@ -83,3 +83,7 @@ iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，�
 | [社区](../../assets/previews/lymma-iphone/lymma-community-dark.png)与[好友](../../assets/previews/lymma-iphone/lymma-friends.png)首张照片 | 35 pt |
 | [我的头像](../../assets/previews/lymma-iphone/lymma-profile.png) | 54 pt |
 | [设置首组](../../assets/previews/lymma-iphone/lymma-settings-dark.png) | 44 pt |
+
+### 品牌与仓库首页
+
+2026-12-19，接入[小马图标与组合标](pf-iphone-brand.md)后，在 iPhone 17e 模拟器重新采集五个主页和关于页，浅深各一套。原始 PNG 同时用于[离线图集](../../assets/previews/lymma-iphone/index.html)和[仓库首页排版](../../assets/previews/lymma-iphone/showcase.html)。图集保留 58 张运行截图，采集和检查方法见[仓库首页规格](lymma-readme.md#执行记录)。

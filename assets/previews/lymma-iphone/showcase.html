@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lymma · 五个主页</title>
+<style>
+  :root { color-scheme: light dark; --base: #f5f3f0; --glow: #ffdfa1; --edge: #26182a21; --shade: #50290921; }
+  @media (prefers-color-scheme: dark) {
+    :root { --base: #151319; --glow: #493343; --edge: #ffffff35; --shade: #0008; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main {
+    display: flex; justify-content: center; align-items: center; gap: 1.7vw;
+    width: 100vw; height: 50vw; overflow: hidden;
+    background: radial-gradient(ellipse at 52% 84%, var(--glow), transparent 66%), var(--base);
+  }
+  picture {
+    width: 18vw; border-radius: 11% / 5.08%;
+    box-shadow: 0 0 0 0.08vw var(--edge), 0 0.4vw 0.8vw #21101609, 0 1vw 1.7vw var(--shade);
+  }
+  picture:nth-child(3) { width: 20vw; }
+  picture:first-child, picture:last-child { width: 16.2vw; }
+  img { width: 100%; height: auto; display: block; border-radius: inherit; }
+  @media (max-width: 640px) {
+    main { height: 80vw; gap: 2.3vw; }
+    picture:first-child, picture:last-child { display: none; }
+    picture { width: 28vw; }
+    picture:nth-child(3) { width: 33vw; }
+  }
+</style>
+<main>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./lymma-profile-dark.png"><img src="./lymma-profile.png" alt="我的形象、徽章和训练记录"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./lymma-library-dark.png"><img src="./lymma-library.png" alt="运动项目、计次与训练计划车"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./lymma-home-dark.png"><img src="./lymma-home-light.png" alt="首页的今日消耗、只读天气与训练计划"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./lymma-nutrition-dark.png"><img src="./lymma-nutrition.png" alt="餐食、饮水和排餐"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./lymma-community-dark.png"><img src="./lymma-community.png" alt="社群的训练分享与圈子"></picture>
+</main>
+</html>
