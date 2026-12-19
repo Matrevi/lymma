@@ -67,4 +67,10 @@
 ## 执行记录
 
 - 2026-12-19，基线：`apps/lymma.xcodeproj` 的 `lymma-watch`（`generic/platform=watchOS`）与 `lymma`（`generic/platform=iOS`）均 `CODE_SIGNING_ALLOWED=NO` 编译成功，改动之前。
+- 2026-12-19，阶段 1（手表端并入 `apps/watchos`）：
+  - 原 `apps/watchos` 的 `App`、`Features`、`Contracts`、`Adapters`、`PreviewSupport`、`Tests`、`UITests` 用 `git mv` 移到 `apps/watchos/Legacy/`（不参与编译，保留历史，阶段 2 从这里挑选并回）。
+  - 原型的 9 个源文件复制到 `apps/watchos` 的 `App`、`Features`、`Adapters`；`Contracts`、`PreviewSupport` 放占位文件。新增 3 项单元测试（模式列表、旧活动名称映射、跑步目标 context 往返）和 1 项启动界面测试。
+  - `lymma-watch` 目标新增 `MotionKit` 本地包依赖（`../Watch/Packages/MotionKit`），并把该目标的 Swift 模式覆盖为 5、并发检查为 `minimal`（原型代码在 Swift 5 下写成并真机验证）。工程文件只改了这一处。
+  - 验证：`lymma-watch`（`generic/platform=watchOS`）与 `lymma`（`generic/platform=iOS`）均 `CODE_SIGNING_ALLOWED=NO` 编译成功；手表模拟器上 `WatchTests` 3 项通过；watchOS 27.3 模拟器（Series 10 46mm）启动 `lymma-watch`，启动动画与开始页和原型一致。
+  - 未验证：真机；`WatchUITests`（模拟器里未运行）；`Legacy` 里原有的测试已不运行；iPhone 端暂时无法与新的手表端通信（阶段 3 才接 LiveLink）。原型 `Watch/`、`Mobile/` 未改动，仍可单独部署。
 - 其余阶段待回填。

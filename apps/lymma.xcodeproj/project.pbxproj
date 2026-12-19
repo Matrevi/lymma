@@ -23,6 +23,10 @@
 			isa = PBXBuildFile;
 			productRef = 3DADDA30B9BABAF5FDC2395F /* TrainingCore */;
 		};
+		A1B2C3D4E5F60718293A4B5C /* MotionKit in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = A1B2C3D4E5F60718293A4B5D /* MotionKit */;
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -257,6 +261,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3D0BA98A9AFD59CE8A5734F6 /* TrainingCore in Frameworks */,
+				A1B2C3D4E5F60718293A4B5C /* MotionKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -444,6 +449,7 @@
 			name = "lymma-watch";
 			packageProductDependencies = (
 				3DADDA30B9BABAF5FDC2395F /* TrainingCore */,
+				A1B2C3D4E5F60718293A4B5D /* MotionKit */,
 			);
 			productName = "lymma-watch";
 			productReference = 9F7DB5B231F21A8089FB79EC /* lymma-watch.app */;
@@ -528,6 +534,7 @@
 			mainGroup = 41446E8BA80EA0E038508B0A /* Lymma */;
 			packageReferences = (
 				582681C2EAE02B3F3D399C0C /* TrainingCore */,
+				A1B2C3D4E5F60718293A4B5E /* MotionKit */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D83A561CD747EDCF660E3076 /* Products */;
@@ -774,6 +781,8 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
 				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
@@ -794,6 +803,8 @@
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				PRODUCT_MODULE_NAME = LymmaWatch;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
 				CODE_SIGN_ENTITLEMENTS = Config/LymmaWatch.entitlements;
 				INFOPLIST_KEY_CFBundleDisplayName = Lymma;
 				ENABLE_PREVIEWS = YES;
@@ -952,6 +963,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/training-core";
 		};
+		A1B2C3D4E5F60718293A4B5E /* MotionKit */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../Watch/Packages/MotionKit";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -964,6 +979,11 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TrainingCore;
 			package = 582681C2EAE02B3F3D399C0C /* TrainingCore */;
+		};
+		A1B2C3D4E5F60718293A4B5D /* MotionKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MotionKit;
+			package = A1B2C3D4E5F60718293A4B5E /* MotionKit */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
