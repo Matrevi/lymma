@@ -8,6 +8,8 @@
 
 本次 [Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[新版对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行各展示四个入口，先浅后深，第三行按有氧筛选、计划车末行、计次与核对排列。第四行展示窗边训练与晨跑的社区详情，第五行展示好友列表和约跑详情。第六行展示[徽章库和单枚大图](pf-profile-showcase.md)的浅深色版本。参见[好友与社区规格](pf-community-feed.md#好友与社区)及[生成效果图](../../assets/previews/lymma-iphone/lymma-friends-community-design.png)。统一使用同一款模拟器的实际截图，避免用生成图替代运行结果。
 
+[饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。该稿从评审页顶部独立打开，下方的四入口实测截图仍对应当前应用。
+
 ## 行为与异常
 
 | 入口 | 复核重点 |

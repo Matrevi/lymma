@@ -2,6 +2,8 @@
 
 **先把计划吃的和实际吃的分开。** 菜单用于排餐和采购。只有本人确认的餐食进入当天摄入和[身体摘要](body-model.md)。无健康授权或网络也能记餐与排餐。
 
+[iPhone 饮食独立入口设计](../specs/pf-nutrition-design.md)将饮食放在运动和社群之间。[浅深色对照图](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)将已确认的两餐、饮水和晚餐推荐分别展示。
+
 ## 拍餐到入账
 
 1. 选择单拍或 `PhotosPicker`。按[识图契约](../../services/inference/README.md)预览后授权。逐项返回名称、估重、能量、蛋白质、碳水、脂肪、置信提示和搭配标签。看不清时手动核对。照片无法确认隐藏成分或过敏原。
