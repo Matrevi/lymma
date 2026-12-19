@@ -165,6 +165,8 @@ final class FrontendSession {
         didSet { preferences.save(to: defaults) }
     }
     var food: MealDiary
+    /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
+    var healthDate: Date?
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
         set {
@@ -209,7 +211,14 @@ final class FrontendSession {
 
     var cart = WorkoutCart()
     private(set) var schedule: WorkoutSchedule
-    var energy: EnergyReading
+    private(set) var energyHistory: [Date: Int] = [:]
+    var energy: EnergyReading {
+        didSet {
+            if case let .manual(day, calories) = oldValue, !SportDates.calendar.isDateInToday(day) {
+                energyHistory[SportDates.calendar.startOfDay(for: day)] = calories
+            }
+        }
+    }
     var nickname = ""
     var badgeDisplay: BadgeDisplay {
         didSet { badgeDisplay.save(to: defaults) }
@@ -237,9 +246,12 @@ enum PhoneRoute: Hashable {
     case history, week, goals, todayPlan, cart, preparation(PlanEntry), meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
     case library, sportCalendar(Date)
+    case training, healthTrends(Date)
+    case profile, myPosts, circle(TrainingCircle), post(String)
 
     var hidesSportTabs: Bool {
         if case .sportCalendar = self { return true }
+        if case .healthTrends = self { return true }
         return false
     }
 }

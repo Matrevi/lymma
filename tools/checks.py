@@ -93,8 +93,8 @@ def markdown(path, body, names):
             links.add(dest)
         else:
             images.add(dest)
-            if dest.startswith('assets/badges/') and path != BADGE_INDEX:
-                yield f'{location} 徽章仅在 {BADGE_INDEX} 展示，请改为链接'
+            if dest.startswith('assets/badges/') and path != BADGE_INDEX and path not in HOMEPAGES:
+                yield f'{location} 徽章仅在仓库首页与 {BADGE_INDEX} 展示，请改为链接'
     if path in HOMEPAGES and BADGE_INDEX not in links:
         yield f'{path} 缺少指向 {BADGE_INDEX} 的链接'
     if path == BADGE_INDEX:

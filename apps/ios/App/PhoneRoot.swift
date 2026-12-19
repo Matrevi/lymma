@@ -6,6 +6,7 @@ struct PhoneContent {
     let journal: any PhoneJournal
     let session: FrontendSession
     let space: PersonalSpace
+    let reading = TabReading()
 }
 
 struct PhoneRoot: View {
@@ -14,12 +15,9 @@ struct PhoneRoot: View {
     @Environment(\.colorScheme) private var colors
     @State private var page: PhonePage
     @State private var homePath: [PhoneRoute] = []
-    @State private var exercisePath: [PhoneRoute] = []
-    @State private var profilePath: [PhoneRoute] = []
-    @State private var content: PhoneContent
-    #if DEBUG
-    @State private var localContent: PhoneContent?
-    #endif
+    @State private var healthPath: [PhoneRoute] = []
+    @State private var socialPath: [PhoneRoute] = []
+    let content: PhoneContent
     private var session: FrontendSession { content.session }
     private var journal: any PhoneJournal { content.journal }
     @Bindable private var account: PhoneAccount
@@ -32,15 +30,11 @@ struct PhoneRoot: View {
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
 
-    init(journal: any PhoneJournal, preferences: UserDefaults? = nil,
-         account: PhoneAccount = PhoneAccount(), ready: Bool = true, previewContent: Bool = false) {
+    init(content: PhoneContent, account: PhoneAccount, ready: Bool) {
         self.ready = ready
         self.account = account
-        let session = FrontendSession(defaults: preferences, previewContent: previewContent)
-        let folder = preferences == nil ? nil : URL.applicationSupportDirectory.appending(path: "lymma-profile")
-        _content = State(initialValue: PhoneContent(journal: journal, session: session,
-                                                    space: PersonalSpace(directory: folder)))
-        _page = State(initialValue: session.preferences.startup)
+        self.content = content
+        _page = State(initialValue: content.session.preferences.startup)
     }
 
     private var progress: WeekProgress? {
@@ -49,70 +43,33 @@ struct PhoneRoot: View {
 
     private var tabs: some View {
         TabView(selection: $page) {
-            Tab("首页", systemImage: "house", value: .home) {
-                stack($homePath) {
-                    TodayView(today: today, progress: progress,
-                              isCurrent: ready && page == .home && homePath.isEmpty
-                                  && review == nil && !account.presenting)
-                }
+            Tab(PhonePage.home.label, systemImage: "dumbbell", value: .home) {
+                stack(.home, $homePath)
             }
-            Tab("运动", systemImage: "dumbbell", value: .exercise) {
-                stack($exercisePath) {
-                    SportDashboard(today: today, records: records, focus: progress?.focus, start: start)
-                }
+            Tab(PhonePage.health.label, systemImage: "heart", value: .health) {
+                stack(.health, $healthPath)
             }
-            Tab("饮食", systemImage: "fork.knife", value: .nutrition) {
-                NavigationStack { NutritionView() }
-            }
-            Tab("社群", systemImage: "person.2", value: .community) {
-                NavigationStack { CommunityView(scope: session.preferences.community) }
-            }
-            Tab("我的", systemImage: "person", value: .profile) {
-                stack($profilePath) { ProfileView(records: records, today: today) }
+            Tab(PhonePage.community.label, systemImage: "person.2", value: .community) {
+                stack(.community, $socialPath)
             }
         }
-        .id(ObjectIdentifier(session))
         .environment(session)
         .environment(session.communityChat)
         .environment(\.profileBadges, session.previewContent ? .preview : .empty)
         .environment(content.space)
         .environment(account)
-        .onChange(of: account.identity) { updateIdentity() }
         .fullScreenCover(isPresented: $account.presenting) {
-            AccountScreen(identity: account.identity)
-                .environment(account)
-                .preferredColorScheme(session.preferences.appearance.scheme)
+            if let identity = account.identity {
+                AccountScreen(identity: identity)
+                    .environment(account)
+                    .preferredColorScheme(session.preferences.appearance.scheme)
+            }
         }
         .preferredColorScheme(session.preferences.appearance.scheme)
         .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
             session.preferences.haptics && new > old
         }
         .tint(colors == .dark ? Palette.sun : Palette.amber)
-    }
-
-    private func updateIdentity() {
-        #if DEBUG
-        if account.identity == .demo || localContent != nil {
-            if let localContent {
-                content = localContent
-                self.localContent = nil
-            } else {
-                localContent = content
-                content = .demo(preferences: session.preferences)
-            }
-            // 切换数据来源后保留当前标签，避免另一身份的记录或编辑路径残留。
-            homePath = []
-            exercisePath = []
-            if profilePath != [.space] { profilePath = [] }
-            records = nil
-            lastSave = nil
-            deletion = nil
-            message = nil
-            refreshID = UUID()
-            return
-        }
-        #endif
-        session.nickname = ""
     }
 
     var body: some View {
@@ -178,13 +135,41 @@ struct PhoneRoot: View {
         }
     }
 
-    private func stack<Root: View>(_ path: Binding<[PhoneRoute]>, @ViewBuilder root: () -> Root) -> some View {
+    @ViewBuilder private func root(_ tab: PhonePage, preview: Bool = false) -> some View {
+        @Bindable var reading = content.reading
+        switch tab {
+        case .home:
+            TodayView(today: today, progress: progress,
+                      isCurrent: preview || (ready && page == .home && homePath.isEmpty
+                          && review == nil && !account.presenting))
+        case .health:
+            HealthDashboard(today: today, records: records, focus: progress?.focus, expanded: $reading.expanded)
+        case .community:
+            CommunityView(scope: Binding(get: { reading.scope ?? session.preferences.community },
+                                         set: { reading.scope = $0 }), joinedOnly: $reading.joinedOnly)
+        }
+    }
+
+    private func atRoot(_ tab: PhonePage) -> Bool {
+        switch tab {
+        case .home: homePath.isEmpty
+        case .health: healthPath.isEmpty
+        case .community: socialPath.isEmpty
+        }
+    }
+
+    private func stack(_ tab: PhonePage, _ path: Binding<[PhoneRoute]>) -> some View {
         NavigationStack(path: path) {
-            root()
+            root(tab)
+                .modifier(TabSwipeSurface(source: tab, available: ready && !loadingDraft && review == nil
+                    && !account.presenting && message == nil && deletion == nil, atRoot: atRoot,
+                    reading: content.reading, selection: $page) { neighbor in
+                    root(neighbor, preview: true)
+                })
                 .navigationDestination(for: PhoneRoute.self) { route in
                     destination(route).toolbar(.visible, for: .navigationBar)
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings)
+                        .toolbar(tab == .community || route.isSettingsPage || path.wrappedValue.contains(.settings)
                                  || route == .badges || route == .space || route.hidesSportTabs
                                  ? .hidden : .automatic, for: .tabBar)
                 }
@@ -193,6 +178,18 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
         switch route {
+        case .training:
+            SportDashboard(today: today, records: records, focus: progress?.focus, start: start)
+        case .healthTrends(let date):
+            HealthTrendsView(diary: HealthDiary(today: today, session: session, records: records),
+                             end: date, today: today, records: records)
+        case .profile: ProfileView(records: records, today: today)
+        case .myPosts: MyPostsView()
+        case .circle(let circle): CircleDetail(circle: circle)
+        case .post(let id):
+            if let post = session.posts.first(where: { $0.id == id }) {
+                CommunityDetail(post: post)
+            }
         case .history: HistoryView(records: $records, remove: { deletion = $0 })
         case .week: WeeklyPlanView(day: today, records: $records)
         case .goals: TrainingGoalsView(goals: session.goals, current: progress?.focus)
@@ -240,5 +237,10 @@ struct PhoneRoot: View {
 }
 
 #if DEBUG
-#Preview("今日 · 合成数据") { PhoneRoot(journal: JournalStub(), previewContent: true) }
+#Preview("今日 · 合成数据") {
+    let account = PhoneAccount()
+    let content = PhoneContent(journal: JournalStub(), session: FrontendSession(previewContent: true),
+                               space: PersonalSpace())
+    PhoneRoot(content: content, account: account, ready: true)
+}
 #endif

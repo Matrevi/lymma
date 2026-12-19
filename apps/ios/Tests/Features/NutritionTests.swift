@@ -20,7 +20,7 @@ import UIKit
 }
 
 @MainActor @Test func nutritionLibraryCoversFiveSlotsAndTwoAtlases() throws {
-    #expect(PhonePage.allCases.map(\.label) == ["首页", "运动", "饮食", "社群", "我的"])
+    #expect(PhonePage.allCases.map(\.label) == ["运动", "健康", "社交"])
     #expect(Set(Dish.catalog.map(\.id)).count == 24)
     #expect(Set(Dish.catalog.map(\.photo)) == Set(0..<24))
     #expect(Dish.catalog.allSatisfy { !$0.ingredients.isEmpty && $0.grams > 0 && !$0.directions.isEmpty })
@@ -28,7 +28,7 @@ import UIKit
         let size = try #require(UIImage(named: name)?.size)
         #expect(size.width * 3 == size.height * 4)
     }
-    let preferences = PhonePreferences(startup: .nutrition)
+    let preferences = PhonePreferences(startup: .health)
     let data = try JSONEncoder().encode(preferences)
     #expect(try JSONDecoder().decode(PhonePreferences.self, from: data) == preferences)
 }

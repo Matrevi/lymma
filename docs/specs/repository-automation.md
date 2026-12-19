@@ -11,7 +11,7 @@
 - 按 [开发规则](../../AGENTS.md)先写 Spec。校验代码变更是否有对应范围的规格和执行记录。文档修订可独立提交。检查无法证明编写先后或评估内容质量，评审时核对。
 - Gitee 提供缺陷、需求和工程任务入口。PR 关联 Issue、Spec 和验证结果。仓库检查覆盖模板结构，不代替人工评审或远端分支保护。
 - A 检查路径、Markdown 与 HTML 引用、素材、协作规则、技能配置、验收编号及禁止提交的文件。根目录参赛必交产物（`LICENSE`、`cover.jpg`、`deck.pdf`、`THIRD_PARTY_NOTICES.md`）仅触发 A；`tests/fixtures/` 与 `packages/training-core/Tests/Fixtures/` 下的合成回归轨迹 `.mtrace.jsonl` 放行，其余路径的 `.mtrace.jsonl` 仍按敏感个人数据拦截。错误定位到文件，不输出敏感原文。
-- `assets/` 根层保留索引和 Logo，其他素材按用途分目录。平台与工具徽章只在 `assets/badges/README.md` 展示，五种语言的首页都链接到该文档。
+- `assets/` 根层保留索引和 Logo，其他素材按用途分目录。所有本地徽章在 `assets/badges/README.md` 统一收录。仅该索引与[五种语言的首页](lymma-readme.md)可展示徽章，首页仍须链接索引，其他文档通过链接引用。
 - 依据 [CI/CD](../../ci/README.md) 对基线以来的新增、修改、删除、改名取并集。应用、包与服务有变更才调度对应验证。缺工程、工具链或真机证据时明确受阻，零测试不能冒充成功。
 - 合并请求验证与目标分支的合并结果。主分支通过后归档版本化的文档与辅助工具包、清单与摘要。只读取固定提交的白名单文件，排除本机配置、缓存、签名和业务源码。
 - [容器规格](docker-foundation-v1.md)补充 G 检查。纯文档仍只执行 A，容器配置执行 A 和 G，入镜像的服务代码同时执行 F。仅服务与仓库工具一起修改时，F 按服务调度。应用、素材或跨端测试一起修改时保留跨端验证。
@@ -26,7 +26,7 @@
 4. 同一干净提交重复打包得到相同摘要。工作区未提交或校验不符时拒绝交付。
 5. Jenkins 使用同一本地入口。用隔离 Git 仓库演练合并、冲突和归档，记录未联通的外部环境。
 6. Gitee 模板缺少必要字段或 PR 遗漏规格、验证、风险时检查失败。
-7. 徽章、界面预览和宣讲素材迁移只执行 A，应用素材仍触发双端验证。Logo 放错层级、徽章漏收录或在首页重复嵌入时，检查指出对应文件。
+7. 徽章、界面预览和宣讲素材迁移只执行 A，应用素材仍触发双端验证。允许五份首页引用本地徽章。Logo 放错层级、徽章漏收录、首页缺索引链接或其他文档嵌入徽章时，检查指出对应文件。
 8. 根目录放置 `LICENSE`、`cover.jpg`、`deck.pdf` 时仅触发 A 检查且不阻塞交付；合成夹具目录的 `.mtrace.jsonl` 允许通过，而 `logs/workout.mtrace.jsonl` 等非夹具路径仍被拒绝。
 9. 技能目录与调用名一致，交叉链接可解析。测试覆盖默认工程与方案、环境变量覆盖、打包文件名与流水线归档路径一致性。审核组配置仍限定真机验收人。
 10. Docker 路径不引入签名、真机或暂缓的个人备份任务。缺引擎受阻，检查失败时仍清理本次临时项目。缺摘要的候选镜像不得通过。详见[验证记录](docker-foundation-v1.md)。
@@ -40,3 +40,4 @@
 - 2026-12-18，修复门禁脚本放行 BayHack 根目录交付文件与合成回归夹具 `.mtrace.jsonl`，并通过 `make check` 与 `make ci BASE=origin/main` 全部 24 项测试。
 - 2026-12-18，Lymma 更名后执行 `make check`、`make check PYTHON=/opt/homebrew/bin/python3.14` 和 `make ci BASE=origin/main`，各通过 26 项测试，仅触发 A。新增用例使用模拟构建验证默认值与环境变量覆盖，并核对 Jenkins 归档路径和验收组。`make doctor` 显示默认工程为 `apps/lymma.xcodeproj`，尚未接入。未联调外部 Jenkins 权限与下载任务。
 - 2026-12-18，Docker 基础变更在 `origin/main` 基线触发 A、F、G。`make ci BASE=origin/main` 通过 38 项仓库测试、5 项服务测试、配置检查与隔离容器冒烟。Jenkins 节点调度和远端触发尚未联调。详见[容器执行记录](docker-foundation-v1.md)。
+- 2026-12-19，按[首页规格](lymma-readme.md)将本地徽章的展示范围扩展到五份首页。`python3 -m unittest discover -s tests -p test_repository.py -k badge` 通过 2 项测试，覆盖首页允许嵌入、其他文档拒绝嵌入、首页缺索引链接和索引漏收录。`make check` 通过 39 项测试，`make overlap BASE=origin/main` 报告重叠路径为 0。未联调远端 Jenkins。

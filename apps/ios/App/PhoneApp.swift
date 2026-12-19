@@ -2,42 +2,137 @@ import SwiftUI
 
 @main
 struct PhoneApp: App {
-    private let journal: any PhoneJournal
-    private let preferences: UserDefaults?
-    private var previewContent = false
+    private let data: PhoneData
+    @State private var account: PhoneAccount
     @State private var launch: PhoneLaunch
-    @State private var account = PhoneAccount()
 
     init() {
         let sequence = PhoneLaunch()
         _launch = State(initialValue: sequence)
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-test-review") {
-            sequence.finish()
-            journal = JournalStub()
-            preferences = nil
-            return
+        let review = args.contains("-test-review")
+        let journalID = args.firstIndex(of: "-test-journal").flatMap { index in
+            args.indices.contains(index + 1) ? UUID(uuidString: args[index + 1]) : nil
         }
-        if let index = args.firstIndex(of: "-test-journal"), index + 1 < args.count,
-           let id = UUID(uuidString: args[index + 1]) {
+        if let id = journalID ?? (review ? UUID() : nil) {
+            let namespace = "lymma.isolated." + id.uuidString
+            let isolated = PhoneAccount(vault: AccountKeychain(service: namespace),
+                                        defaults: UserDefaults(suiteName: namespace)!)
+            if args.contains("-test-signed-in") { isolated.useIsolatedFixture(id) }
             if !args.contains("-test-brand-launch") { sequence.finish() }
-            previewContent = args.contains("-preview-content")
-            journal = LocalJournal(folder: URL.temporaryDirectory.appending(path: id.uuidString))
-            preferences = nil
+            _account = State(initialValue: isolated)
+            data = review ? .review : .isolated(id, preview: args.contains("-preview-content"))
             return
         }
         #endif
-        journal = LocalJournal()
-        preferences = .standard
+        data = .device
+        _account = State(initialValue: PhoneAccount())
     }
 
     var body: some Scene {
         WindowGroup {
-            PhoneEntry(launch: launch, appearance: PhonePreferences.load(from: preferences).appearance) { ready in
-                PhoneRoot(journal: journal, preferences: preferences, account: account,
-                          ready: ready, previewContent: previewContent)
+            PhoneAccess(account: account, launch: launch, data: data)
+        }
+    }
+}
+
+private struct PhoneAccess: View {
+    let account: PhoneAccount
+    let launch: PhoneLaunch
+    let data: PhoneData
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Group {
+            switch account.state {
+            case .checking:
+                Palette.homeCanvas.ignoresSafeArea()
+            case .unavailable:
+                ContentUnavailableView {
+                    Label("暂时无法读取登录信息", systemImage: "lock")
+                } description: {
+                    Text("请解锁 iPhone 后重试。")
+                } actions: {
+                    Button("重试") { Task { await account.restore() } }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                }
+            case .signedOut:
+                AccountScreen(identity: nil)
+                    .environment(account)
+                    .onAppear { launch.finish() }
+            case .signedIn(let session):
+                SignedInPhone(account: account, launch: launch, data: data, session: session)
+                    .id(session.id)
             }
+        }
+        .task { await account.restore() }
+        .onChange(of: phase) {
+            guard phase == .active else { return }
+            Task {
+                if account.state == .unavailable { await account.restore() }
+                await account.expireIfNeeded()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            Task { await account.expireIfNeeded() }
+        }
+        .task(id: account.session?.id) {
+            guard let session = account.session else { return }
+            do { try await Task.sleep(for: .seconds(max(0, session.expires.timeIntervalSinceNow))) }
+            catch { return }
+            await account.expireIfNeeded()
+        }
+    }
+}
+
+/// 一次登录只有一份业务状态，品牌片、前后台切换和页面刷新都不会替换它。
+private struct SignedInPhone: View {
+    let account: PhoneAccount
+    let launch: PhoneLaunch
+    let data: PhoneData
+    let session: PhoneSession
+    @State private var content: PhoneContent?
+
+    var body: some View {
+        if let content {
+            PhoneEntry(launch: launch, appearance: content.session.preferences.appearance) { ready in
+                PhoneRoot(content: content, account: account, ready: ready)
+            }
+        } else {
+            Palette.homeCanvas.ignoresSafeArea()
+                .onAppear { content = data.content(for: session) }
+        }
+    }
+}
+
+enum PhoneData {
+    case device
+    #if DEBUG
+    case isolated(UUID, preview: Bool)
+    case review
+    #endif
+
+    @MainActor func content(for session: PhoneSession) -> PhoneContent {
+        #if DEBUG
+        if session.identity == .demo { return .demo(preferences: PhonePreferences()) }
+        #endif
+        let id = session.accountID.uuidString
+        switch self {
+        case .device:
+            let folder = URL.applicationSupportDirectory.appending(path: "Accounts").appending(path: id)
+            let preferences = UserDefaults(suiteName: "lymma.account." + id)
+            return PhoneContent(journal: LocalJournal(folder: folder.appending(path: "Journal")),
+                                session: FrontendSession(defaults: preferences),
+                                space: PersonalSpace(directory: folder.appending(path: "Profile")))
+        #if DEBUG
+        case .isolated(let suite, let preview):
+            let folder = URL.temporaryDirectory.appending(path: suite.uuidString).appending(path: id)
+            return PhoneContent(journal: LocalJournal(folder: folder), session: FrontendSession(previewContent: preview),
+                                space: PersonalSpace())
+        case .review:
+            return PhoneContent(journal: JournalStub(), session: FrontendSession(), space: PersonalSpace())
+        #endif
         }
     }
 }

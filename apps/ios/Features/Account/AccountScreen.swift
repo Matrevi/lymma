@@ -5,7 +5,6 @@ struct AccountScreen: View {
     @Environment(PhoneAccount.self) private var account
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingSignOut = false
-    @State private var attempt: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -21,40 +20,40 @@ struct AccountScreen: View {
                             .buttonStyle(.bordered).controlSize(.large)
                             .accessibilityIdentifier("signOut")
                     } else {
-                        AccountForm(attempt: $attempt)
+                        AccountForm()
                     }
                 }
                 .frame(maxWidth: 480, alignment: .leading)
                 .padding(.horizontal, 22).padding(.vertical, 28)
                 .frame(maxWidth: .infinity)
             }
+            .defaultScrollAnchor(identity == nil ? UnitPoint(x: 0.5, y: 0.32) : .top, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.homeCanvas.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭", systemImage: "xmark") {
-                        attempt?.cancel()
-                        dismiss()
+                if identity != nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭", systemImage: "xmark") { dismiss() }
+                            .accessibilityIdentifier("closeAccount")
                     }
-                        .accessibilityIdentifier("closeAccount")
                 }
             }
             .confirmationDialog("退出这个账号？", isPresented: $confirmingSignOut, titleVisibility: .visible) {
                 Button("退出登录", role: .destructive) {
-                    account.signOut()
-                    dismiss()
+                    Task { await account.signOut() }
                 }
+                .accessibilityIdentifier("confirmSignOut")
                 Button("取消", role: .cancel) {}
             } message: {
                 #if DEBUG
                 if identity == .demo {
-                    Text("退出后将恢复本机记录，本次体验的修改不会保留。")
+                    Text("退出后需要重新登录，本次体验的修改不会保留。")
                 } else {
-                    Text("本机训练记录和个人资料会保留。")
+                    Text("已保存的训练和个人资料会保留。再次使用需要登录。")
                 }
                 #else
-                Text("本机训练记录和个人资料会保留。")
+                Text("已保存的训练和个人资料会保留。再次使用需要登录。")
                 #endif
             }
         }
@@ -65,7 +64,6 @@ private struct AccountForm: View {
     enum Field: Hashable { case email, password, confirmation }
 
     @Environment(PhoneAccount.self) private var account
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,7 +71,7 @@ private struct AccountForm: View {
     @State private var form = AccountDraft()
     @State private var revealed: Set<Field> = []
     @State private var issue: AccountIssue?
-    @Binding var attempt: Task<Void, Never>?
+    @State private var attempt: Task<Void, Never>?
 
     private var acceptsUsername: Bool {
         #if DEBUG
@@ -91,8 +89,9 @@ private struct AccountForm: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 12) {
                         symbol(acceptsUsername ? "person" : "envelope")
-                        TextField(acceptsUsername ? "用户名或邮箱" : "邮箱", text: $form.email)
-                            .keyboardType(.emailAddress).textContentType(acceptsUsername ? .username : .emailAddress)
+                        let label = acceptsUsername ? "用户名或邮箱" : "邮箱"
+                        TextField(label, text: $form.email, prompt: Text(label).foregroundStyle(Palette.muted))
+                            .keyboardType(.emailAddress).textContentType(.username)
                             .focused($focus, equals: .email)
                             .submitLabel(.next).onSubmit { focus = .password }
                             .accessibilityIdentifier("loginEmail")
@@ -122,6 +121,7 @@ private struct AccountForm: View {
                     }
                 }
                 .buttonStyle(PrimaryAction())
+                .accessibilityLabel(attempt == nil ? (form.registering ? "注册" : "登录") : "正在验证")
                 .accessibilityIdentifier("submitAccount")
                 Button {
                     focus = nil
@@ -142,13 +142,11 @@ private struct AccountForm: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("switchAccountMode")
-                #if DEBUG
                 if form.registering {
-                    Text("注册的账号仅在本次运行有效，请勿使用常用密码。")
+                    Text("账号仅在此 iPhone 有效，无法通过邮箱找回密码。")
                         .font(.footnote).foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
-                #endif
             }
         }
         .disabled(attempt != nil)
@@ -170,9 +168,11 @@ private struct AccountForm: View {
         HStack(spacing: 12) {
             symbol("lock")
             Group {
-                if visible { TextField(prompt, text: text) }
-                else { SecureField(prompt, text: text) }
+                let hint = Text(prompt).foregroundStyle(Palette.muted)
+                if visible { TextField(prompt, text: text, prompt: hint).privacySensitive() }
+                else { SecureField(prompt, text: text, prompt: hint) }
             }
+            .textContentType(form.registering ? .newPassword : .password)
             .focused($focus, equals: field)
             .submitLabel(next ? .next : .done)
             .onSubmit {
@@ -214,8 +214,10 @@ private struct AccountForm: View {
             let result = await account.submit(form)
             guard !Task.isCancelled else { return }
             attempt = nil
-            if let result { issue = result }
-            else { dismiss() }
+            if let result {
+                issue = result
+                if result != .unavailable { focus = result.field }
+            }
         }
     }
 

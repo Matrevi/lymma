@@ -2,7 +2,7 @@
 
 涉及范围 `apps`
 
-> 当前在 `codex/iphone-frontend-v2` 开发。底栏为首页、运动、饮食、社群、我的。首页见[首页概览](pf-home-overview.md)，[饮食](pf-nutrition-design.md)记录与「我的」共用会话。训练预览不使用相机，拍餐单拍由本人单独授权。社群采用[关注、推荐和圈子](pf-community-feed.md#关注推荐与圈子)。最新首行与操作层见 [Liquid Glass 规格](pf-iphone-liquid-glass.md)。下文保留四入口初版的范围与验收记录。
+> 当前 `codex/iphone-frontend-v3` [登录或恢复本机会话](pf-phone-login-session.md)后采用[运动、健康和社交三入口](pf-v3-health-social.md)。原[首页概览](pf-home-overview.md)归运动，日历与[饮食](pf-nutrition-design.md)合并到健康，社交头像进入个人中心。训练预览不使用相机，拍餐单拍由本人单独授权。沿用[关注、推荐和圈子](pf-community-feed.md#关注推荐与圈子)和 [Liquid Glass 规格](pf-iphone-liquid-glass.md)。下文保留旧版范围与验收记录。
 
 ## 需求与边界
 

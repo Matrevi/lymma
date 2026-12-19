@@ -108,7 +108,9 @@ struct PostAvatar: View {
 
     var body: some View {
         Group {
-            if let portrait = author.portrait {
+            if author.isLocal {
+                ProfileAvatar(size: size)
+            } else if let portrait = author.portrait {
                 PostPhoto(cover: portrait, square: true)
             } else if let avatar = author.avatar {
                 Image("avatar-community-\(avatar)").resizable().scaledToFill()

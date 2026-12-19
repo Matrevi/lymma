@@ -1,15 +1,23 @@
 import SwiftUI
 
 enum PhonePage: String, Codable, CaseIterable {
-    case home, exercise, nutrition, community, profile
+    case home, health, community
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        switch try container.decode(String.self) {
+        case "home": self = .home
+        case "exercise", "nutrition", "health": self = .health
+        case "community", "profile": self = .community
+        default: throw DecodingError.dataCorruptedError(in: container, debugDescription: "未知启动页面")
+        }
+    }
 
     var label: String {
         switch self {
-        case .home: "首页"
-        case .exercise: "运动"
-        case .nutrition: "饮食"
-        case .community: "社群"
-        case .profile: "我的"
+        case .home: "运动"
+        case .health: "健康"
+        case .community: "社交"
         }
     }
 }
