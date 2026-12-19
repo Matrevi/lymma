@@ -41,10 +41,13 @@ def run_tests(cmd):
 
 
 def swift():
-    require('packages/training-core/Package.swift')
+    packages = ('packages/training-core', 'apps/watchos/Packages/MotionKit', 'tests/integration/live-link')
+    for package in packages:
+        require(Path(package) / 'Package.swift')
     configure_xcode()
     executable('swift')
-    run_tests(['swift', 'test', '--package-path', 'packages/training-core'])
+    for package in packages:
+        run_tests(['swift', 'test', '--package-path', package])
 
 
 def xcode_project():

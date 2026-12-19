@@ -455,7 +455,7 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
             queue: nil
         ) { [weak self] notification in
             let reason = Self.interruptionReasonIdentifier(from: notification)
-            self?.queue.async {
+            self?.queue.async { [weak self] in
                 guard let self, let continuation = self.continuation else { return }
                 self.lastInferenceNs = 0
                 continuation.yield(.interrupted(reason))
@@ -466,7 +466,7 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
             object: captureSession,
             queue: nil
         ) { [weak self] _ in
-            self?.queue.async {
+            self?.queue.async { [weak self] in
                 self?.lastInferenceNs = 0
             }
         }
@@ -478,6 +478,8 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
         if let raw = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int,
            let reason = AVCaptureSession.InterruptionReason(rawValue: raw) {
             switch reason {
+            case .sensitiveContentMitigationActivated:
+                return "cameraInterrupted"
             case .videoDeviceNotAvailableInBackground:
                 return "cameraBackgrounded"
             case .audioDeviceInUseByAnotherClient:

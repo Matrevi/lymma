@@ -194,11 +194,11 @@ public enum WatchMotionSampleCodec {
 
     public static func decode(_ data: Data) -> [WatchMotionSample] {
         let count = data.count / recordSize
-        guard count > 0 else { return [] }
+        guard count > 0, data.count.isMultiple(of: recordSize) else { return [] }
         var out: [WatchMotionSample] = []
         out.reserveCapacity(count)
 
-        data.withUnsafeBytes { raw in
+        let valid = data.withUnsafeBytes { raw -> Bool in
             for i in 0..<count {
                 let base = i * recordSize
                 let tBits = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: base, as: UInt64.self))
@@ -209,6 +209,7 @@ public enum WatchMotionSampleCodec {
                     return Double(Float(bitPattern: fBits))
                 }
 
+                guard t.isFinite, (0..<13).allSatisfy({ floatAt($0).isFinite }) else { return false }
                 out.append(WatchMotionSample(
                     t: t,
                     attitude: WatchQuat(x: floatAt(0), y: floatAt(1), z: floatAt(2), w: floatAt(3)),
@@ -217,8 +218,9 @@ public enum WatchMotionSampleCodec {
                     gravity: WatchVec3(floatAt(10), floatAt(11), floatAt(12))
                 ))
             }
+            return true
         }
-        return out
+        return valid ? out : []
     }
 
     public static func compress(_ data: Data) throws -> Data {
@@ -527,7 +529,7 @@ public enum WatchRouteAnalyzer {
 
 // MARK: - LiveLink v1 Protocol Codec
 
-/// Apple Watch ↔ iPhone LiveLink v1 协议编解码器（与 `Watch/docs/watch-api/README.md` 100% 兼容）。
+/// Apple Watch ↔ iPhone LiveLink v1 协议编解码器（与 `apps/watchos/docs/watch-api/README.md` 100% 兼容）。
 public enum WatchLiveLink {
     public static let version = 1
     public static let streamRate = 15.0
@@ -732,11 +734,13 @@ public enum WatchLiveLink {
         guard let raw = try? WatchMotionSampleCodec.decompress(Data(data.dropFirst(chunkHeaderSize))) else {
             return nil
         }
+        let samples = WatchMotionSampleCodec.decode(raw)
+        guard !samples.isEmpty else { return nil }
         return Chunk(
             session: uuid,
             seq: u32(20),
             firstIndex: u32(24),
-            samples: WatchMotionSampleCodec.decode(raw)
+            samples: samples
         )
     }
 

@@ -1,8 +1,8 @@
 # iPhone · 页面与操作
 
-**本分支可运行范围**见[手机前端规格](../../docs/specs/pf-iphone-frontend.md)和[双端启动说明](../README.md)。底栏从左到右为首页、运动、饮食、社群、我的。新动作只预览，已接入日记的动作保留本人核对、离线写入、历史与删除。首页的训练天数和「我的」年度点阵仅来自已确认的本机记录。
+**主干可运行范围**见[手机前端规格](../../docs/specs/pf-iphone-frontend.md)和[双端启动说明](../README.md)。底栏从左到右为首页、运动、饮食、社群、我的。新动作只预览，已接入日记的动作保留本人核对、离线写入、历史与删除。首页的训练天数和「我的」年度点阵仅来自已确认的本机记录。
 
-运动页保留[手表控制台](Features/WatchLink/WatchLinkView.swift)和已关联会话的候选核对。原双平面协议与当前 Watch 的 LiveLink 需分别验证，见[合并记录](../../docs/specs/main-integration-v3.md)。
+运动页保留[手表控制台](Features/WatchLink/WatchLinkView.swift)和已关联会话的候选核对。正式启动通过 [PhoneWatchRuntime](Adapters/Connectivity/PhoneWatchRuntime.swift) 共用一个 WCSession 委托，分流当前 Watch 的 LiveLink 与旧组协议。测试参数使用替身或临时目录。LiveLink 接收训练与文件不等于旧组握手成功。V3 运动计划中的深蹲可手记，自动计次、计划和饮食等适配器测试不能代替页面接入验收。见[合并记录](../../docs/specs/main-integration-v3.md)和[实现边界](../../docs/production/client.md)。
 
 ## 启动与访客
 

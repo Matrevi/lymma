@@ -9,8 +9,8 @@ enum DuplicateCartAddPolicy: Sendable, Equatable {
 }
 
 enum CartAddOutcome: Sendable, Equatable {
-    case added(WorkoutCart)
-    case incrementedExisting(WorkoutCart)
+    case added(TrainingCore.WorkoutCart)
+    case incrementedExisting(TrainingCore.WorkoutCart)
     case duplicateRequiresChoice(existingExerciseID: String)
 }
 
@@ -37,7 +37,7 @@ actor LocalPlanStore {
         let schema: Int
         let minWriterSchema: Int
         var generation: Int64
-        var cart: WorkoutCart
+        var cart: TrainingCore.WorkoutCart
     }
 
     private let folder: URL
@@ -101,7 +101,7 @@ actor LocalPlanStore {
         expectedRevision: Int
     ) throws(TrainingFailure) -> WeeklyPlan {
         let currentBox: WeeklyPlanBox? = try readBox(from: weeklyPlanFile)
-        let currentPlan = currentBox?.plan ?? WorkoutPlanEngine.generateWeeklyPlan(profile: try profile())
+        let currentPlan = if let currentBox { currentBox.plan } else { try weeklyPlan() }
         guard currentPlan.revision == expectedRevision else {
             throw .staleRevision
         }
@@ -118,11 +118,11 @@ actor LocalPlanStore {
 
     // MARK: - Workout Cart
 
-    func cart() throws(TrainingFailure) -> WorkoutCart {
+    func cart() throws(TrainingFailure) -> TrainingCore.WorkoutCart {
         if let box: CartBox = try readBox(from: cartFile) {
             return box.cart
         }
-        return WorkoutCart()
+        return TrainingCore.WorkoutCart()
     }
 
     /// 加入训练计划车：同动作重复点击默认返回 `.duplicateRequiresChoice` 避免误点重复。
@@ -132,7 +132,7 @@ actor LocalPlanStore {
     ) throws(TrainingFailure) -> CartAddOutcome {
         try WorkoutPlanEngine.validate([.add(weekday: nil, item: item)])
         let currentBox: CartBox? = try readBox(from: cartFile)
-        var currentCart = currentBox?.cart ?? WorkoutCart()
+        var currentCart = currentBox?.cart ?? TrainingCore.WorkoutCart()
 
         if let existingIndex = currentCart.items.firstIndex(where: { $0.exerciseID == item.exerciseID }) {
             switch duplicatePolicy {
@@ -165,9 +165,9 @@ actor LocalPlanStore {
     func applyCartOperations(
         _ operations: [PlanOperation],
         expectedRevision: Int
-    ) throws(TrainingFailure) -> WorkoutCart {
+    ) throws(TrainingFailure) -> TrainingCore.WorkoutCart {
         let currentBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = currentBox?.cart ?? WorkoutCart()
+        let currentCart = currentBox?.cart ?? TrainingCore.WorkoutCart()
         guard currentCart.revision == expectedRevision else {
             throw .staleRevision
         }
@@ -179,11 +179,11 @@ actor LocalPlanStore {
     /// 将当前训练计划车保存到指定周计划日，并清空购物车草稿。
     func commitCartToWeekday(_ weekday: PlanWeekday, expectedPlanRevision: Int) throws(TrainingFailure) -> WeeklyPlan {
         let cartBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = cartBox?.cart ?? WorkoutCart()
+        let currentCart = cartBox?.cart ?? TrainingCore.WorkoutCart()
         guard !currentCart.items.isEmpty else { throw .invalidInput }
 
         let planBox: WeeklyPlanBox? = try readBox(from: weeklyPlanFile)
-        var currentPlan = planBox?.plan ?? WorkoutPlanEngine.generateWeeklyPlan(profile: try profile())
+        var currentPlan = if let planBox { planBox.plan } else { try weeklyPlan() }
         guard currentPlan.revision == expectedPlanRevision else {
             throw .staleRevision
         }
@@ -233,7 +233,7 @@ actor LocalPlanStore {
 
     // MARK: - Atomic Protected File Helpers
 
-    private func writeCart(_ cart: WorkoutCart, previousGeneration: Int64) throws(TrainingFailure) {
+    private func writeCart(_ cart: TrainingCore.WorkoutCart, previousGeneration: Int64) throws(TrainingFailure) {
         let box = CartBox(
             schema: Self.currentSchema,
             minWriterSchema: Self.currentSchema,
@@ -241,6 +241,12 @@ actor LocalPlanStore {
             cart: cart
         )
         try writeBox(box, to: cartFile)
+    }
+
+    private struct EnvelopeHeader: Decodable {
+        let schema: Int
+        let minWriterSchema: Int
+        let generation: Int64
     }
 
     private func readBox<T: Decodable>(from url: URL) throws(TrainingFailure) -> T? {
@@ -251,12 +257,6 @@ actor LocalPlanStore {
             return nil
         } catch {
             throw .unavailable
-        }
-
-        struct EnvelopeHeader: Decodable {
-            let schema: Int
-            let minWriterSchema: Int
-            let generation: Int64
         }
 
         guard let header = try? JSONDecoder().decode(EnvelopeHeader.self, from: data),

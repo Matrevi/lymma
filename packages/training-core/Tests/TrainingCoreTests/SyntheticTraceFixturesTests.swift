@@ -5,15 +5,7 @@ import TrainingCore
 @Suite("合成轨迹夹具（.mtrace.jsonl）离线全量回放验证")
 struct SyntheticTraceFixturesTests {
     private func loadAndReplay(_ name: String) throws -> SyntheticReplayReport {
-        guard let url = Bundle.module.url(
-            forResource: name,
-            withExtension: "mtrace.jsonl",
-            subdirectory: "Fixtures/Traces"
-        ) else {
-            Issue.record("Missing fixture Fixtures/Traces/\(name).mtrace.jsonl")
-            throw TraceReplayError.emptyTrace
-        }
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SyntheticScenarios.trace(name)
         let document = try SyntheticTraceReplay.parse(text)
         let first = try SyntheticTraceReplay.replay(document)
         let second = try SyntheticTraceReplay.replay(document)

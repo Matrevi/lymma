@@ -305,3 +305,134 @@ import TrainingCore
     try await reopened.delete(setID: saved.draft.setID, expectedRevision: saved.revision)
     #expect(try await reopened.setDetail(for: saved.draft.setID) == nil)
 }
+
+@Test func concurrentConfirmationEditAndDeletionRemainIdempotentAfterReopen() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let journal = LocalJournal(folder: folder)
+    let draft = try await journal.linkedDraft(exerciseID: "bodyweight-squat", sessionID: UUID(), detectedReps: 7)
+    try await journal.saveDraftCheckpoint(draft)
+    let other = SetDraft(setID: draft.setID, sessionID: nil, exerciseID: draft.exerciseID,
+                         exerciseVersion: 1, finishedAt: draft.finishedAt, detectedReps: nil)
+    await #expect(throws: TrainingFailure.staleRevision) { try await journal.saveDraftCheckpoint(other) }
+    await #expect(throws: TrainingFailure.staleRevision) {
+        _ = try await journal.confirm(other, reps: 8, expectedRevision: 0)
+    }
+    try await withThrowingTaskGroup(of: SavedSet.self) { group in
+        for _ in 0..<20 {
+            group.addTask { try await journal.confirm(draft, reps: 8, expectedRevision: 0) }
+        }
+        for try await result in group {
+            #expect(result.revision == 1 && result.confirmedReps == 8)
+        }
+    }
+    await #expect(throws: TrainingFailure.staleRevision) { try await journal.saveDraftCheckpoint(draft) }
+    #expect(try await journal.pendingSyncEvents().count == 1)
+    let reopened = LocalJournal(folder: folder)
+    try await withThrowingTaskGroup(of: Bool.self) { group in
+        for reps in [9, 10] {
+            group.addTask {
+                do {
+                    _ = try await reopened.confirm(draft, reps: reps, expectedRevision: 1)
+                    return true
+                } catch TrainingFailure.staleRevision { return false }
+            }
+        }
+        var wins = 0
+        for try await result in group where result { wins += 1 }
+        #expect(wins == 1)
+    }
+    for _ in 0..<2 { try await reopened.delete(setID: draft.setID, expectedRevision: 2) }
+    await #expect(throws: TrainingFailure.staleRevision) {
+        _ = try await reopened.confirm(draft, reps: 8, expectedRevision: 0)
+    }
+    #expect(try await reopened.pendingSyncEvents().map(\.revision) == [1, 2, 3])
+    #expect(try await reopened.sets(in: DateInterval(start: .distantPast, end: .distantFuture)).isEmpty)
+}
+
+@Test func exhaustedJournalCountersLeaveOriginalFileUntouched() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let journal = LocalJournal(folder: folder)
+    let session = UUID()
+    let draft = try await journal.linkedDraft(exerciseID: "bodyweight-squat", sessionID: session, detectedReps: 7)
+    _ = try await journal.confirm(draft, reps: 8, expectedRevision: 0)
+    let file = folder.appending(path: "journal.json")
+    let original = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    for key in ["generation", "sessionSequences"] {
+        var object = original
+        if key == "generation" { object[key] = Int64.max }
+        else { object[key] = [session.uuidString, Int64.max] as [Any] }
+        let exhausted = try JSONSerialization.data(withJSONObject: object)
+        try exhausted.write(to: file)
+        await #expect(throws: TrainingFailure.damagedStore) {
+            try await journal.delete(setID: draft.setID, expectedRevision: 1)
+        }
+        #expect(try Data(contentsOf: file) == exhausted)
+    }
+}
+
+/// 直接生成旧版输入，避免用连续 N 次全量写入来准备数据。耗时仅作诊断，真机预算单独验收。
+@Test func largeJournalSurvivesEditAndReopen() async throws {
+    struct Fixture: Encodable {
+        let schema = 1
+        let sets: [UUID: SavedSet]
+        let deleted: [UUID: Int] = [:]
+    }
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    let interval = DateInterval(start: date, duration: 60_000)
+    for size in [100, 10_000, 50_000] {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "journal.json")
+        var sets: [UUID: SavedSet] = [:]
+        for index in 0..<size {
+            let draft = SetDraft(setID: UUID(), sessionID: nil, exerciseID: "bodyweight-squat",
+                                 exerciseVersion: 1, finishedAt: date.addingTimeInterval(Double(index)), detectedReps: nil)
+            sets[draft.setID] = SavedSet(draft: draft, confirmedReps: 7, revision: 1, restUntil: nil)
+        }
+        let data = try JSONEncoder().encode(Fixture(sets: sets))
+        try data.write(to: file)
+        sets.removeAll()
+        let journal = LocalJournal(folder: folder)
+        let start = ContinuousClock.now
+        let original = try await journal.sets(in: interval)
+        let read = ContinuousClock.now
+        try #require(original.count == size)
+        let repeatRead = try await journal.sets(in: interval)
+        let repeated = ContinuousClock.now
+        try #require(repeatRead.count == size)
+        let draft = original[size / 2].draft
+        _ = try await journal.confirm(draft, reps: 8, expectedRevision: 1)
+        let saved = ContinuousClock.now
+        let recovered = try await LocalJournal(folder: folder).sets(in: interval)
+        let reopened = ContinuousClock.now
+        print("PRD03 count=\(size) bytes=\(data.count) cold=\(read-start) repeat=\(repeated-read) edit=\(saved-repeated) reopen=\(reopened-saved)")
+        #expect(recovered.count == size)
+        #expect(Set(recovered.map(\.draft.setID)) == Set(original.map(\.draft.setID)))
+        #expect(recovered.filter { $0.revision == 2 && $0.confirmedReps == 8 }.map(\.draft.setID) == [draft.setID])
+        #expect(recovered.filter { $0.revision == 1 && $0.confirmedReps == 7 }.count == size - 1)
+    }
+}
+
+@Test func journalReuseRequiresIdenticalBytesAndReadableFile() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "journal.json")
+    let journal = LocalJournal(folder: folder)
+    let draft = try await journal.manualDraft(exerciseID: "bodyweight-squat")
+    _ = try await journal.confirm(draft, reps: 7, expectedRevision: 0)
+    let interval = DateInterval(start: .distantPast, end: .distantFuture)
+    #expect(try await journal.sets(in: interval).first?.confirmedReps == 7)
+    let original = try Data(contentsOf: file)
+    let updated = Data(String(decoding: original, as: UTF8.self)
+        .replacingOccurrences(of: #""confirmedReps":7"#, with: #""confirmedReps":8"#).utf8)
+    try #require(updated.count == original.count && updated != original)
+    try updated.write(to: file, options: .atomic)
+    #expect(try await journal.sets(in: interval).first?.confirmedReps == 8)
+    try Data(repeating: 0, count: original.count).write(to: file, options: .atomic)
+    await #expect(throws: TrainingFailure.damagedStore) { _ = try await journal.sets(in: interval) }
+    try FileManager.default.removeItem(at: file)
+    #expect(try await journal.sets(in: interval).isEmpty)
+}

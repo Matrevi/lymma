@@ -1,8 +1,12 @@
-> **2026-12-19 合并说明**：手表端已按[合并规格](../../docs/specs/wf-watch-merge-prototype.md)并入真机验证过的原型，通信协议使用 MotionKit 的 LiveLink。下文描述的是并入前的设计与交互约定，其中的动作选择器、诊断页、休息界面等设计将在阶段 2 并回，原实现暂放在 `Legacy/`（不参与编译）。
-
 # Apple Watch · 腕上交互
 
-**当前可运行范围**见[双端启动说明](../README.md)。当前已接入力量训练（含空闲态 4 哑铃动作选择）与室外步行/跑步 `HKWorkoutSession` + `HKLiveWorkoutBuilder`（唯一系统训练写入与 `training/receipt.json` 防重崩溃恢复）、力量模式 `50 Hz` `CMMotionManager` 腕部采样与同侧校准候选计次（暂停即停采、草稿不入账不启正式休息）、有氧模式 `CLLocationManager` + `CMPedometer` 距离/配速与 `LWR1`+LZFSE 路线回传、双平面 `WatchConnectivity` 与受保护持久化出站队列 `training/outbox/`（`transferUserInfo["lymmaEvent"]` 可靠组事件与 persist-before-ack、`lymmaSegment` 隔离候选摘要、`updateApplicationContext["lymmaContext"]` 状态镜像、`sendMessage["lymmaControl"]` 显式握手与控制指令、`sendMessageData` `576 B` `LWM1` 实时流、`transferFile` 路线与可选 `.mtrace.jsonl` 及完成后磁盘清理/退避重试）、只读硬件与连接诊断页（`DiagnosticsSheetView`）、品牌 `AppIcon` 以及对齐新版 [DESIGN.md](../../DESIGN.md) 的黑底纵向分页界面、组间休息页与 AOD 腕落降频；保留 `ForegroundTimer` 作为前台计时回归适配器。配对真机联调（`D04–D06`、`D10`、`UI05`、`UI06`、`UI08`、`F05`、`F07`、`F08`）待真机复验。规格见[双平面通信与力量会话](../../docs/specs/wb-watch-connectivity-strength.md)、[手表有氧与候选规格](../../docs/specs/wb-watch-cardio-candidates.md)与[手表训练界面](../../docs/specs/wf-watch-strength-ui.md)。
+**2026-12-19 主干运行范围**。当前开始页仅显示力量训练与跑步，自由运动保留深链入口。[WorkoutManager](Adapters/WorkoutManager.swift) 使用 HKWorkoutSession 与 HKLiveWorkoutBuilder，分别报告 Apple 健康、手表本地历史与传输排队结果。重复结束和旧会话回调不会再次认领收尾。健康结果未确认时请先核对，进程中断后的自动核对仍待实现。
+
+[采样](Adapters/MotionRecorder.swift)按设备支持从批量采集回落到 100 Hz。LiveLink 动作帧与最终文件按 15 Hz 降采样，路线及完整动作文件经 [PhoneConnector](Adapters/PhoneConnector.swift) 的 Documents/Outbox 重传。系统回调不代表手机业务已保存。见[合并规格](../../docs/specs/wf-watch-merge-prototype.md)、[收尾与历史](../../docs/specs/watch-controls-rest-history-widget.md)和[端侧验收](../../docs/production/verification.md)。
+
+## 旧版交互与兼容目标
+
+下文保留旧设计供迁移对照。`Legacy/` 不参与当前编译。原 50 Hz LWM1、显式组握手、training/receipt.json、持久化组回执和旧诊断界面不能作为当前能力验收。原规格见[双平面通信与力量会话](../../docs/specs/wb-watch-connectivity-strength.md)、[手表有氧与候选](../../docs/specs/wb-watch-cardio-candidates.md)与[手表训练界面](../../docs/specs/wf-watch-strength-ui.md)。
 
 开发时由 WF 维护界面与依赖装配，WB 提供训练快照与系统适配。对接见[端内 Swift 签名与合成案例](../../docs/specs/training-interfaces-v1.md)，目录见[四人分工](../../docs/specs/team-collaboration.md)。
 

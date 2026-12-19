@@ -1446,3 +1446,31 @@ private func makeMotionSegmentSummary(
     )
     #expect(rejected == nil)
 }
+
+@Test func coldLaunchRecoversJournalEventWithOriginalIdentityAndAckClearsBothStores() async throws {
+    let folder = makeTempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = UUID()
+    let journal = LocalJournal(folder: folder)
+    let draft = try await journal.linkedDraft(exerciseID: "bodyweight-squat", sessionID: session, detectedReps: 7)
+    let saved = try await journal.confirm(draft, reps: 8, expectedRevision: 0)
+    let event = try #require(try await journal.pendingSyncEvents().first)
+    let store = PhoneOutboxStore(folder: folder)
+    try await store.save(PhoneSyncOutbox(linkedSessionID: session))
+    let transport = MockPhoneWatchTransport()
+    let adapter = PhoneConnectivityAdapter(outboxStore: store, transport: transport,
+                                           launcher: MockWatchAppLauncher(), journal: journal)
+    await adapter.activate()
+    try await adapter.enqueueSetConfirmed(saved, sessionID: session, elapsedMs: 0)
+    let data = try #require(transport.transferredUserInfos.first?[ConnectivityKeys.eventUserInfoKey])
+    #expect(try SyncEnvelope.decode(data).eventID == event.eventID)
+    #expect(transport.transferredUserInfos.count == 1)
+    let ack = try makeAckData(for: event.eventID, sessionID: session)
+    transport.emit(.receivedUserInfo([ConnectivityKeys.eventUserInfoKey: ack]))
+    let acknowledged = await waitUntil { await adapter.currentLinkSnapshot().pendingEventCount == 0 }
+    #expect(acknowledged)
+    #expect(try await journal.pendingSyncEvents().isEmpty)
+    #expect(try await store.load().pending.isEmpty)
+    try await adapter.enqueueSetConfirmed(saved, sessionID: session, elapsedMs: 0)
+    #expect(transport.transferredUserInfos.count == 1)
+}

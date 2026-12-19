@@ -4,9 +4,9 @@ import WatchConnectivity
 
 /// 手表 → iPhone 近实时推送（5 m 内走蓝牙 / 点对点 Wi‑Fi，不需要局域网）。
 /// - 动作数据：原始 200 Hz 分箱平均降到 15 Hz（`LiveLink.streamRate`），每 0.5 s 一块，`sendMessageData`
-///   （手表本地仍录制 200 Hz，训练结束后的完整文件也是 200 Hz）
+///   （手表本地按设备能力录制，训练结束后的完整文件按 LiveLink.fileRate 降采样）
 /// - GPS 路线点：每 2 s 一批；没送达的点留到下一批一起发
-/// - 开始 / 结束：先尝试即时消息，失败时改用排队的 `transferUserInfo`，保证一定送达
+/// - 开始 / 结束：先尝试即时消息，失败时改用排队的 `transferUserInfo`，交由系统调度
 /// 实时通道尽力而为；训练结束后的完整文件仍会单独传输，iPhone 以完整文件为准。
 final class LiveLinkSender {
     static let shared = LiveLinkSender()
@@ -94,13 +94,14 @@ final class LiveLinkSender {
         lock.unlock()
 
         queue.async {
-            guard let data = LiveLink.encodeChunk(session: id, seq: sq, firstIndex: fi, samples: part) else { return self.done(ok: false) }
-            link.sendMessageData(data, replyHandler: { _ in self.done(ok: true) }, errorHandler: { _ in self.done(ok: false) })
+            guard let data = LiveLink.encodeChunk(session: id, seq: sq, firstIndex: fi, samples: part) else { return self.done(sessionID: id, ok: false) }
+            link.sendMessageData(data, replyHandler: { _ in self.done(sessionID: id, ok: true) }, errorHandler: { _ in self.done(sessionID: id, ok: false) })
         }
     }
 
-    private func done(ok: Bool) {
+    private func done(sessionID: UUID, ok: Bool) {
         lock.lock()
+        guard session == sessionID else { lock.unlock(); return }
         inflight = max(0, inflight - 1)
         if ok { sentChunks += 1 } else { droppedChunks += 1 }
         lock.unlock()
@@ -123,9 +124,13 @@ final class LiveLinkSender {
         routeInflight = true
         lock.unlock()
         link.sendMessage(LiveLink.message(.route(id, pts)), replyHandler: { _ in
-            self.lock.lock(); self.routeInflight = false; self.lock.unlock()
+            self.lock.withLock { if self.session == id { self.routeInflight = false } }
         }, errorHandler: { _ in
-            self.lock.lock(); self.pendingRoute = pts + self.pendingRoute; self.routeInflight = false; self.lock.unlock()
+            self.lock.withLock {
+                guard self.session == id else { return }
+                self.pendingRoute = pts + self.pendingRoute
+                self.routeInflight = false
+            }
         })
     }
 

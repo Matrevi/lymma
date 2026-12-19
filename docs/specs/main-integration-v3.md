@@ -9,7 +9,7 @@
 ## 行为与异常
 
 - 在独立工作树固定来源，先合后端与现有 Watch，再接 V3。逐处核对工程、手记、权限、通信入口和测试。保留 V3 导航与调试隔离、Watch 嵌入和现有数据读取能力。合成数据和预览不得写入真实日记或连接真表。只在本机保存已确认数据，失败保留重试能力。
-- 先在本地完成集成、回归与必要修复。推送前刷新远端，有新增提交则纳入复验。只快进推送 main，回读远端确认来源可达，按已验证的完整提交号加租约删除两个来源，任一变化停止对应删除并复核。其余远端引用保持原状。
+- 先在本地完成合并及提交检查，按用户指定顺序推送与清理后再复审、回归和优化。推送前刷新远端，有新增提交则纳入复验。只快进推送 main，回读远端确认来源可达，按已验证的完整提交号加租约删除两个来源，任一变化停止对应删除并复核。其余远端引用保持原状。
 - 回退按修复、前端、后端倒序用新提交撤销合并（合并提交以第一父为基准），保留数据与历史。误删分支可用下方来源提交恢复到原名，只在原名空缺时创建。设备或环境不足的项目单列，不能宣称通过生产验收。
 
 ## 验收条件
@@ -29,3 +29,14 @@
 - 后端合并前 make check 通过 38 项，git diff --cached --check 通过。
 - 后端合并提交 4328911。对 V3 再做 overlap 为 8 个同路径，实际 6 处文本冲突。保留五栏导航、历史与预览隔离，将原手表卡片移入运动栏，候选只在本人确认后保存。手机图标只由 V3 构建脚本从根素材生成，去掉主干重复的图标集和配置，保留 Watch、Widget、MotionKit。
 - 前端合并前 make check 通过 38 项，git diff --check、plutil -lint 及冲突 Swift 文件语法检查通过。已启动 make ci BASE=origin/main（ABCEF），完整结果后补。推送前 ls-remote 复查三个来源均未移动。
+- 远端 main 快进 128cc6d → 6761708，fetch 和 ls-remote 回读一致。逐个 merge-base --is-ancestor 验证四个起点，git push --atomic 按来源完整 SHA 加租约删除 dev-iphone-backend1 和 codex/iphone-frontend-v3。复查远端从 8 个分支变为 6 个，其余 5 个分支未移动，本地 main 快进一致。原工作树本地 V3 保留。
+- 首轮 CI 的 A 通过，B 在 NutritionEngineTests 的 Swift Testing 键路径宏编译失败，未到 C/E/F。合并后复验继续使用 128cc6d 核对整个差异，另按当时的 origin/main 验证修复。
+- 合并后复查 ls-remote 时，其他提交已把 Watch 与 main 同时推进到 a6ef072。fetch 确认其包含 6761708，新增 f618d8b、69915e6 和 a6ef072。检查与本轮优化的同路径变化，保留手表启动样式、原型和依赖目录搬迁，用三方合并保留本批提示、测试和规格。仅在独立工作树快进，按 apps/watchos/Packages/MotionKit 的实际位置更新跨包测试和文档，再做复验。此前编译的手机界面用例继续执行，按前后两版差异单列覆盖范围。
+- 复审 2026-12-18 路线图、生产规格及 PRD01–18，对照手机、手表、共享包、服务与 CI 的实际入口。核实纯裁决已有实现，旧版手表目录不参与编译。更新模块说明与生产文档，标明仍未接通的功能。
+- B 首轮宏修复后暴露六份合成轨迹缺失与计划平衡、重采样偏差。补足输入与修复后 TrainingCore 61 项通过。C 首轮定位计划模块编译和日记、LiveLink 回归，修复后 PhoneTests 127 项通过。新增 Watch 收尾单测的可变结构体需在断言外执行，调整后 11 项单测、1 项界面通过。补充断连排队失败测试后复测为 12 项单测、1 项界面通过。
+- 在 6761708 加本批修复的独立工作树上执行两端通用设备未签名构建，检查 iPhone 包中嵌入的 Watch Info.plist。独立 F 使用 CI_SCOPES 包含 apps、services/community、services/inference，分别通过 4、3、2 项。无外发、无部署、未启动私有备份。
+- 快进至 a6ef072 前，临时目录保存本批差异和 3 份原件。合并时 Views 与规格自动三方合并，测试文件末尾同时追加用例，手动保留两组。旧图标规格引用随新提交再次出现，改指 wf-watch-brand.md。原目录迁移时运行中的 Xcode 提示旧清单找不到，已生成的 PhoneTests 仍通过 129 项。迁移后从新目录重跑 MotionKit 25 项、双向 Swift 协议 3 项均通过。
+- 上述 129 项中一次系统音色查找使界面测试中的角色逻辑停留 62.411 秒。对该模拟器测试进程做短时采样，定位同步 AVSpeechSynthesisVoice 查找；按[小屋补充规格](pf-mochi-room.md)改为后台准备并补超时回归。本次操作未修改系统 Xcode 选择、配对设备或用户工作树。磁盘空间紧张时仅用 swift package clean 回收本次独立工作树生成的 Swift 编译缓存。
+- 跨包检查已加入 B，路径分流回归先复现旧 AF 调度，修复后 make check 通过 40 项，make overlap BASE=origin/main 对 a6ef072 重叠 0。具体后续运行结果按本页和生产规格留存。
+- a6ef072 后重新验证，旧路径移除导致的 D 误调度已按[仓库自动化](repository-automation.md)修正。原始 main 与当前 origin/main 两个基线回看均调度 ABCEF。跨原始基线 make check 通过 41 项。B 通过 61 + 25 + 3 项，具体命令见 [CI 说明](../../ci/README.md)。配对 E 单独执行退出 2。D 单独执行缺暂缓的 services/sync/Makefile，本次无该服务功能改动。
+- 独立使用 `xcodebuild -project apps/lymma.xcodeproj`，方案 lymma 与 lymma-watch，指定 iOS、watchOS 模拟器 test，通用设备 build 关闭签名。手机通过 131 项，Watch 通过 15 项与 1 项 UI。通用 iOS 与 watchOS 均构建成功，已核对 Debug-iphoneos 下 lymma.app/Watch/lymma-watch.app/Info.plist。补充暂停期丢弃手腕与位置数据、结束后不再写入，以及原始帧数复核。无个人训练数据。

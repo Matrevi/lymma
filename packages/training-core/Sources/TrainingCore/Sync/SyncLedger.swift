@@ -536,6 +536,7 @@ public struct PhoneSyncOutbox: Codable, Sendable, Equatable {
             throw TrainingFailure.staleRevision
         }
 
+        guard nextSequence > 0, nextSequence < Int64.max else { throw TrainingFailure.damagedStore }
         let sequence = nextSequence
         let envelope = try SyncEnvelope(
             schema: SyncEnvelope.currentSchema,

@@ -18,6 +18,7 @@ final class PhoneWatchRuntime: Sendable {
     let planStore: LocalPlanStore
     let nutritionStore: LocalNutritionStore
     let achievementStore: LocalAchievementStore
+    let phoneLink: PhoneConnectivityAdapter?
     let legacyConnectivity: JournalSyncAdapter?
 
     init(
@@ -30,6 +31,7 @@ final class PhoneWatchRuntime: Sendable {
         planStore: LocalPlanStore,
         nutritionStore: LocalNutritionStore,
         achievementStore: LocalAchievementStore,
+        phoneLink: PhoneConnectivityAdapter? = nil,
         legacyConnectivity: JournalSyncAdapter? = nil
     ) {
         self.journal = journal
@@ -41,6 +43,7 @@ final class PhoneWatchRuntime: Sendable {
         self.planStore = planStore
         self.nutritionStore = nutritionStore
         self.achievementStore = achievementStore
+        self.phoneLink = phoneLink
         self.legacyConnectivity = legacyConnectivity
     }
 
@@ -49,7 +52,11 @@ final class PhoneWatchRuntime: Sendable {
     static func live() -> PhoneWatchRuntime {
         let journal = LocalJournal()
         let watchStore = WatchSessionStore()
-        let watchBridge = WatchLiveLinkAdapter(store: watchStore)
+        let receiver = SystemWatchLiveLinkTransport(usesSharedDelegate: true)
+        let watchBridge = WatchLiveLinkAdapter(transport: receiver, launcher: SystemWatchWorkoutLauncher(),
+                                               store: watchStore)
+        let phoneLink = PhoneConnectivityAdapter(transport: SystemPhoneWatchTransport(liveLink: receiver),
+                                                 journal: journal)
         let counter = VisionPhoneCounter()
         let speaker = SpeechCueSpeaker()
         let healthHistory = HealthKitHistory()
@@ -65,7 +72,8 @@ final class PhoneWatchRuntime: Sendable {
             healthHistory: healthHistory,
             planStore: planStore,
             nutritionStore: nutritionStore,
-            achievementStore: achievementStore
+            achievementStore: achievementStore,
+            phoneLink: phoneLink
         )
     }
     #endif
@@ -76,6 +84,7 @@ final class PhoneWatchRuntime: Sendable {
         await watchBridge.attachCounter(counter)
         await watchBridge.attachLegacyConnectivity(legacyConnectivity)
         await watchBridge.activate()
+        await phoneLink?.activate()
     }
 
     /// 将 Watch 训练会话时长与手机日记已确认动作样本合并，评估并原子更新 13 枚运动成就。

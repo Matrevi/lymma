@@ -40,3 +40,11 @@
 - 2026-12-18，修复门禁脚本放行 BayHack 根目录交付文件与合成回归夹具 `.mtrace.jsonl`，并通过 `make check` 与 `make ci BASE=origin/main` 全部 24 项测试。
 - 2026-12-18，Lymma 更名后执行 `make check`、`make check PYTHON=/opt/homebrew/bin/python3.14` 和 `make ci BASE=origin/main`，各通过 26 项测试，仅触发 A。新增用例使用模拟构建验证默认值与环境变量覆盖，并核对 Jenkins 归档路径和验收组。`make doctor` 显示默认工程为 `apps/lymma.xcodeproj`，尚未接入。未联调外部 Jenkins 权限与下载任务。
 - 2026-12-18，Docker 基础变更在 `origin/main` 基线触发 A、F、G。`make ci BASE=origin/main` 通过 38 项仓库测试、5 项服务测试、配置检查与隔离容器冒烟。Jenkins 节点调度和远端触发尚未联调。详见[容器执行记录](docker-foundation-v1.md)。
+
+## 2026-12-19 双端接口回归
+
+- 当前业务应用由互相独立的 TrainingCore 和 MotionKit 处理同一 LiveLink 协议。B 在现有 macOS 构建节点按顺序分别执行共享包、手表算法包和双向互通包，缺任何清单、零测试或失败均不得报绿。各包仅用本地路径，不把 MotionKit 引入 TrainingCore。
+- tests/integration/live-link 下的 Swift 包与应用同样调度 ABCEF，确保走 Apple 构建节点。其余 Python 联测仍是 AF，纯文档仍是 A。单测覆盖命令、路径与零测试拦截。E 维持配对真机要求。
+- 2026-12-19，新增路径分流测试首次失败，原实现仅调度 AF。修改后 make check 通过 40 项，保留原零测试失败断言。首次全量 make ci 在变更之前已启动，新增 B 的三个包另作串行复验。
+- 跨迁移基线 `128cc6d` 复查发现已搬迁的旧 Watch/ 与 Mobile/ 路径共 74 个被识别为未知产品，额外调度与原型无关的私有备份 D。只把工作树已不存在的两种旧应用路径归入 apps（ABCEF）。同名新文件和其他未知目录保持保守的 ABCDEF，实际服务变更仍触发对应检查。回归覆盖搬迁、原名复建、同步服务与应用同改。
+- `python3 -m tools.repo job --job B` 串行通过 TrainingCore 61、MotionKit 25、LiveLink 3 项。旧路径修正前，原始基线计划为 ABCDEF，其中 Watch/ 51 和 Mobile/ 23 个已删除路径触发额外 D。单独运行 D 按现状报告缺少 services/sync/Makefile（退出 2），未启用私有备份。路径回归先失败，修复后 `make plan BASE=128cc6d` 和本批计划均为 ABCEF，`make check BASE=128cc6d` 通过 41 项。

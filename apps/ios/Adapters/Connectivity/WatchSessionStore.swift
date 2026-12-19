@@ -6,7 +6,7 @@ import TrainingCore
 ///
 /// 关键保证：
 /// - 以 `meta.id` 幂等落盘：完整文件（`isFinalFile == true`）总是覆盖实时临时版，临时版绝不覆盖已到达的完整文件；
-/// - 并发分析队列（`rerun`）：同一会话正在分析时又到达完整文件，等待当前分析完成后立刻按最终文件重跑；
+/// - 按会话标记在途分析，完整文件优先，删除或新版本到达后丢弃迟到分析；
 /// - 文件受 `NSFileProtectionCompleteUnlessOpen` 保护且 `isExcludedFromBackup = true`；
 /// - 损坏索引或较高 `minWriterSchema` 一律抛 `.damagedStore` 并保留原件不覆盖。
 actor WatchSessionStore {
@@ -40,15 +40,14 @@ actor WatchSessionStore {
     }
 
     private struct PendingAnalysis {
-        let meta: WatchSessionMeta
+        let token = UUID()
         let isFinalFile: Bool
     }
 
     private let folder: URL
     private let now: @Sendable () -> Date
 
-    private var processingIDs = Set<UUID>()
-    private var rerunQueue: [UUID: PendingAnalysis] = [:]
+    private var pending: [UUID: PendingAnalysis] = [:]
 
     private var indexFile: URL { folder.appending(path: "sessions_index.json") }
     private func dataURL(_ id: UUID) -> URL { folder.appending(path: "\(id.uuidString).lsms") }
@@ -130,6 +129,7 @@ actor WatchSessionStore {
     /// 导出供 `AchievementEngine` / `LocalAchievementStore` 消费的 Watch 训练会话样本（以 `meta.id` 作为 `sourceID` 去重）。
     func achievementWorkoutSamples() throws(TrainingFailure) -> [AchievementWorkoutSample] {
         try listSummaries().compactMap { summary in
+            guard !summary.meta.isDemo else { return nil }
             let duration = Int(summary.meta.duration.rounded())
             guard duration > 0 else { return nil }
             return AchievementWorkoutSample(
@@ -149,6 +149,7 @@ actor WatchSessionStore {
         samples: [WatchMotionSample],
         journal: LocalJournal? = nil
     ) async throws(TrainingFailure) -> WatchStoredSessionSummary? {
+        guard !meta.isDemo, pending[meta.id]?.isFinalFile != true else { return nil }
         if let existing = try readIndex().sessions[meta.id], existing.isFinalFile {
             return existing
         }
@@ -158,7 +159,7 @@ actor WatchSessionStore {
         return try await persistAndAnalyze(
             meta: meta,
             payloadData: packed,
-            kind: .motion,
+            content: .motion(samples),
             isFinalFile: false,
             journal: journal
         )
@@ -171,6 +172,7 @@ actor WatchSessionStore {
         points: [WatchRoutePoint],
         journal: LocalJournal? = nil
     ) async throws(TrainingFailure) -> WatchStoredSessionSummary? {
+        guard !meta.isDemo, pending[meta.id]?.isFinalFile != true else { return nil }
         if let existing = try readIndex().sessions[meta.id], existing.isFinalFile {
             return existing
         }
@@ -181,7 +183,7 @@ actor WatchSessionStore {
         return try await persistAndAnalyze(
             meta: meta,
             payloadData: json,
-            kind: .route,
+            content: .route(deduped),
             isFinalFile: false,
             journal: journal
         )
@@ -195,26 +197,46 @@ actor WatchSessionStore {
         meta: WatchSessionMeta,
         journal: LocalJournal? = nil
     ) async throws(TrainingFailure) -> WatchStoredSessionSummary {
+        guard !meta.isDemo else { throw .invalidInput }
         let payloadData: Data
         do {
             payloadData = try Data(contentsOf: stagedFileURL)
         } catch {
             throw .unavailable
         }
-        defer { try? FileManager.default.removeItem(at: stagedFileURL) }
-        return try await persistAndAnalyze(
+        // 先验证数据与索引，再替换已有权威文件。失败时保留暂存原件供恢复。
+        guard meta.resolvedKind == kind, meta.endDate >= meta.startDate,
+              meta.duration < Double(Int.max), meta.sampleCount >= 0 else { throw .damagedStore }
+        let content: Content
+        switch kind {
+        case .motion:
+            guard let raw = try? WatchMotionSampleCodec.decompress(payloadData),
+                  raw.count.isMultiple(of: WatchMotionSampleCodec.recordSize),
+                  raw.count / WatchMotionSampleCodec.recordSize == meta.sampleCount else { throw .damagedStore }
+            let frames = WatchMotionSampleCodec.decode(raw)
+            guard frames.count == meta.sampleCount else { throw .damagedStore }
+            content = .motion(frames)
+        case .route:
+            guard let points = try? JSONDecoder().decode([WatchRoutePoint].self, from: payloadData),
+                  points.count == meta.sampleCount else { throw .damagedStore }
+            content = .route(WatchRouteAnalyzer.deduplicatedValid(points))
+        }
+        let result = try await persistAndAnalyze(
             meta: meta,
             payloadData: payloadData,
-            kind: kind,
+            content: content,
             isFinalFile: true,
             journal: journal
         )
+        try? FileManager.default.removeItem(at: stagedFileURL)
+        return result
     }
 
     func deleteSession(sessionID: UUID) throws(TrainingFailure) {
         var box = try readIndex()
         box.sessions[sessionID] = nil
         try writeIndex(&box)
+        pending[sessionID] = nil
         for url in [dataURL(sessionID), routeURL(sessionID), metaURL(sessionID), reportURL(sessionID)] {
             try? FileManager.default.removeItem(at: url)
         }
@@ -227,7 +249,7 @@ actor WatchSessionStore {
         summary: WatchStoredSessionSummary,
         journal: LocalJournal
     ) async {
-        guard summary.meta.resolvedKind == .route else { return }
+        guard !summary.meta.isDemo, summary.meta.resolvedKind == .route else { return }
         let distanceMeters = max(summary.meta.distanceMeters, summary.routeSummary?.distance ?? 0)
         guard distanceMeters.isFinite, distanceMeters > 0 else { return }
 
@@ -240,6 +262,10 @@ actor WatchSessionStore {
             in: DateInterval(start: .distantPast, end: .distantFuture)
         ).first(where: { $0.id == summary.id })
 
+        if let existing {
+            guard existing.sessionID == summary.id, existing.exerciseID == "outdoor_running" else { return }
+            if existing.distanceMeters == distanceMeters, existing.durationSeconds == durationSeconds { return }
+        }
         let expectedRevision = existing?.revision ?? 0
         _ = try? await journal.recordDistance(
             id: summary.id,
@@ -254,116 +280,68 @@ actor WatchSessionStore {
 
     // MARK: - Internal Persistence & Analysis
 
+    private enum Content {
+        case motion([WatchMotionSample])
+        case route([WatchRoutePoint])
+    }
+
     private func persistAndAnalyze(
         meta: WatchSessionMeta,
         payloadData: Data,
-        kind: WatchSessionKind,
+        content: Content,
         isFinalFile: Bool,
         journal: LocalJournal?
     ) async throws(TrainingFailure) -> WatchStoredSessionSummary {
+        guard meta.endDate >= meta.startDate, meta.duration < Double(Int.max),
+              meta.sampleCount >= 0, meta.sampleRate.isFinite, (0...1000).contains(meta.sampleRate)
+        else { throw .damagedStore }
+
+        let now = now()
+        let report: WatchSessionReport
+        let route: WatchRouteSummary?
+        let target: URL
+        switch content {
+        case .motion(let samples):
+            guard meta.resolvedKind == .motion else { throw .damagedStore }
+            let job = PendingAnalysis(isFinalFile: isFinalFile)
+            pending[meta.id] = job
+            report = await Task.detached(priority: .userInitiated) {
+                WatchSessionAnalyzer.analyze(samples: samples, meta: meta, analyzedAt: now)
+            }.value
+            // 只有仍拥有此 ID 的任务能提交。分析期间若删除或收到更新，原文件保持不动。
+            guard pending[meta.id]?.token == job.token else { throw .staleRevision }
+            pending[meta.id] = nil
+            route = nil
+            target = dataURL(meta.id)
+        case .route(let points):
+            guard meta.resolvedKind == .route, pending[meta.id] == nil else { throw .damagedStore }
+            report = WatchSessionAnalyzer.analyze(samples: [], meta: meta, analyzedAt: now)
+            route = WatchRouteAnalyzer.summarize(points)
+            target = routeURL(meta.id)
+        }
+
+        // 所有异步计算完成后重新读索引，写入期间不让出 actor。
+        var box = try readIndex()
+        guard box.generation < Int64.max else { throw .damagedStore }
+        if let previous = box.sessions[meta.id] {
+            guard previous.meta.resolvedKind == meta.resolvedKind else { throw .damagedStore }
+            if previous.isFinalFile && !isFinalFile { return previous }
+        }
+        guard let metaBytes = try? JSONEncoder.watchLiveLink.encode(meta),
+              let reportBytes = try? JSONEncoder.watchLiveLink.encode(report) else { throw .saveFailed }
+        let summary = WatchStoredSessionSummary(
+            id: meta.id, meta: meta, totalSets: report.sets.count, totalReps: report.totalReps,
+            totalHandTravelMeters: report.totalHandTravel, peakExplosiveness: report.peakExplosiveness,
+            routeSummary: route, isFinalFile: isFinalFile, storedAt: now
+        )
         try ensureProtectedFolder()
-        let targetURL = kind == .route ? routeURL(meta.id) : dataURL(meta.id)
-        try writeProtectedData(payloadData, to: targetURL)
-
-        guard let metaBytes = try? JSONEncoder.watchLiveLink.encode(meta) else {
-            throw .saveFailed
-        }
+        try writeProtectedData(payloadData, to: target)
         try writeProtectedData(metaBytes, to: metaURL(meta.id))
-
-        if processingIDs.contains(meta.id) {
-            // 正在分析同会话时又收到更新（例如完整文件到达）：排队等待结束后按最新版重跑
-            rerunQueue[meta.id] = PendingAnalysis(meta: meta, isFinalFile: isFinalFile)
-            if let existing = try readIndex().sessions[meta.id] {
-                return existing
-            }
-        }
-
-        return try await runAnalysisLoop(initialMeta: meta, initialFinal: isFinalFile, kind: kind, journal: journal)
-    }
-
-    private func runAnalysisLoop(
-        initialMeta: WatchSessionMeta,
-        initialFinal: Bool,
-        kind: WatchSessionKind,
-        journal: LocalJournal?
-    ) async throws(TrainingFailure) -> WatchStoredSessionSummary {
-        var currentMeta = initialMeta
-        var currentFinal = initialFinal
-        var latestSummary: WatchStoredSessionSummary?
-
-        processingIDs.insert(initialMeta.id)
-        defer { processingIDs.remove(initialMeta.id) }
-
-        while true {
-            let analyzedAt = now()
-            let summary: WatchStoredSessionSummary
-
-            switch kind {
-            case .route:
-                let routePoints = try loadRoute(sessionID: currentMeta.id)
-                let routeSummary = WatchRouteAnalyzer.summarize(routePoints)
-                let report = WatchSessionAnalyzer.analyze(samples: [], meta: currentMeta, analyzedAt: analyzedAt)
-                if let reportBytes = try? JSONEncoder.watchLiveLink.encode(report) {
-                    try writeProtectedData(reportBytes, to: reportURL(currentMeta.id))
-                }
-                summary = WatchStoredSessionSummary(
-                    id: currentMeta.id,
-                    meta: currentMeta,
-                    totalSets: 0,
-                    totalReps: 0,
-                    totalHandTravelMeters: 0,
-                    peakExplosiveness: 0,
-                    routeSummary: routeSummary,
-                    isFinalFile: currentFinal,
-                    storedAt: analyzedAt
-                )
-
-            case .motion:
-                let samples = try loadSamples(sessionID: currentMeta.id)
-                let metaForAnalysis = currentMeta
-                let report = await Task.detached(priority: .userInitiated) {
-                    WatchSessionAnalyzer.analyze(samples: samples, meta: metaForAnalysis, analyzedAt: analyzedAt)
-                }.value
-                guard let reportBytes = try? JSONEncoder.watchLiveLink.encode(report) else {
-                    throw .saveFailed
-                }
-                try writeProtectedData(reportBytes, to: reportURL(currentMeta.id))
-                summary = WatchStoredSessionSummary(
-                    id: currentMeta.id,
-                    meta: currentMeta,
-                    totalSets: report.sets.count,
-                    totalReps: report.totalReps,
-                    totalHandTravelMeters: report.totalHandTravel,
-                    peakExplosiveness: report.peakExplosiveness,
-                    routeSummary: nil,
-                    isFinalFile: currentFinal,
-                    storedAt: analyzedAt
-                )
-            }
-
-            var box = try readIndex()
-            // 保护：如果期间已落盘完整文件，旧临时分析不能降级 `isFinalFile`
-            if let existing = box.sessions[summary.id], existing.isFinalFile && !summary.isFinalFile {
-                latestSummary = existing
-            } else {
-                box.sessions[summary.id] = summary
-                try writeIndex(&box)
-                latestSummary = summary
-                if let journal {
-                    await syncToJournal(summary: summary, journal: journal)
-                }
-            }
-
-            if let next = rerunQueue.removeValue(forKey: initialMeta.id) {
-                currentMeta = next.meta
-                currentFinal = currentFinal || next.isFinalFile
-            } else {
-                break
-            }
-        }
-
-        guard let latestSummary else { throw .saveFailed }
-        return latestSummary
+        try writeProtectedData(reportBytes, to: reportURL(meta.id))
+        box.sessions[meta.id] = summary
+        try writeIndex(&box)
+        if let journal { await syncToJournal(summary: summary, journal: journal) }
+        return summary
     }
 
     // MARK: - Low-level Protected Atomic File I/O
@@ -382,7 +360,8 @@ actor WatchSessionStore {
               box.schema == Self.currentSchema,
               box.minWriterSchema <= Self.currentSchema,
               box.generation >= 0,
-              box.sessions.allSatisfy({ $0.key == $0.value.id }) else {
+              box.sessions.allSatisfy({ $0.key == $0.value.id && $0.key == $0.value.meta.id &&
+                  $0.value.meta.duration < Double(Int.max) }) else {
             throw .damagedStore
         }
         return box
@@ -390,6 +369,7 @@ actor WatchSessionStore {
 
     private func writeIndex(_ box: inout IndexBox) throws(TrainingFailure) {
         try ensureProtectedFolder()
+        guard box.generation < Int64.max else { throw .damagedStore }
         box.generation += 1
         guard let data = try? JSONEncoder.watchLiveLink.encode(box) else {
             throw .saveFailed

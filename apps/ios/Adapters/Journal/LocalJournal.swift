@@ -114,8 +114,13 @@ actor LocalJournal: PhoneJournal {
             schema = try container.decode(Int.self, forKey: .schema)
             minWriterSchema = try container.decodeIfPresent(Int.self, forKey: .minWriterSchema) ?? 1
             generation = try container.decodeIfPresent(Int64.self, forKey: .generation) ?? 0
-            sets = try container.decode([UUID: SavedSet].self, forKey: .sets)
-            deleted = try container.decode([UUID: Int].self, forKey: .deleted)
+            // UUID 字典通常编码为交替的键值数组，早期空文件也有空对象形式。
+            func records<T: Decodable>(_ key: CodingKeys) throws -> [UUID: T] {
+                if let empty = try? container.decode([String: T].self, forKey: key), empty.isEmpty { return [:] }
+                return try container.decode([UUID: T].self, forKey: key)
+            }
+            sets = try records(.sets)
+            deleted = try records(.deleted)
             pendingDrafts = try container.decodeIfPresent([UUID: SetDraft].self, forKey: .pendingDrafts) ?? [:]
             sessionSequences = try container.decodeIfPresent([UUID: Int64].self, forKey: .sessionSequences) ?? [:]
             outbox = try container.decodeIfPresent([PendingSyncEvent].self, forKey: .outbox) ?? []
@@ -140,6 +145,8 @@ actor LocalJournal: PhoneJournal {
     private let now: @Sendable () -> Date
     private let sessionElapsedMs: @Sendable (UUID) -> Int64
     private var file: URL { folder.appending(path: "journal.json") }
+    // 仅复用已验证的最新版本。仍从磁盘读取，锁屏不可读、同大小替换及损坏不能被缓存掩盖。
+    private var lastRead: (bytes: Data, journal: Journal)?
 
     init(
         folder: URL = URL.applicationSupportDirectory.appending(path: "Journal"),
@@ -191,7 +198,8 @@ actor LocalJournal: PhoneJournal {
         var journal = try read()
         let id = draft.setID
         let current = journal.sets[id]
-        guard current == nil || current?.draft == draft else { throw .staleRevision }
+        guard current == nil || current?.draft == draft,
+              journal.pendingDrafts[id].map({ $0 == draft }) ?? true else { throw .staleRevision }
         let request = JournalWrite(expected: expectedRevision, operation: .confirm(reps))
         guard let revision = try revision(in: journal, for: id, request: request) else {
             guard let current else { throw .staleRevision }
@@ -217,7 +225,9 @@ actor LocalJournal: PhoneJournal {
         journal.pendingDrafts[id] = nil
 
         if let sessionID = draft.sessionID {
-            let nextSeq = (journal.sessionSequences[sessionID] ?? 0) + 1
+            let previous = journal.sessionSequences[sessionID] ?? 0
+            guard previous < Int64.max else { throw .damagedStore }
+            let nextSeq = previous + 1
             journal.sessionSequences[sessionID] = nextSeq
             let elapsed = max(0, sessionElapsedMs(sessionID))
             journal.outbox.append(PendingSyncEvent(
@@ -251,7 +261,9 @@ actor LocalJournal: PhoneJournal {
         journal.deleted[setID] = revision
 
         if let sessionID = existing?.draft.sessionID {
-            let nextSeq = (journal.sessionSequences[sessionID] ?? 0) + 1
+            let previous = journal.sessionSequences[sessionID] ?? 0
+            guard previous < Int64.max else { throw .damagedStore }
+            let nextSeq = previous + 1
             journal.sessionSequences[sessionID] = nextSeq
             let elapsed = max(0, sessionElapsedMs(sessionID))
             journal.outbox.append(PendingSyncEvent(
@@ -283,7 +295,11 @@ actor LocalJournal: PhoneJournal {
     func saveDraftCheckpoint(_ draft: SetDraft) throws(TrainingFailure) {
         guard Self.accepts(draft) else { throw .invalidInput }
         var journal = try read()
-        guard journal.deleted[draft.setID] == nil else { throw .staleRevision }
+        guard journal.deleted[draft.setID] == nil, journal.sets[draft.setID] == nil else { throw .staleRevision }
+        if let prior = journal.pendingDrafts[draft.setID] {
+            guard prior == draft else { throw .staleRevision }
+            return
+        }
         journal.pendingDrafts[draft.setID] = draft
         try write(&journal)
     }
@@ -399,6 +415,7 @@ actor LocalJournal: PhoneJournal {
         guard existing.revision == expectedRevision else {
             throw .staleRevision
         }
+        guard existing.revision < Int.max else { throw .damagedStore }
         journal.activityRecords[id] = nil
         journal.deletedActivityRecords[id] = existing.revision + 1
         try write(&journal)
@@ -461,6 +478,7 @@ actor LocalJournal: PhoneJournal {
             guard expectedRevision == existing.revision else {
                 throw .staleRevision
             }
+            guard existing.revision < Int.max else { throw .damagedStore }
             let updated = ActivityMetricRecord(
                 id: id,
                 sessionID: sessionID,
@@ -529,15 +547,21 @@ actor LocalJournal: PhoneJournal {
         do {
             data = try Data(contentsOf: file)
         } catch CocoaError.fileReadNoSuchFile {
+            lastRead = nil
             return Journal()
         } catch {
+            lastRead = nil
             throw .unavailable
         }
 
+        if let lastRead, lastRead.bytes == data { return lastRead.journal }
+        lastRead = nil
         guard let value = try? JSONDecoder().decode(Journal.self, from: data),
               value.schema == Self.currentSchema,
               value.minWriterSchema <= Self.currentSchema,
               value.generation >= 0,
+              value.sessionSequences.values.allSatisfy({ $0 >= 0 }),
+              Set(value.outbox.map(\.eventID)).count == value.outbox.count,
               value.deleted.values.allSatisfy({ $0 > 1 }),
               value.sets.allSatisfy({ id, item in
                   id == item.draft.setID &&
@@ -551,7 +575,8 @@ actor LocalJournal: PhoneJournal {
                   id == draft.setID && Self.accepts(draft)
               }),
               value.outbox.allSatisfy({ event in
-                  event.sequence > 0 && event.elapsedMs >= 0 && event.revision > 0
+                  event.sequence > 0 && event.sequence <= (value.sessionSequences[event.sessionID] ?? 0) &&
+                  event.elapsedMs >= 0 && event.revision > 0
               }),
               value.deletedActivityRecords.values.allSatisfy({ $0 > 1 }),
               value.activityRecords.allSatisfy({ id, record in
@@ -562,6 +587,7 @@ actor LocalJournal: PhoneJournal {
               }) else {
             throw .damagedStore
         }
+        lastRead = (data, value)
         return value
     }
 
@@ -614,6 +640,7 @@ actor LocalJournal: PhoneJournal {
     }
 
     private func write(_ journal: inout Journal) throws(TrainingFailure) {
+        guard journal.generation < Int64.max else { throw .damagedStore }
         do {
             var directory = folder
             try FileManager.default.createDirectory(
@@ -633,7 +660,9 @@ actor LocalJournal: PhoneJournal {
             fileValues.isExcludedFromBackup = true
             var targetFile = file
             try targetFile.setResourceValues(fileValues)
+            lastRead = (data, journal)
         } catch {
+            lastRead = nil
             throw .saveFailed
         }
     }

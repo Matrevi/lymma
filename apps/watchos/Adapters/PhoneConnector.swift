@@ -2,6 +2,35 @@ import Foundation
 import MotionKit
 import WatchConnectivity
 
+/// 文件名由会话 ID 派生。只有元数据与正文均成功落盘后才能清理原始采样。
+enum WatchTransferFiles {
+    static func protect(_ url: URL) throws {
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen],
+                                              ofItemAtPath: url.path)
+        var target = url
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try target.setResourceValues(flags)
+    }
+
+    static func stage(_ data: Data, meta: SessionMeta, in folder: URL) throws -> URL {
+        guard !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try protect(folder)
+        let base = folder.appending(path: meta.id.uuidString)
+        let motion = meta.resolvedKind == .motion
+        let url = base.appendingPathExtension(motion ? "lsms" : "lsroute")
+        let sidecar = base.appendingPathExtension("json")
+        try JSONEncoder.lucky.encode(meta).write(to: sidecar, options: [.atomic, .completeFileProtectionUnlessOpen])
+        try protect(sidecar)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        try protect(url)
+        if motion { try? manager.removeItem(at: base.appendingPathExtension("raw")) }
+        return url
+    }
+}
+
 /// 把训练原始数据以后台文件传输的方式同步到 iPhone，传输成功后删除本地副本。
 /// 没连上手机时文件留在 Outbox，下次激活时自动补传——全程无需用户操作。
 final class PhoneConnector: NSObject, WCSessionDelegate {
@@ -27,15 +56,8 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    /// dataURL 为已压缩的 .lsms 动作文件或 .lsroute 路线文件，meta 同时写到同名 .json 以便重传。
-    func send(dataURL: URL, meta: SessionMeta) {
-        if let json = try? JSONEncoder.lucky.encode(meta) {
-            try? json.write(to: dataURL.deletingPathExtension().appendingPathExtension("json"))
-        }
-        transfer(dataURL: dataURL, meta: meta)
-    }
-
-    private func transfer(dataURL: URL, meta: SessionMeta) {
+    /// 只接收已落盘的文件，激活后再从同一目录重传。
+    func transfer(dataURL: URL, meta: SessionMeta) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               let json = try? JSONEncoder.lucky.encode(meta),
               let str = String(data: json, encoding: .utf8) else { return }
@@ -50,7 +72,9 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         for url in files where url.pathExtension == "lsms" || url.pathExtension == "lsroute" {
             let metaURL = url.deletingPathExtension().appendingPathExtension("json")
             guard let data = try? Data(contentsOf: metaURL),
-                  let meta = try? JSONDecoder.lucky.decode(SessionMeta.self, from: data) else { continue }
+                  let meta = try? JSONDecoder.lucky.decode(SessionMeta.self, from: data),
+                  meta.id.uuidString == url.deletingPathExtension().lastPathComponent,
+                  url.pathExtension == (meta.resolvedKind == .motion ? "lsms" : "lsroute") else { continue }
             transfer(dataURL: url, meta: meta)
         }
     }
@@ -59,29 +83,29 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
     private func recoverOrphanedRaw() {
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.outbox, includingPropertiesForKeys: [.creationDateKey])) ?? []
         for raw in files where raw.pathExtension == "raw" && raw != activeRaw {
-            guard let id = UUID(uuidString: raw.deletingPathExtension().lastPathComponent),
-                  let r = try? MotionDownsampler.downsampleFile(at: raw) else { continue }
-            guard r.sourceCount > 20 else {
-                try? FileManager.default.removeItem(at: raw); continue
+            let base = raw.deletingPathExtension()
+            // 文件已就绪但原始采样尚未删除时保留原摘要，交给正常重传路径。
+            if FileManager.default.fileExists(atPath: base.appendingPathExtension("lsms").path),
+               let bytes = try? Data(contentsOf: base.appendingPathExtension("json")),
+               let saved = try? JSONDecoder.lucky.decode(SessionMeta.self, from: bytes),
+               saved.id.uuidString == base.lastPathComponent, saved.resolvedKind == .motion {
+                continue
             }
+            guard let id = UUID(uuidString: base.lastPathComponent),
+                  let r = try? MotionDownsampler.downsampleFile(at: raw) else { continue }
+            guard r.sourceCount > 0 else { continue }
             let created = (try? raw.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date().addingTimeInterval(-r.duration)
             var meta = SessionMeta(id: id, startDate: created, endDate: created.addingTimeInterval(r.duration), sampleRate: LiveLink.fileRate,
                                    sampleCount: r.count, activityName: "训练（已恢复）", isHighRate: r.sourceRate > 150, kind: .motion)
             meta.captureRate = r.sourceRate
-            let out = Self.outbox.appendingPathComponent("\(id.uuidString).lsms")
-            guard let packed = try? MotionSampleCodec.compress(r.data),
-                  (try? packed.write(to: out)) != nil,
-                  let json = try? JSONEncoder.lucky.encode(meta) else { continue }
-            try? json.write(to: out.deletingPathExtension().appendingPathExtension("json"))
-            try? FileManager.default.removeItem(at: raw)
-            print("[LS-SYNC] 已修复未正常结束的训练 \(id.uuidString.prefix(8)) \(r.sourceCount) 帧 → \(r.count) 帧（15 Hz）\(Int(r.duration)) s")
+            guard let packed = try? MotionSampleCodec.compress(r.data) else { continue }
+            _ = try? WatchTransferFiles.stage(packed, meta: meta, in: Self.outbox)
         }
     }
 
     // MARK: WCSessionDelegate
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        print("[LS-SYNC] WCSession 激活：\(state == .activated ? "成功" : "失败") \(error?.localizedDescription ?? "")")
         if state == .activated {
             flushOutbox()
             applyRunTarget(session.receivedApplicationContext)   // 手表没开着时收到的最新目标
@@ -95,7 +119,6 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
 
     private func applyRunTarget(_ context: [String: Any]) {
         guard let meters = LiveLink.parseRunTarget(context) else { return }
-        print("[LS-SYNC] 收到跑步目标距离：\(meters > 0 ? "\(Int(meters)) 米" : "不设目标")")
         Task { @MainActor in WorkoutManager.shared.setRunTarget(meters: meters) }
     }
 
@@ -112,7 +135,6 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         let url = fileTransfer.file.fileURL
-        print("[LS-SYNC] \(url.lastPathComponent) 传输\(error == nil ? "成功" : "失败：\(error!.localizedDescription)")")
         if error == nil {
             try? FileManager.default.removeItem(at: url)
             try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("json"))

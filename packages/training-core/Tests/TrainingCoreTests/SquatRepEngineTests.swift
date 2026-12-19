@@ -15,7 +15,7 @@ private func legWithKneeAngle(_ degrees: Double, confidence: Double = 0.9) -> Le
     return LegLandmarks2D(hip: hip, knee: knee, ankle: ankle)
 }
 
-private func squatFrame(at ms: Int64, angle: Double, people: Int = 1, confidence: Double = 0.9) -> PoseFrame2D {
+func squatFrame(at ms: Int64, angle: Double, people: Int = 1, confidence: Double = 0.9) -> PoseFrame2D {
     PoseFrame2D(
         timestampMs: ms,
         personCount: people,

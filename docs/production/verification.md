@@ -2,7 +2,26 @@
 
 [验收规格](../specs/production-readiness-v1.md) · [路线图](README.md) · [双端与功能矩阵](../verification.md) · [指标与处置](operations.md)
 
-PRD01–18 补充原有 D01–12、UI01–08、F01–17。本文定义测试，所有产品级用例初始均为未验证。选择与本次构建及服务范围对应的行，保留原矩阵要求和人工真机检查。
+PRD01–18 补充原有 D01–12、UI01–08、F01–17。下表将已经复验的部分与尚未完成的产品验收分开。选择与本次构建及服务范围对应的行，保留原矩阵要求和人工真机检查。
+
+## 2026-12-19 合并后复审
+
+基线、命令和结果见[主干集成记录](../specs/main-integration-v3.md)和[本批实施记录](../specs/production-readiness-v1.md)。以下证据只覆盖所列子项，尚无全量生产放行结论。
+
+| 编号 | 当前可复核的证据 | 未完成或受阻 |
+| --- | --- | --- |
+| PRD01 | [LocalJournal](../../apps/ios/Adapters/Journal/LocalJournal.swift) 把组、修订和待发事件同写。重开、重复确认和 [通信队列恢复](../../apps/ios/Tests/Adapters/PhoneConnectivityTests.swift) 有合成测试 | 仍须在三个故障点各真实终止 20 次，核对用户看到的结果与奖励 |
+| PRD02 | [裁决](journal-commit.md)和 [JournalTests](../../apps/ios/Tests/Adapters/JournalTests.swift) 覆盖 20 次并发重放、竞争编辑只成功一次、重复删除、异草稿及计数器上限 | 仍需当前 Watch 端到端消费和奖励链路证明 |
+| PRD03 | 旧空字典、截断、较高 minWriterSchema、代数与序号溢出保留原件。另做三档合成规模试验 | 设备锁定、空间耗尽、N/N−1 升降级、文件属性和峰值资源待测 |
+| PRD04 | [Watch 训练管理](../../apps/watchos/Adapters/WorkoutManager.swift) 区分系统确认、本地历史和文件排队，拦截迟到与重复结束 | 真实健康授权、进程中断、回调丢失后核对、系统实际条数未验 |
+| PRD05 | [跨包测试](../../tests/integration/live-link/Tests/LiveLinkIntegrationTests/LiveLinkTests.swift) 校验实际编解码。[接收端](../../apps/ios/Tests/Adapters/WatchLiveLinkAdapterTests.swift) 覆盖补包、重放、文件校验与里程去重 | 旧协议回执仅在兼容实现，仍缺当前版本和旧版本之间的真实配对传输、应用级回执与延迟 |
+| PRD06 | 有模拟器启动及页面用例 | 真实相机、低电量、腕落、锁屏、辅助功能和 20/60 分钟功耗未验 |
+| PRD07 | 共享包按合成轨迹回放深蹲和哑铃动作，适配器有腕部纠偏测试 | 真实姿态精度、误分组和不同机位未验。V3 运动计划中可写手记的动作仍限深蹲 |
+| PRD08 | 本地营养、计划、成就有规则和存储测试。演示记录与正式日记分离 | V3 对应预览、正式入口、跨日及多来源回算仍需逐项联调 |
+| PRD09–12 | 社区 SQLite 初始化、就绪探测与快照基础 | 服务未提供完整账号、受众、发帖、撤权、补拉、删除业务，无法完成四项验收 |
+| PRD13–14 | 推理服务探测可测，供应商禁用，私有备份暂缓 | 缺假供应商限额、迟到响应、费用对账与外发全链路验证 |
+| PRD15–16 | [运维预算](operations.md)已定义 | 缺业务负载、长稳、真实指标分母和告警演练 |
+| PRD17–18 | 仓库检查、未签名构建、数据库基础测试可复现 | 缺签名分发、灰度、升级回退、删后恢复与值班演练 |
 
 ## 1. 测试环境与判定
 

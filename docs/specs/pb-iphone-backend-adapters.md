@@ -39,3 +39,7 @@ PB 主写，PF 复核端内适配与测试，WB 复核共享包规则及跨端�
 - 2026-12-18（Windows 开发环境）：`tools.checks.check(changed('origin/main'))` 0 错误；`python -m tools.repo overlap --base origin/main` 显示本方 15 文件全归属 `PB → PF` / `PB → WB`、重叠 0；`python -m tools.repo plan --base origin/main` 为 `ABCEF`；`git diff --check` 通过；`python tests/integration/test_events.py` 通过 2 项、失败 0 项；`python -m tools.repo check` 中 34/38 项通过（4 项 JUnit 包装子测试因 Windows 缺少 `make` 报 `Blocked: 缺少 make`）。
 - 2026-12-19（Windows 开发环境）：补齐 P0 收尾修复——`SquatRepEngine` 新增 `interrupt()` 并在 `resumeAfterReview()` 清空旧时间戳防恢复误报；`VisionPhoneCounter` 新增 `bindSession(_:)` 透传跨端 `sessionID` 并监听 `AVCaptureSession` 系统中断通知；`HealthKitHistory` 暴露显式 `requestReadAuthorization()`，全部保持 `PhoneTraining.swift` 签名零破坏并补充对应单测。
 - 未验证项（需切至 macOS + Xcode 18+/27+ 与配对真机补跑）：`python3 -m tools.repo job --job B`、`python3 -m tools.repo job --job C`、`make ci BASE=origin/main` 以及真机验收 E（D01–D12、PRD01–06）。
+
+## 2026-12-19 合并校验
+
+- [主干记录](main-integration-v3.md)补充了跨分支同名类型处理、唯一通信委托与回归。已关联确认默认从完成起计 60 秒，改数不重启，未关联不会产生正式休息。JournalSyncAdapter 保留单独适配测试，应用从 LocalJournal 恢复待发事件并通过 PhoneConnectivityAdapter 投递。正式客户端接入情况与设备受阻项见[生产验收](../production/verification.md)。

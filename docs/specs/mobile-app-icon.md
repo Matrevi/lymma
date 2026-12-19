@@ -13,7 +13,7 @@
 
 不包含：
 
-- 手表图标。原型手表 App（`Watch/`）和 `apps/watchos` 的图标另行处理，watchOS 的图标资源没有深色槽位，见[手表 Logo 与图标规格](wf-watch-brand-logo.md)。
+- 手表图标。原型手表 App（`apps/watchos/Prototype/`）和 `apps/watchos` 的图标另行处理，watchOS 的图标资源没有深色槽位，见[手表 Logo 与图标规格](wf-watch-brand.md)。
 - `apps/ios`（产品手机端）的图标，那边已有自己的资源。
 - 着色（Tinted）外观的图标；不改品牌素材；不改界面里的任何图形。
 

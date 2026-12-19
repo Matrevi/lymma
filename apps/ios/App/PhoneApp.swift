@@ -5,8 +5,7 @@ struct PhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var foregroundSyncTask: Task<Void, Never>?
     private let journal: any PhoneJournal
-    private let watchLink = PhoneConnectivityAdapter.shared
-    private let isUITestIsolated: Bool
+    private let runtime: PhoneWatchRuntime?
     private let preferences: UserDefaults?
     private var previewContent = false
     @State private var launch: PhoneLaunch
@@ -20,7 +19,7 @@ struct PhoneApp: App {
         if args.contains("-test-review") {
             sequence.finish()
             journal = JournalStub()
-            isUITestIsolated = true
+            runtime = nil
             preferences = nil
             return
         }
@@ -29,17 +28,15 @@ struct PhoneApp: App {
             if !args.contains("-test-brand-launch") { sequence.finish() }
             previewContent = args.contains("-preview-content")
             journal = LocalJournal(folder: URL.temporaryDirectory.appending(path: id.uuidString))
-            isUITestIsolated = true
+            runtime = nil
             preferences = nil
             return
         }
         #endif
-        journal = LocalJournal()
-        isUITestIsolated = false
-        let link = watchLink
-        Task {
-            await link.activate()
-        }
+        let live = PhoneWatchRuntime.live()
+        runtime = live
+        journal = live.journal
+        Task { await live.start() }
         preferences = .standard
     }
 
@@ -48,19 +45,18 @@ struct PhoneApp: App {
             PhoneEntry(launch: launch, appearance: PhonePreferences.load(from: preferences).appearance) { ready in
                 PhoneRoot(journal: journal, preferences: preferences, account: account,
                           ready: ready, previewContent: previewContent,
-                          watchLink: isUITestIsolated ? nil : watchLink)
+                          watchLink: runtime?.phoneLink)
             }
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    guard !isUITestIsolated else { return }
-                    let link = watchLink
-                    let isActive = (phase == .active)
-                    let generation = link.updateForegroundGateImmediately(isActive)
-                    foregroundSyncTask?.cancel()
-                    foregroundSyncTask = Task {
-                        guard !Task.isCancelled else { return }
-                        await link.setForegroundActive(isActive, generation: generation)
-                    }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                guard let link = runtime?.phoneLink else { return }
+                let isActive = (phase == .active)
+                let generation = link.updateForegroundGateImmediately(isActive)
+                foregroundSyncTask?.cancel()
+                foregroundSyncTask = Task {
+                    guard !Task.isCancelled else { return }
+                    await link.setForegroundActive(isActive, generation: generation)
                 }
+            }
         }
     }
 }

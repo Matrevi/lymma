@@ -70,9 +70,26 @@ struct MochiCurve: Decodable {
 
 @MainActor final class MochiSpeech {
     static let line = "今天也要加油哦！"
-    // write 只生成内存样本。系统可能在尾帧或超时后继续投递元数据，
-    // 让合成器跨可见期存活，仅作废本次回调。实际出声仍由每个场景的播放器控制。
-    private static let writer = AVSpeechSynthesizer()
+    typealias Receiver = @MainActor @Sendable ([Int16], Int) -> Void
+    typealias StartSynthesis = @Sendable (@escaping Receiver) async -> Bool
+
+    private let startSynthesis: StartSynthesis
+    private let timeout: Duration
+    private var request: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+
+    init(timeout: Duration = .seconds(5), startSynthesis: @escaping StartSynthesis = { receive in
+        await MochiVoiceWriter.shared.start(receive)
+    }) {
+        self.timeout = timeout
+        self.startSynthesis = startSynthesis
+    }
+
+    deinit {
+        request?.cancel()
+        deadline?.cancel()
+    }
+
     private(set) var preparing = false
     private var samples: [Int16] = []
     private var curve: MochiCurve?
@@ -91,34 +108,31 @@ struct MochiCurve: Decodable {
             player = MochiPlayback(audio)
             return
         }
-        guard let voice = AVSpeechSynthesisVoice(language: "zh-CN"),
-              !voice.voiceTraits.contains(.isPersonalVoice) else { return }
-        let utterance = AVSpeechUtterance(string: "今天，也要加油哦！")
-        utterance.voice = voice
-        utterance.rate = 0.49
-        utterance.pitchMultiplier = 1.13
-        guard !Self.writer.isSpeaking else { return }
         preparing = true
         preparation += 1
         let token = preparation
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
+        deadline = Task { [weak self, timeout] in
+            do { try await Task.sleep(for: timeout) } catch { return }
             if self?.preparation == token { self?.cancelPreparation() }
         }
-        Self.writer.write(utterance, toBufferCallback: Self.collect { [weak self] chunk, rate in
-            guard let self, token == self.preparation else { return }
-            if chunk.isEmpty {
-                self.finishPreparation(rate: rate)
-            } else if self.samples.count + chunk.count <= rate * 6 {
-                self.samples.append(contentsOf: chunk)
-            } else {
-                self.cancelPreparation()
+        request = Task { [weak self, startSynthesis] in
+            guard !Task.isCancelled else { return }
+            let started = await startSynthesis { [weak self] chunk, rate in
+                guard let self, self.preparation == token else { return }
+                if chunk.isEmpty {
+                    self.finishPreparation(rate: rate)
+                } else if self.samples.count + chunk.count <= rate * 6 {
+                    self.samples.append(contentsOf: chunk)
+                } else {
+                    self.cancelPreparation()
+                }
             }
-        })
+            if !started, self?.preparation == token { self?.cancelPreparation() }
+        }
     }
 
     /// 系统可以在后台复用 buffer。返回回调前复制样本，只把值传给主线程。
-    private nonisolated static func collect(_ receive: @escaping @MainActor @Sendable ([Int16], Int) -> Void)
+    fileprivate nonisolated static func collect(_ receive: @escaping @MainActor @Sendable ([Int16], Int) -> Void)
         -> @Sendable (AVAudioBuffer) -> Void {
         { buffer in
             guard let pcm = buffer as? AVAudioPCMBuffer else { return }
@@ -181,9 +195,33 @@ struct MochiCurve: Decodable {
     func stop() { player?.stop() }
 
     func cancelPreparation() {
+        request?.cancel()
+        request = nil
+        deadline?.cancel()
+        deadline = nil
         preparation += 1
         preparing = false
         samples.removeAll()
+    }
+}
+
+/// 首次查找音色可能阻塞。独立队列串行持有合成器，跨可见期复用，仅回传内存样本。
+private actor MochiVoiceWriter {
+    static let shared = MochiVoiceWriter()
+    private let queue = DispatchSerialQueue(label: "lymma.mochi.synthesis", qos: .utility)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    private lazy var writer = AVSpeechSynthesizer()
+
+    func start(_ receive: @escaping MochiSpeech.Receiver) async -> Bool {
+        guard !Task.isCancelled, let voice = AVSpeechSynthesisVoice(language: "zh-CN"),
+              !Task.isCancelled, !voice.voiceTraits.contains(.isPersonalVoice) else { return false }
+        let utterance = AVSpeechUtterance(string: "今天，也要加油哦！")
+        utterance.voice = voice
+        utterance.rate = 0.49
+        utterance.pitchMultiplier = 1.13
+        guard !writer.isSpeaking, !Task.isCancelled else { return false }
+        writer.write(utterance, toBufferCallback: MochiSpeech.collect(receive))
+        return true
     }
 }
 

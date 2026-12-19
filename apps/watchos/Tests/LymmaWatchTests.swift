@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import LymmaWatch
 
-/// 开始页只保留三个模式：力量训练、跑步（含步行）、自由运动。
+/// 支持的模式还包括仅可从深链启动的自由运动。
 @Test func workoutModesAreStrengthRunAndFree() {
     #expect(WorkoutMode.all.map(\.id) == ["strength", "run", "free"])
 }
@@ -389,13 +389,13 @@ import Testing
 }
 
 /// 开始页只有力量训练和跑步两个按钮；自由运动的定义保留（深链仍可用），但开始页不给入口。
-@Test func startPageShowsOnlyStrengthAndRun() {
+@MainActor @Test func startPageShowsOnlyStrengthAndRun() {
     #expect(StartView.visibleModes.map(\.id) == ["strength", "run"])
     #expect(WorkoutMode.all.map(\.id).contains("free"))
 }
 
 /// 居中并贴合：放得下不缩；放不下等比缩小到刚好；缩到下限还放不下才改为滚动。
-@Test func fitCenterPlansScaleAndScroll() {
+@MainActor @Test func fitCenterPlansScaleAndScroll() {
     let fits = FitCenter<EmptyView>.plan(contentHeight: 140, available: 172, minScale: 0.72)
     #expect(fits.scale == 1 && !fits.scrolls)
 
@@ -410,3 +410,77 @@ import Testing
     #expect(unmeasured.scale == 1 && !unmeasured.scrolls)
 }
 
+@Test func finalizationRequiresCurrentSessionAndReportsIndependentSaveResults() {
+    let first = NSObject(), second = NSObject()
+    var gate = WorkoutFinishGate()
+    let stale = gate.begin(callback: first, current: second)
+    #expect(!stale)
+    let initial = gate.begin(callback: first, current: first)
+    #expect(initial)
+    let repeated = gate.begin(callback: first, current: first)
+    #expect(!repeated)
+    let absent = gate.begin(callback: first, current: nil)
+    #expect(!absent)
+    let newSession = gate.begin(callback: second, current: second)
+    #expect(newSession)
+    let unstaged = WorkoutSaveResult(healthConfirmed: true, historySaved: true, transferStaged: false)
+    #expect(!unstaged.complete && unstaged.message.contains("同步文件未就绪"))
+    for health in [true, false] {
+        for history in [true, false] {
+            let result = WorkoutSaveResult(healthConfirmed: health, historySaved: history)
+            #expect(result.complete == (health && history))
+            #expect(result.message.contains("已存到 Apple 健康") == health)
+            #expect(result.message.contains("手表历史未保存") == !history)
+            #expect(result.message.contains("请先核对") == !health)
+        }
+    }
+}
+
+@Test func watchOutboxKeepsOriginalUntilBothFilesAreReady() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let start = Date(timeIntervalSince1970: 1_700_000_000)
+    let meta = SessionMeta(startDate: start, endDate: start.addingTimeInterval(1),
+                           sampleRate: 15, sampleCount: 1, activityName: "合成记录")
+    let base = folder.appending(path: meta.id.uuidString)
+    let sidecar = base.appendingPathExtension("json")
+    let target = base.appendingPathExtension("lsms")
+    let raw = base.appendingPathExtension("raw")
+    let manager = FileManager.default
+    let data = Data([1, 2, 3])
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    try data.write(to: raw)
+    for conflict in [sidecar, target] {
+        try manager.createDirectory(at: conflict, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) {
+            try WatchTransferFiles.stage(data, meta: meta, in: folder)
+        }
+        #expect(try Data(contentsOf: raw) == data)
+        try manager.removeItem(at: conflict)
+    }
+    let url = try WatchTransferFiles.stage(data, meta: meta, in: folder)
+    #expect(try Data(contentsOf: url) == data)
+    #expect(!manager.fileExists(atPath: raw.path))
+    let saved = try JSONDecoder.lucky.decode(SessionMeta.self, from: Data(contentsOf: sidecar))
+    #expect(saved == meta)
+    for item in [folder, url, sidecar] {
+        #expect(try item.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+}
+
+@Test func pausedMotionIsExcludedBeforeRecordingAndLateBatchesStayExcluded() {
+    var window = WorkoutCaptureWindow()
+    func take(_ t: TimeInterval) -> Bool { window.accept(t) }
+    #expect(take(2))
+    #expect(!take(.nan))
+    window.setPaused(true, at: 3)
+    #expect(!take(4))
+    window.setPaused(false, at: 6)
+    #expect(!take(5.9))
+    #expect(take(6))
+    #expect(!take(6))
+    #expect(!take(5))
+    #expect(take(7))
+    window = WorkoutCaptureWindow()
+    #expect(take(1))
+}

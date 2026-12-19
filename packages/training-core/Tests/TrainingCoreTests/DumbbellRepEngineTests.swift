@@ -2,12 +2,12 @@ import Foundation
 import Testing
 import TrainingCore
 
-private func pt(_ x: Double, _ y: Double, conf: Double = 0.9) -> PosePoint2D {
+func pt(_ x: Double, _ y: Double, conf: Double = 0.9) -> PosePoint2D {
     PosePoint2D(x: x, y: y, confidence: conf)
 }
 
 /// 构造指定肘角（度）与大臂前移角（度）的单侧手臂关键点。
-private func armWith(
+func armWith(
     elbowAngleDegrees: Double,
     upperArmForwardDegrees: Double = 0,
     shoulderX: Double = 0.5,
@@ -37,7 +37,7 @@ private func armWith(
 }
 
 /// 构造侧平举指定抬升角（度，0° 下垂、90° 平举）的手臂关键点。
-private func lateralArm(elevationDegrees: Double, sideSign: Double, shoulderX: Double, shoulderY: Double = 0.7) -> ArmLandmarks2D {
+func lateralArm(elevationDegrees: Double, sideSign: Double, shoulderX: Double, shoulderY: Double = 0.7) -> ArmLandmarks2D {
     let rad = elevationDegrees * .pi / 180.0
     let elbow = pt(shoulderX + sideSign * 0.15 * sin(rad), shoulderY - 0.15 * cos(rad))
     let wrist = pt(shoulderX + sideSign * 0.30 * sin(rad), shoulderY - 0.30 * cos(rad))

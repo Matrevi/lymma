@@ -202,10 +202,13 @@ enum WatchDSP {
         return out
     }
 
-    static func resample<T>(_ x: [T], count: Int) -> [T] {
-        guard x.count > count, count > 1 else { return x }
+    static func resample<T>(_ x: [T], count: Int, interpolate: (T, T, Double) -> T) -> [T] {
+        guard !x.isEmpty, count > 1, x.count != count else { return x }
         return (0..<count).map { i in
-            x[Int((Double(i) * Double(x.count - 1) / Double(count - 1)).rounded())]
+            let position = Double(i) * Double(x.count - 1) / Double(count - 1)
+            let lower = Int(position)
+            let upper = min(lower + 1, x.count - 1)
+            return interpolate(x[lower], x[upper], position - Double(lower))
         }
     }
 }
@@ -796,9 +799,9 @@ public enum WatchSessionAnalyzer {
             elevationRange: (e.max() ?? 0) - (e.min() ?? 0),
             rollRange: (ro.max() ?? 0) - (ro.min() ?? 0),
             explosiveness: score,
-            trajectory: WatchDSP.resample(pos, count: 80),
-            velocityCurve: WatchDSP.resample(vAx.map { $0 * sign }, count: 80),
-            accelerationCurve: WatchDSP.resample(aAx.map { $0 * sign }, count: 80)
+            trajectory: WatchDSP.resample(pos, count: 80) { $0 + ($1 - $0) * $2 },
+            velocityCurve: WatchDSP.resample(vAx.map { $0 * sign }, count: 80) { $0 + ($1 - $0) * $2 },
+            accelerationCurve: WatchDSP.resample(aAx.map { $0 * sign }, count: 80) { $0 + ($1 - $0) * $2 }
         )
     }
 
