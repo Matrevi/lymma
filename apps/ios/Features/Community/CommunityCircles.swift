@@ -5,6 +5,8 @@ enum TrainingCircle: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var isAthlete: Bool { self == .sprint || self == .climb }
+    /// 目录只展示运动圈，不再展示运动员圈子。
+    static var browsable: [TrainingCircle] { allCases.filter { !$0.isAthlete } }
 
     var title: String {
         switch self {
@@ -35,9 +37,7 @@ struct CircleDirectory: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let visible = TrainingCircle.allCases.filter { !joinedOnly || session.joinedCircles.contains($0) }
-        let athletes = visible.filter(\.isAthlete)
-        let sports = visible.filter { !$0.isAthlete }
+        let visible = TrainingCircle.browsable.filter { !joinedOnly || session.joinedCircles.contains($0) }
         ScrollView {
             if visible.isEmpty {
                 ContentUnavailableView {
@@ -47,40 +47,9 @@ struct CircleDirectory: View {
                 }
                 .padding(.top, 56)
             } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !athletes.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            heading("运动员")
-                            if size >= .xxLarge || session.preferences.singleColumn || athletes.count == 1 {
-                                rows(athletes)
-                            } else {
-                                HStack(spacing: 10) {
-                                    ForEach(athletes) { circle in
-                                        link(circle) {
-                                            VStack(spacing: 0) {
-                                                PostPhoto(cover: circle.cover, square: true).accessibilityHidden(true)
-                                                HStack(spacing: 4) {
-                                                    Text(circle.title).font(.callout.weight(.semibold))
-                                                    Spacer(minLength: 0)
-                                                    indicator(circle)
-                                                }
-                                                .padding(.horizontal, 10)
-                                                .frame(minHeight: 46)
-                                            }
-                                            .background(Palette.group)
-                                            .clipShape(.rect(cornerRadius: 14))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if !sports.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            heading("运动圈")
-                            rows(sports)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 10) {
+                    heading("运动圈")
+                    rows(visible)
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 16)
@@ -146,8 +115,8 @@ struct CircleDetail: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State private var confirmingExit = false
-    @State private var composing = false
-    @State private var bookmarksOnly = false
+    @State private var composing: ComposeStart?
+    @State private var chatting = false
 
     private var joined: Bool { session.joinedCircles.contains(circle) }
 
@@ -172,12 +141,14 @@ struct CircleDetail: View {
                     Button("取消", role: .cancel) {}
                 }
                 Spacer()
-                FeedActions(composing: $composing, bookmarksOnly: $bookmarksOnly)
+                ChatEntryButton(chatting: $chatting)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            CommunityFeedView(scope: .circle(circle), composing: $composing, bookmarksOnly: $bookmarksOnly)
+            CommunityFeedView(scope: .circle(circle), composing: $composing)
         }
+        .overlay(alignment: .bottomTrailing) { NewPostButton(composing: $composing) }
+        .fullScreenCover(isPresented: $chatting) { CommunityChatEntry() }
         .background(Palette.homeCanvas.ignoresSafeArea())
         .navigationTitle(circle.title)
         .navigationBarTitleDisplayMode(.inline)

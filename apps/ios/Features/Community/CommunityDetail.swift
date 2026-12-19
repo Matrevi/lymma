@@ -146,9 +146,7 @@ struct StoryContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let cover = post.cover {
-                PostPhoto(cover: cover).clipShape(.rect(cornerRadius: 16))
-            }
+            PostMedia(post: post, paged: true).clipShape(.rect(cornerRadius: 16))
             if !post.title.isEmpty {
                 Text(post.title).font(.title2.bold())
             }
@@ -175,8 +173,6 @@ private struct CommentComposer: View {
                     TextField("写评论", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                         .focused($focused)
-                } footer: {
-                    Text("仅本次打开可见，不会发送到网络。")
                 }
             }
             .navigationTitle("写评论")

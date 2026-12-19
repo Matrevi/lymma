@@ -122,3 +122,39 @@ struct PostAvatar: View {
         .accessibilityHidden(true)
     }
 }
+
+/// 帖子配图：优先显示本人照片（多张可左右翻页），否则显示内置示例图。
+struct PostMedia: View {
+    let post: CommunityPost
+    var paged = false
+
+    var body: some View {
+        if let first = post.photos.first {
+            let ratio = min(max(first.size.width / max(first.size.height, 1), 0.75), 1.33)
+            Color.clear.aspectRatio(ratio, contentMode: .fit)
+                .overlay {
+                    if paged && post.photos.count > 1 {
+                        TabView {
+                            ForEach(Array(post.photos.enumerated()), id: \.offset) { _, image in
+                                Image(uiImage: image).resizable().scaledToFill()
+                            }
+                        }
+                        .tabViewStyle(.page)
+                    } else {
+                        Image(uiImage: first).resizable().scaledToFill()
+                    }
+                }
+                .clipped()
+                .overlay(alignment: .topTrailing) {
+                    if !paged && post.photos.count > 1 {
+                        Image(systemName: "square.on.square.fill")
+                            .font(.caption).foregroundStyle(.white).padding(8)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(post.photos.count) 张照片")
+        } else if let cover = post.cover {
+            PostPhoto(cover: cover)
+        }
+    }
+}

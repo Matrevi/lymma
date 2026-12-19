@@ -4,8 +4,9 @@ struct CommunityView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
     @State var scope: CommunityScope = .recommended
-    @State private var composing = false
-    @State private var bookmarksOnly = false
+    @State private var composing: ComposeStart?
+    @State private var chatting = false
+    @State private var showingMine = false
     @State private var joinedOnly = false
     @Environment(\.colorScheme) private var colors
 
@@ -16,12 +17,19 @@ struct CommunityView: View {
                 CircleDirectory(joinedOnly: $joinedOnly)
             } else {
                 CommunityFeedView(scope: scope == .following ? .following : .recommended,
-                                  composing: $composing, bookmarksOnly: $bookmarksOnly,
+                                  composing: $composing,
                                   showRecommendations: scope == .following ? { scope = .recommended } : nil)
             }
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
+        .overlay(alignment: .bottomTrailing) {
+            if scope != .circles { NewPostButton(composing: $composing) }
+        }
         .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $chatting) { CommunityChatEntry() }
+        .navigationDestination(isPresented: $showingMine) {
+            MyPostsView().toolbar(.visible, for: .navigationBar)
+        }
         .onChange(of: session.preferences.community) {
             scope = session.preferences.community
         }
@@ -65,7 +73,7 @@ struct CommunityView: View {
                 .actionSurface(tint: joinedOnly ? Palette.sun : nil, interactive: true)
                 .foregroundStyle(joinedOnly ? Palette.ink : (colors == .dark ? Palette.sun : Palette.amber))
             } else {
-                FeedActions(composing: $composing, bookmarksOnly: $bookmarksOnly)
+                ChatEntryButton(chatting: $chatting) { showingMine = true }
             }
         }
         .padding(.horizontal, 16)
@@ -73,39 +81,64 @@ struct CommunityView: View {
     }
 }
 
-struct FeedActions: View {
-    @Binding var composing: Bool
-    @Binding var bookmarksOnly: Bool
+/// 右上角的操作：可选的「我的帖子」入口加上聊天入口。
+struct ChatEntryButton: View {
+    @Binding var chatting: Bool
+    var openMine: (() -> Void)?
+    private let store = CommunityChatStore.shared
 
     var body: some View {
         HStack(spacing: 0) {
-            Button {
-                bookmarksOnly.toggle()
-            } label: {
-                Image(systemName: bookmarksOnly ? "bookmark.fill" : "bookmark")
-                    .frame(width: 48, height: 44).contentShape(Rectangle())
+            if let openMine {
+                Button(action: openMine) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.title3)
+                        .frame(width: 48, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("我的帖子")
+                .accessibilityIdentifier("myPosts")
             }
-            .accessibilityLabel("只看收藏")
-            .accessibilityIdentifier("bookmarksOnly")
-            .accessibilityAddTraits(bookmarksOnly ? .isSelected : [])
-
-            Button { composing = true } label: {
-                Label("撰写动态", systemImage: "plus").labelStyle(.iconOnly)
-                    .frame(width: 48, height: 44).contentShape(Rectangle())
+            Button { chatting = true } label: {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.title3)
+                    .frame(width: 52, height: 44).contentShape(Rectangle())
+                    .overlay(alignment: .topTrailing) {
+                        if store.hasStrangerAlert { RedDot().offset(x: -6, y: 6) }
+                    }
             }
-            .accessibilityIdentifier("newPost")
+            .accessibilityLabel("聊天")
+            .accessibilityIdentifier("communityChat")
+            .accessibilityValue(store.hasStrangerAlert ? "有陌生人发来新消息" : "")
         }
-        .font(.title3)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 2)
         .actionSurface()
+    }
+}
+
+/// 右下角的黄色大加号，用来撰写动态。
+struct NewPostButton: View {
+    @Binding var composing: ComposeStart?
+
+    var body: some View {
+        Button { composing = .new } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 64, height: 64)
+                .background(Palette.sun, in: Circle())
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("撰写动态")
+        .accessibilityIdentifier("newPost")
+        .padding(.trailing, 20).padding(.bottom, 16)
     }
 }
 
 struct CommunityFeedView: View {
     let scope: CommunityFeed
-    @Binding var composing: Bool
-    @Binding var bookmarksOnly: Bool
+    @Binding var composing: ComposeStart?
     var showRecommendations: (() -> Void)?
     @Environment(PhoneAccount.self) private var account
     @Environment(FrontendSession.self) private var session
@@ -116,15 +149,12 @@ struct CommunityFeedView: View {
     var body: some View {
         ScrollView {
             Group {
-                let visible = session.posts(in: scope, bookmarksOnly: bookmarksOnly)
+                let visible = session.posts(in: scope)
                 if visible.isEmpty {
                     ContentUnavailableView {
-                        Label(bookmarksOnly ? "暂无收藏" : "暂无动态",
-                              systemImage: bookmarksOnly ? "bookmark" : "text.bubble")
+                        Label("暂无动态", systemImage: "text.bubble")
                     } actions: {
-                        if bookmarksOnly {
-                            Button("查看全部") { bookmarksOnly = false }
-                        } else if let showRecommendations {
+                        if let showRecommendations {
                             Button("去看推荐", action: showRecommendations)
                         }
                     }
@@ -138,7 +168,7 @@ struct CommunityFeedView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 16)
+            .padding(.bottom, 96)
         }
         .scrollPosition($position)
         // 详情会收起底栏。只记录停下时的阅读位置，避免把转场引起的滚动当成手势。
@@ -149,11 +179,9 @@ struct CommunityFeedView: View {
             if current > previous { position.scrollTo(y: readingOffset) }
         }
         .onChange(of: scope) { showFirstPost() }
-        .onChange(of: bookmarksOnly) { showFirstPost() }
-        .sheet(isPresented: $composing) {
-            CommunityComposer(author: account.author(nickname: session.nickname), scope: scope) { post in
+        .sheet(item: $composing) { start in
+            CommunityComposer(author: account.author(nickname: session.nickname), scope: scope, start: start) { post in
                 session.posts.insert(post, at: 0)
-                bookmarksOnly = false
                 showFirstPost()
             }
         }
@@ -165,7 +193,7 @@ struct CommunityFeedView: View {
     }
 }
 
-private struct CommunityCard: View {
+struct CommunityCard: View {
     let post: CommunityPost
     @Environment(\.dynamicTypeSize) private var size
 
@@ -174,9 +202,7 @@ private struct CommunityCard: View {
     var body: some View {
         NavigationLink(value: post.id) {
             VStack(alignment: .leading, spacing: 0) {
-                if let cover = post.cover {
-                    PostPhoto(cover: cover)
-                }
+                PostMedia(post: post)
                 Text(post.headline)
                     .font(.callout.weight(.semibold))
                     .lineLimit(post.cover == nil ? 6 : (size >= .xxLarge ? 4 : 2))
@@ -204,6 +230,17 @@ private struct CommunityCard: View {
         }
         .background(Palette.group)
         .clipShape(.rect(cornerRadius: 14))
+        .overlay(alignment: .topTrailing) {
+            // 私密帖只会出现在「我的帖子」里，用锁标出来。
+            if post.visibility == .privateOnly {
+                Image(systemName: "lock.fill")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .padding(8)
+                    .accessibilityLabel("私密")
+            }
+        }
     }
 }
 
