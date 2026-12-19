@@ -126,10 +126,8 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
         if let remoteConv = try? await transport.respondFriendRequest(id: id, accept: accept) {
             storage.requests[index].status = accept ? .accepted : .declined
             storage.requests[index].seen = true
-            if let remoteConv {
-                storage.conversations.removeAll { $0.id == remoteConv.id }
-                storage.conversations.insert(remoteConv, at: 0)
-            }
+            storage.conversations.removeAll { $0.id == remoteConv.id }
+            storage.conversations.insert(remoteConv, at: 0)
             try write(storage)
             return remoteConv
         }

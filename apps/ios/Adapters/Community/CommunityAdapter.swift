@@ -762,7 +762,7 @@ actor CommunityAdapter: PhoneCommunityService {
 
     @discardableResult
     func flushOutbox() async throws(TrainingFailure) -> CommunityOutboxFlushResult {
-        var outbox = try readOutbox()
+        let outbox = try readOutbox()
         guard !outbox.isEmpty else {
             return CommunityOutboxFlushResult(flushedCount: 0, remainingCount: 0)
         }

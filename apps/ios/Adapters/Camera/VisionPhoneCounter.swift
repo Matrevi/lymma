@@ -217,8 +217,8 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
     }
 
     #if canImport(AVFoundation) && canImport(Vision)
-    func currentPreviewSession() -> AVCaptureSession? {
-        (source as? AVFoundationVisionPoseSource)?.activePreviewSession()
+    func previewSource() -> AVFoundationVisionPoseSource? {
+        source as? AVFoundationVisionPoseSource
     }
     #endif
 
@@ -361,7 +361,7 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
     private var session: AVCaptureSession?
     private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
 
-    func activePreviewSession() -> AVCaptureSession? {
+    @MainActor func activePreviewSession() -> AVCaptureSession? {
         sessionLock.lock()
         defer { sessionLock.unlock() }
         return session

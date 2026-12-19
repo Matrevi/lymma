@@ -145,6 +145,10 @@ func squatFrame(at ms: Int64, angle: Double, people: Int = 1, confidence: Double
     #expect(engine.completedReps == 0)
     #expect(engine.latestCue?.cueID == .squatShallowDepth)
 
+    // 冷却期间仍持续跟踪，帧间距保持在 600 ms 以内。
+    for ms in stride(from: Int64(750), through: 3_150, by: 150) {
+        _ = engine.process(squatFrame(at: ms, angle: 170))
+    }
     // 2. 节奏过快（总时长 700 ms < 900 ms 但 >= 550 ms）-> 计 1 次且产出 squatTooFast 与 repSummaries
     _ = engine.process(squatFrame(at: 3_300, angle: 130))
     _ = engine.process(squatFrame(at: 3_450, angle: 95))
@@ -154,7 +158,7 @@ func squatFrame(at ms: Int64, angle: Double, people: Int = 1, confidence: Double
     #expect(engine.process(squatFrame(at: 4_000, angle: 168)) == .counting(1))
     #expect(engine.latestCue?.cueID == .squatTooFast)
     #expect(engine.repSummaries.count == 1)
-    #expect(engine.repSummaries[0].triggeredCues.contains(.squatTooFast))
+    #expect(engine.repSummaries.first?.triggeredCues.contains(.squatTooFast) == true)
 
     // 3. 正面双侧可见且双膝明显内扣（膝间距 0.10 < 踝间距 0.30 * 0.78）-> squatKneeInward
     let leftValgus = LegLandmarks2D(

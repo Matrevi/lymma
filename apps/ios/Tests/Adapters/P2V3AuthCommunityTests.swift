@@ -243,7 +243,7 @@ struct P2V3AuthCommunityTests {
         let fallback = try await community.listPosts(scope: .recommended)
         #expect(fallback.usedSampleFallback == true)
         #expect(fallback.items.count == 8)
-        #expect(fallback.items.allSatisfy(\.isSample))
+        #expect(fallback.items.allSatisfy { $0.isSample })
 
         // 草稿箱最多保留 9 张照片
         let twelvePhotos = (1 ... 12).map { "photo-\($0).jpg" }

@@ -518,9 +518,9 @@ actor InferenceClient: PhoneInferenceClient {
         let token = textGeneration
 
         // 1. 先在本机执行不可绕过的过敏原/纯素/忌口硬过滤，生成安全候选菜谱集合
-        let safeRecipes = NutritionEngine.recommendRecipes(slot: mealSlot, preferences: preferences, goal: goal)
+        let safeRecipes = NutritionEngine.recommendRecipes(slot: mealSlot.coreSlot, preferences: preferences, goal: goal)
         let safeIDs = Set(safeRecipes.map(\.id))
-        let localFallbackRecipe = NutritionEngine.dailyRecommendation(slot: mealSlot, preferences: preferences, goal: goal)
+        let localFallbackRecipe = NutritionEngine.dailyRecommendation(slot: mealSlot.coreSlot, preferences: preferences, goal: goal)
         let allergenStrings = preferences.excludedAllergens.map(\.rawValue)
 
         let raw: PostWorkoutAdviceResult
@@ -529,7 +529,7 @@ actor InferenceClient: PhoneInferenceClient {
                 completionRate: completionRate,
                 cueTags: cueTags,
                 goal: goal.rawValue,
-                mealSlot: mealSlot.rawValue,
+                mealSlot: mealSlot.coreSlot.rawValue,
                 allergens: allergenStrings,
                 candidateRecipes: safeRecipes.prefix(6).map {
                     (id: $0.id, title: $0.nameZH, allergens: $0.allergens.map(\.rawValue))

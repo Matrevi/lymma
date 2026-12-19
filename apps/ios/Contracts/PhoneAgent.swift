@@ -362,7 +362,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
 /// 决策卡在端侧执行后的提交结果。
 enum DecisionCardApplyOutcome: Sendable, Equatable {
     case appliedWeeklyPlan(WeeklyPlan)
-    case appliedWorkoutCart(WorkoutCart)
+    case appliedWorkoutCart(TrainingCore.WorkoutCart)
     case appliedMealSwap(PlannedMealSlot)
     case acknowledgedOnly
 }

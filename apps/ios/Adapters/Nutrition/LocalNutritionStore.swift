@@ -302,13 +302,13 @@ actor LocalNutritionStore: PhoneNutritionStore {
     /// 结合已保存偏好筛选指定餐次候选菜谱。
     func recommendRecipes(for slot: MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> [RecipeDefinition] {
         let prefs = try read().preferences
-        return NutritionEngine.recommendRecipes(slot: slot, preferences: prefs, goal: goal)
+        return NutritionEngine.recommendRecipes(slot: slot.coreSlot, preferences: prefs, goal: goal)
     }
 
     /// 供 v3 饮食页消费的确定性分时推荐（无安全匹配返回 `nil`）。
     func dailyRecommendation(for slot: MealSlot, goal: FitnessGoal? = nil) throws(TrainingFailure) -> RecipeDefinition? {
         let prefs = try read().preferences
-        return NutritionEngine.dailyRecommendation(slot: slot, preferences: prefs, goal: goal)
+        return NutritionEngine.dailyRecommendation(slot: slot.coreSlot, preferences: prefs, goal: goal)
     }
 
     // MARK: - 实际摄入（仅确认记录进入当日汇总）
@@ -812,6 +812,19 @@ actor LocalNutritionStore: PhoneNutritionStore {
             try target.setResourceValues(fileValues)
         } catch {
             throw .saveFailed
+        }
+    }
+}
+
+// 保留端内日记的既有编码，仅在规则边界转换。
+extension MealSlot {
+    var coreSlot: TrainingCore.MealSlot {
+        switch self {
+        case .breakfast: .breakfast
+        case .lunch: .lunch
+        case .snack: .afternoonRefuel
+        case .dinner: .dinner
+        case .late: .lateLightSnack
         }
     }
 }

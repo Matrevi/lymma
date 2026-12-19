@@ -126,7 +126,7 @@ struct P4PersonalAgentTests {
             ),
             regenerateWeeklyPlan: true
         )
-        try await nutritionStore.updatePreferences(DietaryPreferences(excludedAllergens: [.peanut]))
+        try await nutritionStore.updatePreferences(DietaryPreferences(excludedAllergens: [.nuts]))
 
         let projector = AgentContextProjector(journal: journal, planStore: planStore, nutritionStore: nutritionStore)
         let snapshot = try await projector.project()
@@ -135,8 +135,8 @@ struct P4PersonalAgentTests {
         let jsonText = String(decoding: jsonData, as: UTF8.self)
 
         #expect(snapshot.goal == .muscleGain)
-        #expect(snapshot.avoidZones == ["shoulders"])
-        #expect(snapshot.excludedAllergens == ["peanut"])
+        #expect(snapshot.avoidZones == ["mat_shoulders"])
+        #expect(snapshot.excludedAllergens == ["nuts"])
         #expect(!jsonText.contains("weightKg"))
         #expect(!jsonText.contains("73.2"))
         #expect(!jsonText.contains("heightCm"))

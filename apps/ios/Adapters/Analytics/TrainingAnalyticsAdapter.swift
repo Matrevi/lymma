@@ -63,9 +63,8 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
                     volumeKgReps: volume
                 ))
             }
-            setInputs = mapped
-
             let activities = try await journal.activityRecords(in: interval)
+            setInputs = mapped
             for rec in activities {
                 if let sec = rec.durationSeconds, sec > 0 {
                     journalDurations.append(WorkoutDurationAnalyticsInput(

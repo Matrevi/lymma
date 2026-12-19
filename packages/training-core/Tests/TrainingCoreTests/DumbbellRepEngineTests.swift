@@ -44,8 +44,8 @@ func lateralArm(elevationDegrees: Double, sideSign: Double, shoulderX: Double, s
     return ArmLandmarks2D(shoulder: pt(shoulderX, shoulderY), elbow: elbow, wrist: wrist)
 }
 
-@Test func allSixteenCueIDsHaveNonEmptyChineseSpokenCopyAndRespectCooldownAndDiscomfort() {
-    #expect(CoachingCueID.allCases.count == 16)
+@Test func allTwentyCueIDsHaveNonEmptyChineseSpokenCopyAndRespectCooldownAndDiscomfort() {
+    #expect(CoachingCueID.allCases.count == 20)
     for cue in CoachingCueID.allCases {
         #expect(!cue.spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }

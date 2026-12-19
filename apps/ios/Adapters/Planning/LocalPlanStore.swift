@@ -249,9 +249,9 @@ actor LocalPlanStore: PhonePlanStore {
 
     /// 整体替换购物车条目（供前端拖拽排序、组次微调后原子落盘）。
     @discardableResult
-    func replaceCartItems(_ items: [PlanExerciseItem]) throws(TrainingFailure) -> WorkoutCart {
+    func replaceCartItems(_ items: [PlanExerciseItem]) throws(TrainingFailure) -> TrainingCore.WorkoutCart {
         let currentBox: CartBox? = try readBox(from: cartFile)
-        var nextCart = currentBox?.cart ?? WorkoutCart()
+        var nextCart = currentBox?.cart ?? TrainingCore.WorkoutCart()
         if !items.isEmpty {
             try WorkoutPlanEngine.validate(items.map { .add(weekday: nil, item: $0) })
         }
@@ -263,7 +263,7 @@ actor LocalPlanStore: PhonePlanStore {
 
     /// 清空训练计划车草稿。
     @discardableResult
-    func clearCart() throws(TrainingFailure) -> WorkoutCart {
+    func clearCart() throws(TrainingFailure) -> TrainingCore.WorkoutCart {
         try replaceCartItems([])
     }
 
@@ -373,7 +373,7 @@ actor LocalPlanStore: PhonePlanStore {
     ) throws(TrainingFailure) -> WorkoutScheduleBook {
         guard CalendarDayPlan.isValidLocalDateKey(localDate) else { throw .invalidInput }
         let cartBox: CartBox? = try readBox(from: cartFile)
-        let currentCart = cartBox?.cart ?? WorkoutCart()
+        let currentCart = cartBox?.cart ?? TrainingCore.WorkoutCart()
         guard !currentCart.items.isEmpty else { throw .invalidInput }
 
         let dayPlan = CalendarDayPlan(

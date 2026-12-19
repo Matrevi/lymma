@@ -11,13 +11,13 @@ protocol PhonePlanStore: Sendable {
     func weeklyPlan() async throws(TrainingFailure) -> WeeklyPlan
     func applyPlanOperations(_ operations: [PlanOperation], expectedRevision: Int) async throws(TrainingFailure) -> WeeklyPlan
 
-    func cart() async throws(TrainingFailure) -> WorkoutCart
+    func cart() async throws(TrainingFailure) -> TrainingCore.WorkoutCart
     func addToCart(_ item: PlanExerciseItem, duplicatePolicy: DuplicateCartAddPolicy) async throws(TrainingFailure) -> CartAddOutcome
-    func applyCartOperations(_ operations: [PlanOperation], expectedRevision: Int) async throws(TrainingFailure) -> WorkoutCart
+    func applyCartOperations(_ operations: [PlanOperation], expectedRevision: Int) async throws(TrainingFailure) -> TrainingCore.WorkoutCart
     @discardableResult
-    func replaceCartItems(_ items: [PlanExerciseItem]) async throws(TrainingFailure) -> WorkoutCart
+    func replaceCartItems(_ items: [PlanExerciseItem]) async throws(TrainingFailure) -> TrainingCore.WorkoutCart
     @discardableResult
-    func clearCart() async throws(TrainingFailure) -> WorkoutCart
+    func clearCart() async throws(TrainingFailure) -> TrainingCore.WorkoutCart
     func commitCartToWeekday(_ weekday: PlanWeekday, expectedPlanRevision: Int) async throws(TrainingFailure) -> WeeklyPlan
     func inspectCurrentCart(
         highLoadZones48h: Set<AvatarMuscleZone>,

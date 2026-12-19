@@ -319,11 +319,13 @@ private struct LiveCameraCoachView: View {
             let stateStream = await runtime.counter.start(exerciseID: exerciseID, frontCamera: front)
             let cueStream = await runtime.counter.coachingCues()
 
-            async let previewBind: Void = {
+            async let previewBind: Void = { @MainActor in
+                guard let source = await runtime.counter.previewSource() else { return }
                 for _ in 0..<12 {
-                    if let active = await runtime.counter.currentPreviewSession() {
-                        await MainActor.run { previewSession = active }
-                        break
+                    guard !Task.isCancelled else { return }
+                    if let active = source.activePreviewSession() {
+                        previewSession = active
+                        return
                     }
                     try? await Task.sleep(for: .milliseconds(120))
                 }

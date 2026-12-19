@@ -52,7 +52,12 @@ actor DecisionCardExecutor {
                 throw .invalidInput
             }
             try WorkoutPlanEngine.validate(card.operations)
-            let expectedRevision = card.expectedPlanRevision ?? (try await planStore.weeklyPlan().revision)
+            let expectedRevision: Int
+            if let supplied = card.expectedPlanRevision {
+                expectedRevision = supplied
+            } else {
+                expectedRevision = try await planStore.weeklyPlan().revision
+            }
             do {
                 let updated = try await planStore.applyPlanOperations(card.operations, expectedRevision: expectedRevision)
                 outcome = .appliedWeeklyPlan(updated)
@@ -77,7 +82,12 @@ actor DecisionCardExecutor {
                 throw .invalidInput
             }
             try WorkoutPlanEngine.validate(card.operations)
-            let expectedRevision = card.expectedCartRevision ?? (try await planStore.cart().revision)
+            let expectedRevision: Int
+            if let supplied = card.expectedCartRevision {
+                expectedRevision = supplied
+            } else {
+                expectedRevision = try await planStore.cart().revision
+            }
             do {
                 let updated = try await planStore.applyCartOperations(card.operations, expectedRevision: expectedRevision)
                 outcome = .appliedWorkoutCart(updated)
