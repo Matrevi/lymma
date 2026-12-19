@@ -14,6 +14,11 @@ enum LymmaColor {
     static let saved = Color(red: 0.384, green: 0.863, blue: 0.635)      // 已保存 / 完成 #62DCA2
     static let caution = Color(red: 1.0, green: 0.667, blue: 0.4)        // 需调整 #FFAA66
     static let danger = Color(red: 1.0, green: 0.510, blue: 0.478)       // 保存失败 #FF827A
+    static let brandPony = Color(red: 0.965, green: 0.698, blue: 0.302)  // 官方深色小马 #F6B24D
+    static let brandMane = Color(red: 0.808, green: 0.667, blue: 1.0)    // 官方深色淡紫发带 #CEAAFF
+    static let brandCream = Color(red: 1.0, green: 0.882, blue: 0.647)   // 官方奶油口鼻/内耳 #FFE1A5
+    static let brandEye = Color(red: 0.224, green: 0.125, blue: 0.243)   // 官方深紫瞳色 #39203E
+    static let brandWordmark = Color(red: 1.0, green: 0.980, blue: 0.941) // 官方暖白字标 #FFFAF0
     static let secondaryText = Color.white.opacity(0.7)
     static let fill = Color.white.opacity(0.15)
 }
@@ -109,32 +114,7 @@ struct ModeRowLabel: View {
 
 // MARK: - 品牌标题
 
-/// 日光图标：日光黄圆心加蜜橙 / 日光黄光芒，可缓慢旋转。
-struct SunMark: View {
-    var size: CGFloat = 24
-    var spinning: Bool
-    @State private var spin = false
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<8, id: \.self) { i in
-                Capsule()
-                    .fill(i % 2 == 0 ? LymmaColor.honey : LymmaColor.sun)
-                    .frame(width: size * 0.12, height: size * (i % 2 == 0 ? 0.26 : 0.2))
-                    .offset(y: -size * 0.40)
-                    .rotationEffect(.degrees(Double(i) * 45))
-            }
-            Circle().fill(LymmaColor.sun).frame(width: size * 0.38, height: size * 0.38)
-        }
-        .frame(width: size, height: size)
-        .rotationEffect(.degrees(spin ? 360 : 0))
-        .animation(spinning ? .linear(duration: 30).repeatForever(autoreverses: false) : nil, value: spin)
-        .onAppear { if spinning { spin = true } }
-        .accessibilityHidden(true)
-    }
-}
-
-/// 开始页顶部的品牌标题：日光图标 + 字标。字母逐个弹入，高光定时扫过；
+/// 开始页顶部的品牌标题：官方深色 Lymma 小马标志 + 字标。字母逐个弹入，高光定时扫过；
 /// 减弱动态效果或 Always-On 时静态显示。
 struct LymmaWordmark: View {
     @Environment(\.isLuminanceReduced) private var lowPower
@@ -147,7 +127,7 @@ struct LymmaWordmark: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            SunMark(size: 24, spinning: animated)
+            LymmaPonyMark(size: 26, animated: animated)
                 .scaleEffect(appeared || !animated ? 1 : 0.3)
                 .opacity(appeared || !animated ? 1 : 0)
                 .animation(animated ? .spring(response: 0.5, dampingFraction: 0.6) : nil, value: appeared)
@@ -202,106 +182,6 @@ struct LymmaWordmark: View {
             }
             .minimumScaleFactor(0.7)
             .lineLimit(1)
-    }
-}
-
-// MARK: - 启动动画
-
-/// 冷启动的品牌动画（约 1.8 秒）：氛围光淡入 → 圆心弹出、光芒依次长出 → 字标逐字升起 → 高光扫过。
-/// 轻点跳过。颜色只用色板。
-struct LaunchSplash: View {
-    let onFinish: () -> Void
-    @Environment(\.isLuminanceReduced) private var lowPower
-    @State private var glow = false
-    @State private var core = false
-    @State private var rays = 0
-    @State private var spin = false
-    @State private var letters = false
-    @State private var shine: CGFloat = -0.6
-
-    private let size: CGFloat = 70
-    private let word = Array("Lymma")
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            RadialGradient(colors: [LymmaColor.sun.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 150)
-                .opacity(glow ? 1 : 0)
-                .ignoresSafeArea()
-            VStack(spacing: 12) {
-                sun
-                wordmark
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onFinish() }
-        .task { await play() }
-        .accessibilityHidden(true)
-    }
-
-    private var sun: some View {
-        ZStack {
-            ForEach(0..<8, id: \.self) { i in
-                let on = i < rays
-                Capsule()
-                    .fill(i % 2 == 0 ? LymmaColor.honey : LymmaColor.sun)
-                    .frame(width: size * 0.12, height: size * (i % 2 == 0 ? 0.26 : 0.2))
-                    .offset(y: -size * (on ? 0.40 : 0.18))
-                    .opacity(on ? 1 : 0)
-                    .rotationEffect(.degrees(Double(i) * 45))
-            }
-            Circle().fill(LymmaColor.sun)
-                .frame(width: size * 0.38, height: size * 0.38)
-                .scaleEffect(core ? 1 : 0.1)
-        }
-        .frame(width: size, height: size)
-        .rotationEffect(.degrees(spin ? 45 : 0))
-    }
-
-    private var wordmarkText: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(word.enumerated()), id: \.offset) { i, ch in
-                Text(String(ch))
-                    .offset(y: letters ? 0 : 14)
-                    .opacity(letters ? 1 : 0)
-                    .blur(radius: letters ? 0 : 4)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(Double(i) * 0.05), value: letters)
-            }
-        }
-        .font(.system(size: 34, weight: .heavy, design: .rounded))
-    }
-
-    private var wordmark: some View {
-        wordmarkText
-            .foregroundStyle(LinearGradient(colors: [LymmaColor.sun, LymmaColor.honey], startPoint: .top, endPoint: .bottom))
-            .overlay {
-                GeometryReader { g in
-                    LinearGradient(colors: [.clear, LymmaColor.cream.opacity(0.9), .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: g.size.width * 0.45)
-                        .offset(x: g.size.width * shine)
-                }
-                .mask(wordmarkText)
-                .allowsHitTesting(false)
-            }
-    }
-
-    private func play() async {
-        // 手腕放下时不演，直接进入
-        if lowPower { onFinish(); return }
-        withAnimation(.easeOut(duration: 0.6)) { glow = true }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { core = true }
-        try? await Task.sleep(for: .milliseconds(150))
-        withAnimation(.smooth(duration: 1.2)) { spin = true }
-        for i in 1...8 {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) { rays = i }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        withAnimation(.default) { letters = true }
-        try? await Task.sleep(for: .milliseconds(650))
-        withAnimation(.easeInOut(duration: 0.7)) { shine = 1.6 }
-        try? await Task.sleep(for: .milliseconds(550))
-        guard !Task.isCancelled else { return }
-        onFinish()
     }
 }
 
