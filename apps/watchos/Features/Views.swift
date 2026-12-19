@@ -47,6 +47,7 @@ struct LymmaCard<Content: View>: View {
 /// 主按钮：日光黄底加顶部奶油黄高光、底部蜜橙暗部和细描边，墨黑字；按下变纯蜜橙并轻微缩放回弹。
 struct LymmaPrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -66,6 +67,25 @@ struct LymmaPrimaryButtonStyle: ButtonStyle {
                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
                 }
             }
+            .opacity(isEnabled ? 1 : 0.55)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// 破坏性主按钮：警戒珊瑚红实底配墨黑字（静态对比度 6.81∶1），用于确认结束并保存。
+struct LymmaDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(LymmaColor.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Capsule().fill(configuration.isPressed ? LymmaColor.danger.opacity(0.82) : LymmaColor.danger))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+            .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
     }
@@ -75,6 +95,7 @@ struct LymmaPrimaryButtonStyle: ButtonStyle {
 struct LymmaSecondaryButtonStyle: ButtonStyle {
     var foreground: Color = .white
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -83,6 +104,28 @@ struct LymmaSecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(Capsule().fill(configuration.isPressed ? AnyShapeStyle(Color.white.opacity(0.28)) : AnyShapeStyle(LymmaSurface.buttonFill)))
             .overlay(Capsule().strokeBorder(LymmaSurface.edge, lineWidth: 1))
+            .opacity(isEnabled ? 1 : 0.55)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// 紧凑胶囊按钮：用于指标页下方的单行快捷控制（完成本组 / 跳过休息）。
+struct LymmaCompactPillButtonStyle: ButtonStyle {
+    var foreground: Color = .white
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(Capsule().fill(configuration.isPressed ? AnyShapeStyle(Color.white.opacity(0.28)) : AnyShapeStyle(LymmaSurface.buttonFill)))
+            .overlay(Capsule().strokeBorder(LymmaSurface.edge, lineWidth: 1))
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
     }
@@ -224,12 +267,34 @@ struct StartView: View {
                                    value: appeared)
                     }
                     NavigationLink {
+                        WatchHistoryListView()
+                    } label: {
+                        Label(historyButtonTitle, systemImage: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(LymmaSecondaryButtonStyle())
+                    .disabled(workout.phase == .starting)
+                    NavigationLink {
                         DiagnosticsView()
                     } label: {
                         Label("传感器自检", systemImage: "stethoscope")
                     }
                     .buttonStyle(LymmaSecondaryButtonStyle())
                     .disabled(workout.phase == .starting)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("组间休息判定", selection: $workout.restDetectionMode) {
+                            ForEach(RestDetectionMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.navigationLink)
+                        .font(.footnote)
+                        .disabled(workout.phase == .starting)
+                        Text(workout.restDetectionMode.shortHint)
+                            .font(.caption2)
+                            .foregroundStyle(LymmaColor.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
                     Toggle("组结束轻触提示", isOn: $workout.hapticOnSetEnd)
                         .font(.footnote)
                     Toggle("实时推送到 iPhone", isOn: Binding(
@@ -249,6 +314,10 @@ struct StartView: View {
             try? await Task.sleep(for: .milliseconds(900))
             glowReady = true
         }
+    }
+
+    private var historyButtonTitle: String {
+        workout.recentHistory.isEmpty ? "训练历史" : "训练历史 · \(workout.recentHistory.count)"
     }
 
     /// 第一项（力量训练）是同屏唯一的主按钮，其余为次要按钮。
@@ -306,31 +375,178 @@ struct SessionView: View {
 
 struct ControlsPage: View {
     @EnvironmentObject private var workout: WorkoutManager
+    @Environment(\.isLuminanceReduced) private var lowPower
+    @State private var confirmingEnd = false
+    @State private var pausePending = false
 
     var body: some View {
-        VStack(spacing: 10) {
-            Button {
-                workout.togglePause()
-            } label: {
-                Label(workout.phase == .paused ? "继续" : "暂停",
-                      systemImage: workout.phase == .paused ? "play.fill" : "pause.fill")
-            }
-            .buttonStyle(LymmaPrimaryButtonStyle())
-            .disabled(workout.phase == .finishing)
+        Group {
+            if lowPower {
+                aodStatusView
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        Button {
+                            guard !pausePending, workout.phase == .running || workout.phase == .paused else { return }
+                            pausePending = true
+                            workout.togglePause()
+                        } label: {
+                            if pausePending {
+                                Label("切换中…", systemImage: "ellipsis")
+                            } else {
+                                Label(workout.phase == .paused ? "继续" : "暂停",
+                                      systemImage: workout.phase == .paused ? "play.fill" : "pause.fill")
+                            }
+                        }
+                        .buttonStyle(LymmaPrimaryButtonStyle())
+                        .disabled(workout.phase == .finishing || pausePending)
 
-            Button {
-                workout.end()
-            } label: {
-                Label("结束", systemImage: "xmark")
-            }
-            .buttonStyle(LymmaSecondaryButtonStyle(foreground: LymmaColor.danger))
-            .disabled(workout.phase == .finishing)
+                        if workout.kind == .motion {
+                            if workout.canCompleteSetManually {
+                                Button {
+                                    workout.completeCurrentSetManually()
+                                } label: {
+                                    Label("完成本组", systemImage: "checkmark.circle")
+                                }
+                                .buttonStyle(LymmaSecondaryButtonStyle())
+                                .disabled(workout.phase == .finishing)
+                            } else if workout.canEndRestManually {
+                                Button {
+                                    workout.endRestManually()
+                                } label: {
+                                    Label("开始下一组", systemImage: "forward.fill")
+                                }
+                                .buttonStyle(LymmaSecondaryButtonStyle(foreground: LymmaColor.rest))
+                                .disabled(workout.phase == .finishing)
+                            }
+                        }
 
-            if workout.phase == .finishing {
-                ProgressView("保存中…").tint(LymmaColor.sun)
+                        Button {
+                            confirmingEnd = true
+                        } label: {
+                            Label("结束", systemImage: "xmark")
+                        }
+                        .buttonStyle(LymmaSecondaryButtonStyle(foreground: LymmaColor.danger))
+                        .disabled(workout.phase == .finishing)
+
+                        if workout.phase == .finishing {
+                            ProgressView("保存中…").tint(LymmaColor.sun)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 4)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
+        .sheet(isPresented: $confirmingEnd) {
+            EndWorkoutConfirmSheet(isPresented: $confirmingEnd)
+        }
+        .onChange(of: workout.phase) { _, newPhase in
+            pausePending = false
+            if newPhase != .running && newPhase != .paused {
+                confirmingEnd = false
+            }
+        }
+        .task(id: pausePending) {
+            guard pausePending else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled {
+                pausePending = false
+            }
+        }
+    }
+
+    /// 腕落低亮度时隐藏操作按钮，仅保留必要状态与计时，防止误触。
+    private var aodStatusView: some View {
+        VStack(spacing: 6) {
+            Text(workout.modeTitle)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(LymmaColor.sun)
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                Text(MetricsPage.clock(workout.elapsed(at: ctx.date)))
+                    .font(.system(.title2, design: .rounded).monospacedDigit().weight(.bold))
+                    .foregroundStyle(.white)
+            }
+            Text(workout.phase == .paused ? "已暂停" : workout.phase == .finishing ? "保存中…" : "训练中")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(workout.phase == .paused ? LymmaColor.caution : LymmaColor.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal)
+    }
+}
+
+/// 结束训练二次确认弹窗：展示模式、已用时长与简要统计，防止出汗误触直接结束整场训练。
+struct EndWorkoutConfirmSheet: View {
+    @EnvironmentObject private var workout: WorkoutManager
+    @Environment(\.isLuminanceReduced) private var lowPower
+    @Binding var isPresented: Bool
+    @State private var submitting = false
+
+    private var summaryLine: String {
+        if workout.kind == .motion {
+            let activeSets = workout.completedSetsCount + (workout.displayedRepsInSet > 0 ? 1 : 0)
+            return "\(workout.live.repCount) 次 · \(activeSets) 组"
+        }
+        return String(format: "%.2f 公里", workout.runDistance / 1000)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                LymmaCard(padding: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 4) {
+                            Image(systemName: workout.kind == .route ? "figure.run" : "dumbbell.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(LymmaColor.sun)
+                            Text(workout.modeTitle)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(LymmaColor.sun)
+                                .lineLimit(1)
+                        }
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            Text(MetricsPage.clock(workout.elapsed(at: ctx.date)))
+                                .font(.system(.title3, design: .rounded).monospacedDigit().weight(.bold))
+                                .foregroundStyle(.white)
+                        }
+                        Text(summaryLine)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(LymmaColor.secondaryText)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
+                if !lowPower {
+                    Button(role: .destructive) {
+                        guard !submitting else { return }
+                        submitting = true
+                        isPresented = false
+                        workout.end()
+                    } label: {
+                        Label("结束并保存", systemImage: "checkmark.circle.fill")
+                    }
+                    .buttonStyle(LymmaDestructiveButtonStyle())
+                    .disabled(submitting || workout.phase == .finishing)
+
+                    Button(role: .cancel) {
+                        isPresented = false
+                    } label: {
+                        Label("继续训练", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(LymmaSecondaryButtonStyle())
+                    .disabled(submitting)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onChange(of: workout.phase) { _, newPhase in
+            if newPhase != .running && newPhase != .paused {
+                isPresented = false
+            }
+        }
     }
 }
 
@@ -641,10 +857,10 @@ struct MetricsPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var badge: CompletedSet?
 
-    /// 状态：本组已计到次数为训练中；否则有休息起点为休息中；否则在组内为训练中，都不是为准备中。
+    /// 状态：本组已计到次数为训练中；否则处于休息态为休息中；否则在组内为训练中，都不是为准备中。
     private var stage: TrainingStage {
-        if workout.live.repsInSet > 0 { return .lifting }
-        if workout.restStartDate != nil { return .resting }
+        if workout.displayedRepsInSet > 0 { return .lifting }
+        if workout.isInRest { return .resting }
         return workout.live.inSet ? .lifting : .ready
     }
 
@@ -680,36 +896,62 @@ struct MetricsPage: View {
     }
 
     private var content: some View {
-        let live = workout.live
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                statusRow(paused: workout.phase == .paused)
-                Spacer(minLength: 4)
-                SetPills(done: live.setCount, current: stage == .lifting, animated: animated)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        statusRow(paused: workout.phase == .paused)
+                        Spacer(minLength: 4)
+                        SetPills(done: workout.completedSetsCount, current: stage == .lifting, animated: animated)
+                    }
+                    heartRow
+                    switch stage {
+                    case .lifting:
+                        liftingBlock
+                            .transition(stageTransition)
+                    case .resting:
+                        restTimer
+                            .frame(maxWidth: .infinity)
+                            .transition(stageTransition)
+                    case .ready:
+                        EmptyView()
+                    }
+                }
+                .animation(animated ? .smooth(duration: 0.45) : .easeInOut(duration: 0.2), value: stage)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+
+                // 快捷手动干预放在合并读屏容器外，确保 VoiceOver 可独立聚焦且不吞掉按钮点按
+                if !lowPower, workout.phase != .finishing {
+                    if workout.canCompleteSetManually {
+                        Button {
+                            workout.completeCurrentSetManually()
+                        } label: {
+                            Label("完成本组", systemImage: "checkmark.circle")
+                        }
+                        .buttonStyle(LymmaCompactPillButtonStyle(foreground: LymmaColor.sun))
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    } else if workout.canEndRestManually {
+                        Button {
+                            workout.endRestManually()
+                        } label: {
+                            Label("跳过休息", systemImage: "forward.fill")
+                        }
+                        .buttonStyle(LymmaCompactPillButtonStyle(foreground: LymmaColor.rest))
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
             }
-            heartRow
-            switch stage {
-            case .lifting:
-                liftingBlock(live)
-                    .transition(stageTransition)
-            case .resting:
-                restTimer
-                    .frame(maxWidth: .infinity)
-                    .transition(stageTransition)
-            case .ready:
-                EmptyView()
-            }
+            .padding(.horizontal)
         }
-        .animation(animated ? .smooth(duration: 0.45) : .easeInOut(duration: 0.2), value: stage)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal)
-        .accessibilityElement(children: .combine)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     /// 第N组 + 次数。每计一次：数字滚动并弹一下，光环扩散，哑铃弹跳。
-    private func liftingBlock(_ live: LiveSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("第\(live.setCount + 1)组")
+    private var liftingBlock: some View {
+        let reps = workout.displayedRepsInSet
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("第\(workout.completedSetsCount + 1)组")
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(.white)
                 .contentTransition(animated ? .numericText() : .identity)
@@ -717,14 +959,14 @@ struct MetricsPage: View {
                 Image(systemName: "dumbbell.fill")
                     .font(.title3)
                     .foregroundStyle(LymmaColor.sun)
-                    .symbolEffect(.bounce, options: .nonRepeating, value: animated ? live.repsInSet : 0)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: animated ? reps : 0)
                 Text("第").foregroundStyle(LymmaColor.secondaryText)
-                Text("\(live.repsInSet)")
+                Text("\(reps)")
                     .font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
                     .contentTransition(animated ? .numericText() : .identity)
-                    .animation(animated ? .snappy : nil, value: live.repsInSet)
-                    .keyframeAnimator(initialValue: 1.0, trigger: animated ? live.repsInSet : 0) { content, scale in
+                    .animation(animated ? .snappy : nil, value: reps)
+                    .keyframeAnimator(initialValue: 1.0, trigger: animated ? reps : 0) { content, scale in
                         content.scaleEffect(scale)
                     } keyframes: { _ in
                         KeyframeTrack {
@@ -733,7 +975,7 @@ struct MetricsPage: View {
                         }
                     }
                     .background(
-                        PulseRing(color: LymmaColor.sun, trigger: animated ? live.repsInSet : 0)
+                        PulseRing(color: LymmaColor.sun, trigger: animated ? reps : 0)
                             .frame(width: 52, height: 52)
                     )
                 Text("次").foregroundStyle(LymmaColor.secondaryText)
@@ -742,11 +984,11 @@ struct MetricsPage: View {
         }
     }
 
-    /// 休息计时：按真实时钟算，每秒刷新，不依赖传感器数据。
+    /// 休息计时：按真实时钟算并自动扣除暂停时长，每秒刷新，不依赖传感器数据。
     private var restTimer: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let secs = max(0, workout.restStartDate.map { ctx.date.timeIntervalSince($0) } ?? 0)
-            RestRing(secs: secs, animated: animated)
+            let secs = max(0, workout.restElapsed(at: ctx.date))
+            RestRing(secs: secs, animated: animated && workout.phase != .paused)
         }
     }
 
@@ -768,11 +1010,14 @@ struct MetricsPage: View {
         .animation(animated ? .smooth(duration: 0.35) : nil, value: text)
     }
 
-    /// 心率：读数白色，缺测显示「—」和「暂无读数」，不显示 0。心形按心率节拍搏动。
+    /// 心率：读数白色，缺测显示「—」和「暂无读数」，不显示 0；腕落（AOD）时脱敏为「—」，抬腕立即恢复。
     private var heartRow: some View {
         HStack(spacing: 4) {
-            HeartBeatIcon(bpm: workout.heartRate, animated: animated)
-            if workout.heartRate > 0 {
+            HeartBeatIcon(bpm: lowPower ? 0 : workout.heartRate, animated: animated)
+            if lowPower {
+                Text("—").font(.system(.title3, design: .rounded).weight(.semibold)).foregroundStyle(.white)
+                Text("次/分").font(.caption2).foregroundStyle(LymmaColor.secondaryText)
+            } else if workout.heartRate > 0 {
                 Text("\(Int(workout.heartRate))")
                     .font(.system(.title3, design: .rounded).monospacedDigit().weight(.semibold))
                     .foregroundStyle(.white)
@@ -935,6 +1180,163 @@ struct CompletionMark: View {
     }
 }
 
+/// 复盘图表组件：总结页与本地历史详情页共用，保证柱状图与心率曲线视觉完全同源。
+struct RecapChartView: View {
+    static let maxBars = 12
+
+    let recap: WorkoutRecap
+    let bars: Int
+    let reveal: CGFloat
+    let animated: Bool
+
+    var body: some View {
+        if recap.kind == .motion {
+            if recap.setReps.isEmpty { note("没有记录到动作") } else { setChart(recap) }
+        } else if !recap.splitPaces.isEmpty {
+            splitChart(recap)
+        } else if recap.heartSeries.count >= 2 {
+            heartChart(recap)
+        } else {
+            note("距离太短，没有生成图表")
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(LymmaColor.secondaryText)
+            .frame(maxWidth: .infinity, minHeight: 60)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption2).foregroundStyle(LymmaColor.secondaryText)
+    }
+
+    /// 力量：每组次数。柱子依次长出，柱顶标次数。
+    private func setChart(_ r: WorkoutRecap) -> some View {
+        let start = max(0, r.setReps.count - Self.maxBars)
+        let items = Array(r.setReps.enumerated()).filter { $0.offset >= start }
+        let top = Double(max(1, r.setReps.max() ?? 1)) * 1.3
+        return VStack(alignment: .leading, spacing: 2) {
+            caption("每组次数")
+            Chart(items, id: \.offset) { item in
+                let revealed = item.offset - start < bars
+                BarMark(x: .value("组", "\(item.offset + 1)"), y: .value("次数", revealed ? item.element : 0),
+                        width: .ratio(0.7))
+                    .foregroundStyle(LymmaColor.sun)
+                    .cornerRadius(3)
+                    .annotation(position: .top, spacing: 2) {
+                        Text("\(item.element)")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .opacity(revealed ? 1 : 0)
+                    }
+            }
+            .chartYScale(domain: 0...top)
+            .chartYAxis(.hidden)
+            .chartXAxis { axisLabels }
+            .frame(height: 52)
+            .animation(animated ? .spring(response: 0.5, dampingFraction: 0.7) : nil, value: bars)
+        }
+    }
+
+    /// 跑步：每公里速度（越高越快），最快的一段用日光黄。
+    private func splitChart(_ r: WorkoutRecap) -> some View {
+        let all = r.splitPaces.map { 3600 / $0 }
+        let start = max(0, all.count - Self.maxBars)
+        let items = Array(all.enumerated()).filter { $0.offset >= start }
+        let best = all.indices.max { all[$0] < all[$1] }
+        let top = (all.max() ?? 1) * 1.15
+        return VStack(alignment: .leading, spacing: 2) {
+            caption(r.splitPaces.min().map { "每公里速度 · 最快 \(RouteAnalyzer.formatPace($0))" } ?? "每公里速度")
+            Chart(items, id: \.offset) { item in
+                let revealed = item.offset - start < bars
+                BarMark(x: .value("公里", "\(item.offset + 1)"), y: .value("速度", revealed ? item.element : 0),
+                        width: .ratio(0.7))
+                    .foregroundStyle(item.offset == best ? LymmaColor.sun : Color.white.opacity(0.35))
+                    .cornerRadius(3)
+            }
+            .chartYScale(domain: 0...top)
+            .chartYAxis(.hidden)
+            .chartXAxis { axisLabels }
+            .frame(height: 52)
+            .animation(animated ? .spring(response: 0.5, dampingFraction: 0.7) : nil, value: bars)
+        }
+    }
+
+    /// 没有分段时的替代：心率折线，自左向右画出。
+    private func heartChart(_ r: WorkoutRecap) -> some View {
+        let lo = (r.heartSeries.min() ?? 60) - 5
+        let hi = (r.heartSeries.max() ?? 160) + 5
+        let points = Array(r.heartSeries.enumerated())
+        return VStack(alignment: .leading, spacing: 2) {
+            caption("心率")
+            Chart(points, id: \.offset) { item in
+                LineMark(x: .value("时间", item.offset), y: .value("心率", item.element))
+                    .foregroundStyle(LymmaColor.heart)
+                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                AreaMark(x: .value("时间", item.offset), y: .value("心率", item.element))
+                    .foregroundStyle(LinearGradient(colors: [LymmaColor.heart.opacity(0.35), LymmaColor.heart.opacity(0)],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.catmullRom)
+            }
+            .chartYScale(domain: lo...hi)
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .frame(height: 52)
+            .mask {
+                GeometryReader { g in
+                    Rectangle().frame(width: g.size.width * reveal)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private var axisLabels: some AxisContent {
+        AxisMarks { _ in
+            AxisValueLabel().font(.system(size: 9)).foregroundStyle(LymmaColor.secondaryText)
+        }
+    }
+}
+
+/// 复盘指标卡组件：总结页与本地历史详情页共用。
+struct RecapStatsView: View {
+    let recap: WorkoutRecap
+    @Environment(\.isLuminanceReduced) private var lowPower
+
+    var body: some View {
+        let hr = lowPower ? "—" : (recap.averageHeartRate.map { "\(Int($0)) 次/分" } ?? "—")
+        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 4) {
+            if recap.kind == .motion {
+                stat("dumbbell.fill", LymmaColor.sun, "\(recap.totalReps) 次 · \(recap.setReps.count) 组")
+                stat("heart.fill", LymmaColor.heart, hr)
+            } else {
+                stat("figure.run", LymmaColor.sun, String(format: "%.2f 公里", recap.distanceMeters / 1000))
+                stat("speedometer", LymmaColor.honey, "\(RouteAnalyzer.formatPace(recap.averagePace))/公里")
+                stat("heart.fill", LymmaColor.heart, hr)
+                if let target = recap.targetMeters, target > 0 {
+                    if recap.goalReached {
+                        stat("checkmark.circle.fill", LymmaColor.saved, "已达成")
+                    } else {
+                        stat("flag.checkered", .white, "完成 \(Int(min(1, recap.distanceMeters / target) * 100))%")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 图标加数值（单位写在数值里）。
+    private func stat(_ symbol: String, _ color: Color, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.caption2).foregroundStyle(color)
+            Text(value)
+                .font(.system(.footnote, design: .rounded).monospacedDigit().weight(.semibold))
+                .foregroundStyle(.white)
+                .minimumScaleFactor(0.7).lineLimit(1)
+        }
+    }
+}
+
 /// 训练结束后的图表总结：轻点屏幕任意位置退出，不需要点「完成」。
 struct SummaryView: View {
     @EnvironmentObject private var workout: WorkoutManager
@@ -948,7 +1350,6 @@ struct SummaryView: View {
     @State private var rowsIn = false
 
     private var animated: Bool { !reduceMotion && !lowPower }
-    private let maxBars = 12
 
     var body: some View {
         ScrollView {
@@ -1003,159 +1404,20 @@ struct SummaryView: View {
                 }
                 Spacer(minLength: 0)
             }
-            LymmaCard(padding: 8) { chart(r) }
-            LymmaCard(padding: 8) { stats(r) }
+            LymmaCard(padding: 8) {
+                RecapChartView(recap: r, bars: bars, reveal: reveal, animated: animated)
+            }
+            LymmaCard(padding: 8) {
+                RecapStatsView(recap: r)
+            }
                 .opacity(rowsIn || !animated ? 1 : 0)
                 .offset(y: rowsIn || !animated ? 0 : 8)
             hint
         }
     }
 
-    @ViewBuilder private func chart(_ r: WorkoutRecap) -> some View {
-        if r.kind == .motion {
-            if r.setReps.isEmpty { note("没有记录到动作") } else { setChart(r) }
-        } else if !r.splitPaces.isEmpty {
-            splitChart(r)
-        } else if r.heartSeries.count >= 2 {
-            heartChart(r)
-        } else {
-            note("距离太短，没有生成图表")
-        }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(LymmaColor.secondaryText)
-            .frame(maxWidth: .infinity, minHeight: 60)
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(text).font(.caption2).foregroundStyle(LymmaColor.secondaryText)
-    }
-
     private var bars: Int { animated ? barCount : .max }
     private var reveal: CGFloat { animated ? lineReveal : 1 }
-
-    /// 力量：每组次数。柱子依次长出，柱顶标次数。
-    private func setChart(_ r: WorkoutRecap) -> some View {
-        let start = max(0, r.setReps.count - maxBars)
-        let items = Array(r.setReps.enumerated()).filter { $0.offset >= start }
-        let top = Double(max(1, r.setReps.max() ?? 1)) * 1.3
-        return VStack(alignment: .leading, spacing: 2) {
-            caption("每组次数")
-            Chart(items, id: \.offset) { item in
-                let revealed = item.offset - start < bars
-                BarMark(x: .value("组", "\(item.offset + 1)"), y: .value("次数", revealed ? item.element : 0),
-                        width: .ratio(0.7))
-                    .foregroundStyle(LymmaColor.sun)
-                    .cornerRadius(3)
-                    .annotation(position: .top, spacing: 2) {
-                        Text("\(item.element)")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .opacity(revealed ? 1 : 0)
-                    }
-            }
-            .chartYScale(domain: 0...top)
-            .chartYAxis(.hidden)
-            .chartXAxis { axisLabels }
-            .frame(height: 52)
-            .animation(animated ? .spring(response: 0.5, dampingFraction: 0.7) : nil, value: barCount)
-        }
-    }
-
-    /// 跑步：每公里速度（越高越快），最快的一段用日光黄。
-    private func splitChart(_ r: WorkoutRecap) -> some View {
-        let all = r.splitPaces.map { 3600 / $0 }
-        let start = max(0, all.count - maxBars)
-        let items = Array(all.enumerated()).filter { $0.offset >= start }
-        let best = all.indices.max { all[$0] < all[$1] }
-        let top = (all.max() ?? 1) * 1.15
-        return VStack(alignment: .leading, spacing: 2) {
-            caption(r.splitPaces.min().map { "每公里速度 · 最快 \(RouteAnalyzer.formatPace($0))" } ?? "每公里速度")
-            Chart(items, id: \.offset) { item in
-                let revealed = item.offset - start < bars
-                BarMark(x: .value("公里", "\(item.offset + 1)"), y: .value("速度", revealed ? item.element : 0),
-                        width: .ratio(0.7))
-                    .foregroundStyle(item.offset == best ? LymmaColor.sun : Color.white.opacity(0.35))
-                    .cornerRadius(3)
-            }
-            .chartYScale(domain: 0...top)
-            .chartYAxis(.hidden)
-            .chartXAxis { axisLabels }
-            .frame(height: 52)
-            .animation(animated ? .spring(response: 0.5, dampingFraction: 0.7) : nil, value: barCount)
-        }
-    }
-
-    /// 没有分段时的替代：心率折线，自左向右画出。
-    private func heartChart(_ r: WorkoutRecap) -> some View {
-        let lo = (r.heartSeries.min() ?? 60) - 5
-        let hi = (r.heartSeries.max() ?? 160) + 5
-        let points = Array(r.heartSeries.enumerated())
-        return VStack(alignment: .leading, spacing: 2) {
-            caption("心率")
-            Chart(points, id: \.offset) { item in
-                LineMark(x: .value("时间", item.offset), y: .value("心率", item.element))
-                    .foregroundStyle(LymmaColor.heart)
-                    .interpolationMethod(.catmullRom)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                AreaMark(x: .value("时间", item.offset), y: .value("心率", item.element))
-                    .foregroundStyle(LinearGradient(colors: [LymmaColor.heart.opacity(0.35), LymmaColor.heart.opacity(0)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.catmullRom)
-            }
-            .chartYScale(domain: lo...hi)
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .frame(height: 52)
-            .mask {
-                GeometryReader { g in
-                    Rectangle().frame(width: g.size.width * reveal)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    private var axisLabels: some AxisContent {
-        AxisMarks { _ in
-            AxisValueLabel().font(.system(size: 9)).foregroundStyle(LymmaColor.secondaryText)
-        }
-    }
-
-    // MARK: 数据行
-
-    private func stats(_ r: WorkoutRecap) -> some View {
-        let hr = r.averageHeartRate.map { "\(Int($0)) 次/分" } ?? "—"
-        return LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 4) {
-            if r.kind == .motion {
-                stat("dumbbell.fill", LymmaColor.sun, "\(r.totalReps) 次 · \(r.setReps.count) 组")
-                stat("heart.fill", LymmaColor.heart, hr)
-            } else {
-                stat("figure.run", LymmaColor.sun, String(format: "%.2f 公里", r.distanceMeters / 1000))
-                stat("speedometer", LymmaColor.honey, "\(RouteAnalyzer.formatPace(r.averagePace))/公里")
-                stat("heart.fill", LymmaColor.heart, hr)
-                if let target = r.targetMeters {
-                    if r.goalReached {
-                        stat("checkmark.circle.fill", LymmaColor.saved, "已达成")
-                    } else {
-                        stat("flag.checkered", .white, "完成 \(Int(min(1, r.distanceMeters / target) * 100))%")
-                    }
-                }
-            }
-        }
-    }
-
-    /// 图标加数值（单位写在数值里），读屏朗读整页摘要，所以不再单独写标签。
-    private func stat(_ symbol: String, _ color: Color, _ value: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).font(.caption2).foregroundStyle(color)
-            Text(value)
-                .font(.system(.footnote, design: .rounded).monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7).lineLimit(1)
-        }
-    }
 
     /// 读屏朗读的摘要。
     static func spokenSummary(_ r: WorkoutRecap) -> String {
@@ -1179,7 +1441,7 @@ struct SummaryView: View {
         try? await Task.sleep(for: .milliseconds(450))
         withAnimation(.easeOut(duration: 1.0)) { lineReveal = 1 }
         withAnimation(.smooth(duration: 0.5).delay(0.5)) { rowsIn = true }
-        let n = r.kind == .motion ? min(r.setReps.count, maxBars) : min(r.splitPaces.count, maxBars)
+        let n = r.kind == .motion ? min(r.setReps.count, RecapChartView.maxBars) : min(r.splitPaces.count, RecapChartView.maxBars)
         for _ in 0..<n {
             barCount += 1
             try? await Task.sleep(for: .milliseconds(120))

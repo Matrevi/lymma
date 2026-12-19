@@ -57,10 +57,24 @@ struct LiveWaveform {
 }
 
 /// 刚结束的一组（界面弹出完成图标用）。
-struct CompletedSet: Identifiable, Equatable {
+struct CompletedSet: Identifiable, Equatable, Sendable {
     let id = UUID()
     let number: Int
     let reps: Int
+}
+
+/// 线程安全暂停门控：暂停期间立即阻断运动分析器计次与组切分，防止误计次或破坏冻结休息计时。
+private final class WorkoutPauseGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var paused = false
+
+    var isPaused: Bool {
+        lock.withLock { paused }
+    }
+
+    func setPaused(_ value: Bool) {
+        lock.withLock { paused = value }
+    }
 }
 
 @MainActor
@@ -105,6 +119,23 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     /// 无感模式：不打断用户，只在组结束时轻触一下（可关闭）
     @Published var hapticOnSetEnd = true
+    /// 组间休息自动判定模式（持久化于 UserDefaults）
+    @Published var restDetectionMode: RestDetectionMode {
+        didSet {
+            UserDefaults.standard.set(restDetectionMode.rawValue, forKey: Self.restDetectionModeDefaultsKey)
+            restTracker.mode = restDetectionMode
+        }
+    }
+    /// 已完成的组数（结合手动结组与水位线去重）
+    @Published private(set) var completedSetsCount = 0
+    /// 当前组已计次数（基于完成水位线，手动结组后立即归零）
+    @Published private(set) var displayedRepsInSet = 0
+    /// 当前是否处于组间休息态
+    @Published private(set) var isInRest = false
+    /// 手表本地保存的最近训练回看列表（按结束时间倒序，最多 20 条）
+    @Published private(set) var recentHistory: [WatchWorkoutHistoryItem] = []
+    /// 本地历史存储是否检测到损坏文件（不自动覆盖原件，待用户确认清空）
+    @Published private(set) var historyStoreDamaged = false
 
     private(set) var modeTitle = "训练"
     private(set) var startDate: Date?
@@ -118,6 +149,9 @@ final class WorkoutManager: NSObject, ObservableObject {
     private let pedometer = CMPedometer()
     private let recorder = MotionRecorder()
     private var analyzer: LiveMotionAnalyzer?
+    private var restTracker: WorkoutRestTracker
+    private let historyStore = WorkoutHistoryStore()
+    private let pauseGate = WorkoutPauseGate()
     private var sessionID = UUID()
     private var rawURL: URL?
     private var heartRates: [Double] = []
@@ -131,6 +165,21 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var pausedAccum: TimeInterval = 0
     private var pausedAt: Date?
 
+    private static let restDetectionModeDefaultsKey = "lymma.restDetectionMode"
+
+    private static func storedRestDetectionMode() -> RestDetectionMode {
+        UserDefaults.standard.string(forKey: restDetectionModeDefaultsKey)
+            .flatMap(RestDetectionMode.init(rawValue:)) ?? .standard
+    }
+
+    override init() {
+        let initialMode = Self.storedRestDetectionMode()
+        _restDetectionMode = Published(initialValue: initialMode)
+        restTracker = WorkoutRestTracker(mode: initialMode)
+        super.init()
+        reloadHistory()
+    }
+
     /// 跑步页显示的已跑距离：与结束时写入记录的取值一致。
     var runDistance: Double { max(distance, routeDistance) }
 
@@ -139,6 +188,83 @@ final class WorkoutManager: NSObject, ObservableObject {
         guard let start = startDate else { return 0 }
         let pausedNow = pausedAt.map { date.timeIntervalSince($0) } ?? 0
         return max(0, date.timeIntervalSince(start) - pausedAccum - pausedNow)
+    }
+
+    /// 当前组间休息时长，不含暂停。
+    func restElapsed(at date: Date) -> TimeInterval {
+        restTracker.restElapsed(at: date)
+    }
+
+    var canCompleteSetManually: Bool {
+        kind == .motion && (phase == .running || phase == .paused) && displayedRepsInSet > 0
+    }
+
+    var canEndRestManually: Bool {
+        kind == .motion && (phase == .running || phase == .paused) && isInRest
+    }
+
+    func completeCurrentSetManually() {
+        guard canCompleteSetManually else { return }
+        let update = restTracker.completeCurrentSetManually(at: Date())
+        syncRestTrackerState()
+        applyRestTrackerUpdate(update)
+    }
+
+    func endRestManually() {
+        guard canEndRestManually else { return }
+        restTracker.endRestManually()
+        syncRestTrackerState()
+    }
+
+    func reloadHistory() {
+        do {
+            recentHistory = try historyStore.load()
+            historyStoreDamaged = false
+        } catch HistoryStoreError.damagedStore {
+            recentHistory = []
+            historyStoreDamaged = true
+        } catch {
+            print("[LS-HISTORY] 读取本地历史失败：\(error)")
+        }
+    }
+
+    func deleteHistoryItem(id: UUID) {
+        do {
+            recentHistory = try historyStore.delete(id: id)
+            historyStoreDamaged = false
+        } catch HistoryStoreError.damagedStore {
+            recentHistory = []
+            historyStoreDamaged = true
+        } catch {
+            print("[LS-HISTORY] 删除历史记录失败：\(error)")
+        }
+    }
+
+    func resetDamagedHistory() {
+        do {
+            try historyStore.resetDamagedStore()
+            recentHistory = []
+            historyStoreDamaged = false
+        } catch {
+            print("[LS-HISTORY] 清空损坏历史失败：\(error)")
+        }
+    }
+
+    private func syncRestTrackerState() {
+        if completedSetsCount != restTracker.completedSetsCount { completedSetsCount = restTracker.completedSetsCount }
+        if displayedRepsInSet != restTracker.displayedRepsInSet { displayedRepsInSet = restTracker.displayedRepsInSet }
+        if isInRest != restTracker.isInRest { isInRest = restTracker.isInRest }
+        if restStartDate != restTracker.restStartDate { restStartDate = restTracker.restStartDate }
+    }
+
+    private func applyRestTrackerUpdate(_ update: RestTrackerUpdate) {
+        if let reps = update.finalizedSetReps {
+            setRepsHistory.append(reps)
+        }
+        if let set = update.completedSet {
+            completedSet = set
+            if hapticOnSetEnd { WKInterfaceDevice.current().play(.click) }
+        }
     }
 
     // MARK: 跑步目标距离
@@ -339,6 +465,11 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     private func resetLiveState() {
         live = LiveSnapshot()
+        restTracker.reset()
+        restTracker.mode = restDetectionMode
+        completedSetsCount = 0
+        displayedRepsInSet = 0
+        isInRest = false
         restStartDate = nil
         completedSet = nil
         waveform = LiveWaveform()
@@ -350,6 +481,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         goalNotified = false; goalReached = false; gpsAccuracy = nil
         setRepsHistory = []; recap = nil
         pausedAccum = 0; pausedAt = nil
+        pauseGate.setPaused(false)
         sessionID = UUID()
     }
 
@@ -418,7 +550,9 @@ final class WorkoutManager: NSObject, ObservableObject {
         var counter = 0
         var pendingWave: [(Double, Double, Double)] = []
         var meter = RateMeter()
+        let pauseGate = self.pauseGate
         recorder.onSample = { [weak self] s in
+            guard !pauseGate.isPaused else { return }
             LiveLinkSender.shared.offer(s)
             let counted = analyzer.process(s)
             meter.tick(s.t)
@@ -436,19 +570,12 @@ final class WorkoutManager: NSObject, ObservableObject {
                 let wave = pendingWave
                 pendingWave.removeAll(keepingCapacity: true)
                 DispatchQueue.main.async {
-                    guard let self else { return }
-                    let setEnded = snap.setCount > self.live.setCount
+                    guard let self, self.phase == .running || self.phase == .paused else { return }
                     self.live = snap
                     for w in wave { self.waveform.append(acc: w.0, gyro: w.1, vel: w.2) }
-                    if setEnded {
-                        // 休息起点 = 现在 - 已休息的秒数（分析器已回溯到最后一次动作或低强度开始时）
-                        self.restStartDate = Date().addingTimeInterval(-snap.restSeconds)
-                        self.completedSet = CompletedSet(number: snap.setCount, reps: snap.lastSetReps)
-                        self.setRepsHistory.append(snap.lastSetReps)
-                        if self.hapticOnSetEnd { WKInterfaceDevice.current().play(.click) }
-                    }
-                    // 新组的第一次动作被计到，休息结束
-                    if snap.repsInSet > 0, self.restStartDate != nil { self.restStartDate = nil }
+                    let update = self.restTracker.ingest(snapshot: snap, at: Date())
+                    self.syncRestTrackerState()
+                    self.applyRestTrackerUpdate(update)
                 }
             }
         }
@@ -479,10 +606,17 @@ final class WorkoutManager: NSObject, ObservableObject {
             recorder.onSample = nil
             recorder.stop()
             analyzer?.finish()
-            if let snap = analyzer?.snapshot { live = snap }
+            if let snap = analyzer?.snapshot {
+                live = snap
+                restTracker.observeFinalRepCount(snap.repCount)
+            }
+            if let finalReps = restTracker.finish() {
+                setRepsHistory.append(finalReps)
+            }
+            isInRest = false
             restStartDate = nil
-            // finish() 把进行中的组计入 setCount；补上这一组的次数
-            if live.setCount > setRepsHistory.count, live.lastSetReps > 0 { setRepsHistory.append(live.lastSetReps) }
+            displayedRepsInSet = 0
+            completedSetsCount = setRepsHistory.count
         }
         tracker?.stop()
         pedometer.stopUpdates()
@@ -525,8 +659,8 @@ final class WorkoutManager: NSObject, ObservableObject {
         )
         if kind == .motion { meta.captureRate = recorder.sampleRate }
         lastMeta = meta
-        recap = WorkoutRecap(
-            kind: kind, title: modeTitle, duration: meta.duration,
+        let newRecap = WorkoutRecap(
+            kind: kind, title: modeTitle, duration: max(0, meta.duration),
             setReps: setRepsHistory, totalReps: live.repCount,
             distanceMeters: meta.distanceMeters,
             splitPaces: WorkoutRecap.splitPaces(from: routeSummary.splits),
@@ -535,6 +669,23 @@ final class WorkoutManager: NSObject, ObservableObject {
             heartSeries: WorkoutRecap.heartSeries(from: heartRates),
             targetMeters: kind == .route ? runTargetMeters : nil,
             goalReached: kind == .route && goalReached)
+        recap = newRecap
+
+        let historyItem = WatchWorkoutHistoryItem(id: sessionID, finishedAt: endDate, recap: newRecap)
+        let store = historyStore
+        let historySaveResult: Result<[WatchWorkoutHistoryItem], Error> = await Task.detached(priority: .utility) {
+            Result { try store.append(historyItem) }
+        }.value
+        switch historySaveResult {
+        case .success(let items):
+            recentHistory = items
+            historyStoreDamaged = false
+        case .failure(let error):
+            if let storeError = error as? HistoryStoreError, storeError == .damagedStore {
+                historyStoreDamaged = true
+            }
+            print("[LS-HISTORY] 保存本地历史失败：\(error)")
+        }
         LiveLinkSender.shared.end(meta: meta)
         print("[LS-WORKOUT] 结束 时长 \(Int(meta.duration))s 帧数 \(meta.sampleCount) 实时计次 \(meta.liveRepCount) 步数 \(meta.steps) 距离 \(Int(meta.distanceMeters))m")
 
@@ -567,16 +718,26 @@ final class WorkoutManager: NSObject, ObservableObject {
 extension WorkoutManager: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
+        switch toState {
+        case .paused:
+            pauseGate.setPaused(true)
+        case .running, .ended:
+            pauseGate.setPaused(false)
+        default:
+            break
+        }
         Task { @MainActor in
             switch toState {
             case .running:
                 if self.phase == .paused {
                     self.phase = .running
                     if let at = self.pausedAt { self.pausedAccum += date.timeIntervalSince(at); self.pausedAt = nil }
+                    self.restTracker.setPaused(false, at: date)
                 }
             case .paused:
                 self.phase = .paused
                 if self.pausedAt == nil { self.pausedAt = date }
+                self.restTracker.setPaused(true, at: date)
             case .ended:
                 if self.aborting { self.aborting = false } else { await self.finish(at: date) }
             default: break

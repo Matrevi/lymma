@@ -1,3 +1,4 @@
+import Foundation
 import MotionKit
 import Testing
 @testable import LymmaWatch
@@ -55,4 +56,333 @@ import Testing
     #expect(climax.scarfTailProgress == 1.0)
     #expect(climax.wordmarkLetters.count == 5)
     #expect(climax.wordmarkLetters.allSatisfy { $0.opacity > 0.99 && abs($0.offsetY) < 0.01 })
+}
+
+/// 暂停期间休息计时冻结且恢复后继续累计；手动结组通过水位线去重，延迟算法切组绝不重复入组；手动结束休息后新计次归属下一组。
+@Test func restTrackerFreezesDuringPauseAndDeduplicatesManualClose() {
+    let t0 = Date(timeIntervalSince1970: 1_735_000_000)
+    var tracker = WorkoutRestTracker(mode: .standard)
+
+    var s1 = LiveSnapshot()
+    s1.inSet = true
+    s1.repCount = 8
+    s1.repsInSet = 8
+    s1.activity = 0.25
+    let u1 = tracker.ingest(snapshot: s1, at: t0)
+    #expect(u1 == .none)
+    #expect(tracker.displayedRepsInSet == 8)
+    #expect(tracker.completedSetsCount == 0)
+    #expect(tracker.isInRest == false)
+    #expect(tracker.restElapsed(at: t0) == 0)
+
+    // 手动完成第 1 组：立刻记入 8 次并开始休息
+    let manual = tracker.completeCurrentSetManually(at: t0.addingTimeInterval(1))
+    #expect(manual.completedSet?.number == 1)
+    #expect(manual.completedSet?.reps == 8)
+    #expect(manual.finalizedSetReps == 8)
+    #expect(tracker.completedSetsCount == 1)
+    #expect(tracker.displayedRepsInSet == 0)
+    #expect(tracker.closedRepCountWatermark == 8)
+    #expect(tracker.isInRest == true)
+    #expect(tracker.restStartDate == t0.addingTimeInterval(1))
+
+    // 2.5 秒后 LiveMotionAnalyzer 补发同一组结束事件，水位线去重后完全忽略且不重置休息起点
+    var delayedEnd = LiveSnapshot()
+    delayedEnd.inSet = false
+    delayedEnd.repCount = 8
+    delayedEnd.setCount = 1
+    delayedEnd.lastSetReps = 8
+    delayedEnd.restSeconds = 2.5
+    let dedup = tracker.ingest(snapshot: delayedEnd, at: t0.addingTimeInterval(3.5))
+    #expect(dedup == .none)
+    #expect(tracker.completedSetsCount == 1)
+    #expect(tracker.restStartDate == t0.addingTimeInterval(1))
+    #expect(abs(tracker.restElapsed(at: t0.addingTimeInterval(3.5)) - 2.5) < 0.0001)
+
+    // 休息满 10 秒时进入暂停，暂停 30 秒期间计时完全冻结在 10 秒
+    tracker.setPaused(true, at: t0.addingTimeInterval(11))
+    #expect(abs(tracker.restElapsed(at: t0.addingTimeInterval(11)) - 10) < 0.0001)
+    #expect(abs(tracker.restElapsed(at: t0.addingTimeInterval(41)) - 10) < 0.0001)
+
+    // 恢复训练 5 秒后平滑续计到 15 秒
+    tracker.setPaused(false, at: t0.addingTimeInterval(41))
+    #expect(abs(tracker.restElapsed(at: t0.addingTimeInterval(46)) - 15) < 0.0001)
+
+    // 手动结束休息：清零休息态，随后新计次归属第 2 组
+    tracker.endRestManually()
+    #expect(tracker.isInRest == false)
+    #expect(tracker.restStartDate == nil)
+    #expect(tracker.restElapsed(at: t0.addingTimeInterval(50)) == 0)
+
+    var s2 = LiveSnapshot()
+    s2.inSet = true
+    s2.setCount = 1
+    s2.repCount = 11
+    s2.repsInSet = 3
+    s2.activity = 0.22
+    let u2 = tracker.ingest(snapshot: s2, at: t0.addingTimeInterval(52))
+    #expect(u2 == .none)
+    #expect(tracker.displayedRepsInSet == 3)
+    #expect(tracker.completedSetsCount == 1)
+
+    // 训练中途收尾：未结组的 3 次被计入第 2 组且不会二次计组
+    let finalReps = tracker.finish()
+    #expect(finalReps == 3)
+    #expect(tracker.completedSetsCount == 2)
+    #expect(tracker.displayedRepsInSet == 0)
+    #expect(tracker.isInRest == false)
+    #expect(tracker.finish() == nil)
+}
+
+/// 灵敏模式在 1.8 秒低强度或 4.5 秒无新计次时提前切组且同样防重（且恢复暂停不误超时）；仅手动模式完全屏蔽自动切组。
+@Test func restTrackerSensitiveAndManualOnlyModesBehaveDeterministically() {
+    let t0 = Date(timeIntervalSince1970: 1_735_001_000)
+
+    // 1. 灵敏模式：低强度 1.8 s 提前切入休息并回溯休息起点，同时水位线屏蔽算法补发切组
+    var sensitive = WorkoutRestTracker(mode: .sensitive)
+    var repSnap = LiveSnapshot()
+    repSnap.inSet = true
+    repSnap.repCount = 6
+    repSnap.repsInSet = 6
+    repSnap.activity = 0.20
+    #expect(sensitive.ingest(snapshot: repSnap, at: t0) == .none)
+
+    var quietSnap = repSnap
+    quietSnap.activity = 0.02
+    #expect(sensitive.ingest(snapshot: quietSnap, at: t0.addingTimeInterval(1.0)) == .none)
+    #expect(sensitive.ingest(snapshot: quietSnap, at: t0.addingTimeInterval(2.7)) == .none)
+
+    let earlyQuiet = sensitive.ingest(snapshot: quietSnap, at: t0.addingTimeInterval(2.8))
+    #expect(earlyQuiet.completedSet?.number == 1)
+    #expect(earlyQuiet.completedSet?.reps == 6)
+    #expect(earlyQuiet.finalizedSetReps == 6)
+    #expect(sensitive.completedSetsCount == 1)
+    #expect(sensitive.isInRest == true)
+    #expect(sensitive.restStartDate == t0.addingTimeInterval(1.0))
+    #expect(abs(sensitive.restElapsed(at: t0.addingTimeInterval(2.8)) - 1.8) < 0.0001)
+
+    var delayedAnalyzer = quietSnap
+    delayedAnalyzer.inSet = false
+    delayedAnalyzer.setCount = 1
+    delayedAnalyzer.lastSetReps = 6
+    delayedAnalyzer.repsInSet = 0
+    delayedAnalyzer.restSeconds = 2.5
+    #expect(sensitive.ingest(snapshot: delayedAnalyzer, at: t0.addingTimeInterval(3.5)) == .none)
+    #expect(sensitive.completedSetsCount == 1)
+    #expect(sensitive.restStartDate == t0.addingTimeInterval(1.0))
+
+    // 2. 灵敏模式：新组首次计次自动退出休息；暂停 20 秒恢复后不立即触发 4.5 秒无动作超时，满 4.5 秒后再切组
+    var nextSetSnap = LiveSnapshot()
+    nextSetSnap.inSet = true
+    nextSetSnap.setCount = 1
+    nextSetSnap.repCount = 7
+    nextSetSnap.repsInSet = 1
+    nextSetSnap.activity = 0.18
+    #expect(sensitive.ingest(snapshot: nextSetSnap, at: t0.addingTimeInterval(10.0)) == .none)
+    #expect(sensitive.isInRest == false)
+    #expect(sensitive.displayedRepsInSet == 1)
+
+    sensitive.setPaused(true, at: t0.addingTimeInterval(11.0))
+    sensitive.setPaused(false, at: t0.addingTimeInterval(31.0))
+
+    var moderateNoRep = nextSetSnap
+    moderateNoRep.activity = 0.09
+    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(32.0)) == .none)
+    #expect(sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(35.4)) == .none)
+
+    let noRepClose = sensitive.ingest(snapshot: moderateNoRep, at: t0.addingTimeInterval(35.5))
+    #expect(noRepClose.completedSet?.number == 2)
+    #expect(noRepClose.completedSet?.reps == 1)
+    #expect(noRepClose.finalizedSetReps == 1)
+    #expect(sensitive.completedSetsCount == 2)
+    #expect(sensitive.restStartDate == t0.addingTimeInterval(31.0))
+
+    // 3. 仅手动模式：屏蔽算法自动切组与静音超时，仅响应手动「完成本组」与新动作计次退出休息
+    var manual = WorkoutRestTracker(mode: .manualOnly)
+    var m1 = LiveSnapshot()
+    m1.inSet = true
+    m1.repCount = 5
+    m1.repsInSet = 5
+    m1.activity = 0.25
+    #expect(manual.ingest(snapshot: m1, at: t0) == .none)
+
+    var mAutoEnd = m1
+    mAutoEnd.inSet = false
+    mAutoEnd.setCount = 1
+    mAutoEnd.lastSetReps = 5
+    mAutoEnd.repsInSet = 0
+    mAutoEnd.restSeconds = 2.5
+    mAutoEnd.activity = 0.01
+    #expect(manual.ingest(snapshot: mAutoEnd, at: t0.addingTimeInterval(3.0)) == .none)
+    #expect(manual.ingest(snapshot: mAutoEnd, at: t0.addingTimeInterval(12.0)) == .none)
+    #expect(manual.isInRest == false)
+    #expect(manual.completedSetsCount == 0)
+    #expect(manual.displayedRepsInSet == 5)
+
+    let closed = manual.completeCurrentSetManually(at: t0.addingTimeInterval(14.0))
+    #expect(closed.completedSet?.number == 1)
+    #expect(closed.completedSet?.reps == 5)
+    #expect(manual.isInRest == true)
+    #expect(manual.completedSetsCount == 1)
+
+    var mNextRep = mAutoEnd
+    mNextRep.inSet = true
+    mNextRep.repCount = 6
+    mNextRep.repsInSet = 1
+    mNextRep.activity = 0.20
+    #expect(manual.ingest(snapshot: mNextRep, at: t0.addingTimeInterval(20.0)) == .none)
+    #expect(manual.isInRest == false)
+    #expect(manual.displayedRepsInSet == 1)
+
+    // 4. 暂停隔离回归：暂停期间收到的快照既不能清空已冻结的休息计时，也不能吞掉 setCount 边沿。
+    var pauseGuard = WorkoutRestTracker(mode: .standard)
+    var pRep = LiveSnapshot()
+    pRep.inSet = true
+    pRep.repCount = 4
+    pRep.repsInSet = 4
+    #expect(pauseGuard.ingest(snapshot: pRep, at: t0) == .none)
+    pauseGuard.setPaused(true, at: t0.addingTimeInterval(1.0))
+
+    // 暂停中若误收到 setCount 递增，不得提前吞掉边沿。
+    var pausedEdge = pRep
+    pausedEdge.setCount = 1
+    pausedEdge.inSet = false
+    pausedEdge.repsInSet = 0
+    pausedEdge.restSeconds = 2.5
+    #expect(pauseGuard.ingest(snapshot: pausedEdge, at: t0.addingTimeInterval(4.0)) == .none)
+    #expect(pauseGuard.completedSetsCount == 0)
+
+    // 恢复后再收到该 setCount=1，仍可正常结组进入休息。
+    pauseGuard.setPaused(false, at: t0.addingTimeInterval(10.0))
+    pausedEdge.restSeconds = 0.0
+    let resumedClose = pauseGuard.ingest(snapshot: pausedEdge, at: t0.addingTimeInterval(10.5))
+    #expect(resumedClose.completedSet?.number == 1)
+    #expect(resumedClose.completedSet?.reps == 4)
+    #expect(pauseGuard.isInRest == true)
+
+    // 休息中再次暂停并收到误计次快照：不得清空冻结中的休息计时。
+    pauseGuard.setPaused(true, at: t0.addingTimeInterval(15.5))
+    var ghostRep = pausedEdge
+    ghostRep.inSet = true
+    ghostRep.repCount = 5
+    ghostRep.repsInSet = 1
+    #expect(pauseGuard.ingest(snapshot: ghostRep, at: t0.addingTimeInterval(20.0)) == .none)
+    #expect(pauseGuard.isInRest == true)
+    #expect(abs(pauseGuard.restElapsed(at: t0.addingTimeInterval(25.0)) - 5.0) < 0.0001)
+}
+
+/// 本地历史存储支持力量/跑步往返还原、20 条上限截断、单条删除以及损坏文件只报错不覆写保护。
+@Test func workoutHistoryStorePersistsCapsDeletesAndProtectsCorruptFile() throws {
+    let tempFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("lymma-watch-history-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempFolder) }
+
+    let store = WorkoutHistoryStore(folder: tempFolder)
+    #expect(try store.load().isEmpty)
+
+    let baseDate = Date(timeIntervalSince1970: 1_735_010_000)
+    let strengthRecap = WorkoutRecap(
+        kind: .motion,
+        title: "力量训练",
+        duration: 1840,
+        setReps: [12, 10, 8],
+        totalReps: 30,
+        distanceMeters: 0,
+        splitPaces: [],
+        averagePace: 0,
+        averageHeartRate: 132.5,
+        heartSeries: [110, 128, 145, 138],
+        targetMeters: nil,
+        goalReached: false
+    )
+    let runRecap = WorkoutRecap(
+        kind: .route,
+        title: "跑步",
+        duration: 1620,
+        setReps: [],
+        totalReps: 0,
+        distanceMeters: 5020,
+        splitPaces: [330, 322, 318, 325, 315],
+        averagePace: 322.7,
+        averageHeartRate: 158.0,
+        heartSeries: [142, 155, 164, 168],
+        targetMeters: 5000,
+        goalReached: true
+    )
+
+    let strengthItem = WatchWorkoutHistoryItem(id: UUID(), finishedAt: baseDate, recap: strengthRecap)
+    let runItem = WatchWorkoutHistoryItem(id: UUID(), finishedAt: baseDate.addingTimeInterval(3600), recap: runRecap)
+
+    try store.append(strengthItem)
+    try store.append(runItem)
+
+    // 模拟冷重启后重新加载：顺序为最新在前，WorkoutRecap 完整等价还原，且排除 iCloud 备份
+    let reopened = WorkoutHistoryStore(folder: tempFolder)
+    let loaded = try reopened.load()
+    #expect(loaded.count == 2)
+    #expect(loaded[0].id == runItem.id)
+    #expect(loaded[0].recap == runRecap)
+    #expect(loaded[1].id == strengthItem.id)
+    #expect(loaded[1].recap == strengthRecap)
+    #expect((try reopened.fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true)
+    #expect((try reopened.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true)
+
+    // 写入超过 20 条：自动截断只保留最新 20 条，且同 ID 去重不重复入库
+    var extraIDs: [UUID] = []
+    for index in 1...23 {
+        let id = UUID()
+        extraIDs.append(id)
+        let recap = WorkoutRecap(
+            kind: .motion,
+            title: "力量训练 #\(index)",
+            duration: Double(600 + index),
+            setReps: [10, index],
+            totalReps: 10 + index
+        )
+        let item = WatchWorkoutHistoryItem(
+            id: id,
+            finishedAt: baseDate.addingTimeInterval(Double(7200 + index * 60)),
+            recap: recap
+        )
+        try reopened.append(item)
+    }
+
+    let capped = try reopened.load()
+    #expect(capped.count == WorkoutHistoryStore.maxItems)
+    #expect(capped.first?.id == extraIDs.last)
+    #expect(capped.last?.id == extraIDs[3])
+
+    // 删除单条生效并持久化
+    let deleteTarget = extraIDs[10]
+    let afterDelete = try reopened.delete(id: deleteTarget)
+    #expect(afterDelete.count == WorkoutHistoryStore.maxItems - 1)
+    #expect(!afterDelete.contains { $0.id == deleteTarget })
+    #expect(try WorkoutHistoryStore(folder: tempFolder).load().count == WorkoutHistoryStore.maxItems - 1)
+
+    // 写入损坏字节：load / append 均抛出 .damagedStore 且原损坏字节完好保留
+    let corruptBytes = Data("{corrupt-history-payload".utf8)
+    try corruptBytes.write(to: reopened.fileURL, options: .atomic)
+
+    #expect(throws: HistoryStoreError.damagedStore) {
+        _ = try reopened.load()
+    }
+    #expect(throws: HistoryStoreError.damagedStore) {
+        _ = try reopened.append(strengthItem)
+    }
+    #expect(try Data(contentsOf: reopened.fileURL) == corruptBytes)
+
+    // 不支持的 schema 版本同样判为 .damagedStore 且保留原字节
+    let unknownSchemaBytes = Data(#"{"schema":99,"items":[]}"#.utf8)
+    try unknownSchemaBytes.write(to: reopened.fileURL, options: .atomic)
+    #expect(throws: HistoryStoreError.damagedStore) {
+        _ = try reopened.load()
+    }
+    #expect(try Data(contentsOf: reopened.fileURL) == unknownSchemaBytes)
+
+    // 用户显式清空损坏历史后恢复干净空库
+    try reopened.resetDamagedStore()
+    #expect(try reopened.load().isEmpty)
+    let recovered = try reopened.append(strengthItem)
+    #expect(recovered.count == 1)
+    #expect(recovered[0].recap == strengthRecap)
 }

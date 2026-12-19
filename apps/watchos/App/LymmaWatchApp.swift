@@ -31,6 +31,51 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
 /// 每个进程只播放一次启动动画。
 private enum SplashOnce { static var played = false }
 
+/// 表盘小组件与外部深链的 `lymma://` 路由定义。
+enum WatchDeepLink: Equatable, Sendable {
+    case open
+    case startMode(String)
+
+    private static let supportedModeIDs: Set<String> = ["strength", "run", "free"]
+
+    static func parse(_ url: URL) -> WatchDeepLink? {
+        guard url.scheme?.lowercased() == "lymma",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let host = components.host?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
+
+        let pathSegments = components.path
+            .split(separator: "/")
+            .map { String($0).lowercased() }
+
+        switch host {
+        case "open":
+            guard pathSegments.isEmpty else { return nil }
+            return .open
+
+        case "start":
+            let modeID: String?
+            if pathSegments.count == 1 {
+                modeID = pathSegments[0]
+            } else if pathSegments.isEmpty {
+                modeID = components.queryItems?
+                    .first(where: { $0.name.lowercased() == "mode" })?
+                    .value?
+                    .lowercased()
+            } else {
+                modeID = nil
+            }
+            guard let modeID, supportedModeIDs.contains(modeID) else { return nil }
+            return .startMode(modeID)
+
+        default:
+            return nil
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject private var workout: WorkoutManager
     @State private var showSplash: Bool
@@ -65,10 +110,25 @@ struct RootView: View {
         .onChange(of: workout.phase) { _, phase in
             if phase != .idle { showSplash = false }
         }
+        .onOpenURL { handleDeepLink($0) }
     }
 
     private func dismissSplash() {
         guard showSplash else { return }
         withAnimation(.easeInOut(duration: 0.4)) { showSplash = false }
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard let link = WatchDeepLink.parse(url) else { return }
+        SplashOnce.played = true
+        showSplash = false
+        switch link {
+        case .open:
+            break
+        case .startMode(let modeID):
+            guard workout.phase == .idle,
+                  let mode = WorkoutMode.all.first(where: { $0.id == modeID }) else { return }
+            Task { await workout.start(mode: mode) }
+        }
     }
 }

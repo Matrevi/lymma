@@ -16,6 +16,19 @@
     <array>
         <string>location</string>
     </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>CFBundleURLName</key>
+            <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>lymma</string>
+            </array>
+        </dict>
+    </array>
     <key>NSHealthShareUsageDescription</key>
     <string>Lymma 在您主动开始训练时读取心率与活动能量，用于腕上实时展示，不上传云端。</string>
     <key>NSHealthUpdateUsageDescription</key>
