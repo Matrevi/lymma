@@ -4,11 +4,11 @@
 
 ## 需求与边界
 
-[离线评审页](../../assets/previews/lymma-iphone/index.html)用于核对四个入口和关键转场。[首页效果图](../../assets/previews/lymma-iphone/lymma-home-overview.png)先由 ImageGen 同时生成浅深色。实际布局以 SwiftUI 模拟器截图为准，使用隔离日记、合成数值和虚构人物。见[生成提示词](../../assets/previews/lymma-iphone/prompts.md)、[摄影来源](../../assets/previews/lymma-iphone/photography.md)与[当前规格](pf-multisport-home.md)。
+[离线评审页](../../assets/previews/lymma-iphone/index.html)用于核对五个入口和关键转场。[首页效果图](../../assets/previews/lymma-iphone/lymma-home-overview.png)先由 ImageGen 同时生成浅深色。实际布局以 SwiftUI 模拟器截图为准，使用隔离日记、合成数值和虚构人物。见[生成提示词](../../assets/previews/lymma-iphone/prompts.md)、[摄影来源](../../assets/previews/lymma-iphone/photography.md)与[当前规格](pf-multisport-home.md)。
 
-[Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[首页与运动对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行展示四个入口，先浅后深，第三行展示有氧筛选、计划车末行、计次与核对。接下来按帖子详情、关注列表与约跑、圈子目录与圈内分享、[徽章库和单枚大图](pf-profile-showcase.md)排列。社群见[三分区规格](pf-community-feed.md#关注推荐与圈子)及[效果图](../../assets/previews/lymma-iphone/lymma-community-circles-design.png)。统一使用同一款模拟器的运行截图。
+[Liquid Glass 评审](pf-iphone-liquid-glass.md)使用[首页与运动对照稿](../../assets/previews/lymma-iphone/lymma-glass-design.png)。离线评审页前两行展示五个入口，先浅后深，其余截图按训练、饮食、社群、我的和设置分组。训练展示有氧筛选、计划车末行、计次与核对。后续可对照帖子详情、关注列表与约跑、圈子目录与圈内分享、[徽章库和单枚大图](pf-profile-showcase.md)。社群见[三分区规格](pf-community-feed.md#关注推荐与圈子)及[效果图](../../assets/previews/lymma-iphone/lymma-community-circles-design.png)。统一使用同一款模拟器的运行截图。
 
-[饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。该稿从评审页顶部独立打开，下方的四入口实测截图仍对应当前应用。
+[饮食浅深色概念稿](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)展示「首页、运动、饮食、社群、我的」五项底栏。记餐、分时推荐与排餐的分工见[饮食设计规格](pf-nutrition-design.md)。评审页将概念稿和模拟器界面分开，实际饮食页省略重复页名，并附选图、核对、菜谱、排餐和采购截图。
 
 [设置概念稿](../../assets/previews/lymma-iphone/lymma-settings-design.png)展示三组七个入口与外观选择器。[设置区](../../assets/previews/lymma-iphone/index.html#settings)按总览、外观、通用、训练、饮食、社群、隐私与关于排列，每个页面各含浅深色实测截图，详见[分级设置](pf-settings.md)。
 
@@ -21,6 +21,7 @@
 | 首页 | 顶部显示当天日期和星期。通栏能量环下方左列为只读天气（左图标、右温度与状况）和今日训练，右列留给角色。周环显示已确认天数。 |
 | 运动 | 跳绳、卷腹、弯举与卧推等动作使用独立图片。查看有氧筛选、部位筛选、计划车和周计划。 |
 | 相机与手记 | 选择具体项目后，标题与画面一致。高抬腿演示多人暂停和恢复，单臂划船验证切换动作。手记预览核对次数，不写入日记。支持保存的原有项目单独验证重试与数据恢复。 |
+| 饮食 | 今日摄入、目标和三项营养素共用一块内容区。核对饮水、拍照和手动路径。区别已记餐食与晚餐推荐，验证排餐和采购清单。 |
 | 社群 | 推荐初始选中。可切换关注或圈子，进入运动员和运动项目圈。点帖核对照片、全文与关注状态。详情底部共用一条玻璃操作栏。取消发布不改变列表。 |
 | 我的 | 右上角设置。昵称下左侧给形象留位，右侧三枚徽章叠放。点进图鉴再点单枚查看，关闭后回到原位置。训练汇总由日记生成，昵称和装扮只影响本次会话。 |
 
@@ -29,10 +30,18 @@
 ## 验收条件
 
 - 所有评审图可离线读取，支持放大、前后切换与关闭。分开标明效果图和真实界面。
-- 对照浅深色、系统大字、四个入口和相机状态。不同场景展示不同运动。训练照片不进入首页，示意数据不计入真实训练结果。
+- 对照浅深色、系统大字、五个入口和相机状态。不同场景展示不同运动。训练照片不进入首页，示意数据不计入真实训练结果。
 - 不提交个人照片、设备信息、日记文件或签名材料。
 
 ## 执行记录
+
+### 五栏与饮食复核
+
+2026-12-19，iPhone 17e 模拟器。五个主页按实际底栏顺序展示，首屏使用隔离日记和合成场景。更新检查点涵盖[饮食主页](../../assets/previews/lymma-iphone/index.html#nutrition)、[核对、菜谱、排餐和采购](../../assets/previews/lymma-iphone/index.html#meals)、[圈子](../../assets/previews/lymma-iphone/index.html#circles)与[设置](../../assets/previews/lymma-iphone/index.html#settings)。
+
+- 用 `xcodebuild test-without-building` 采集实际界面。浅色 10 项界面测试和深色 8 项界面测试通过。只替换受影响的实测截图，旧版 ImageGen 设计稿保留作对照。
+- 通过 WebKit 在 1100、390 和 320 pt 宽度离线加载，确认每行分别为 5、2 和 1 张主页图。58 张运行截图均可放大、前进、后退和关闭。逐一核对截图尺寸 1170 × 2532 px、替代文本及另 7 个本地链接。
+- 数字在辅助字号下的单独复测见[饮食规格](pf-nutrition-design.md#第二阶段原生实现)。模拟器截图只核对 UI，未用真实相册或个人日记。
 
 ### 关注、推荐与圈子复核
 

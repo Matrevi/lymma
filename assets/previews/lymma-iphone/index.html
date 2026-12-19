@@ -10,14 +10,16 @@
             :root { --bg:#0d0d0e; --fg:#fdfdfd; --surface:#1c1c1e; --muted:#c9c9cc; }
         }
         * { box-sizing:border-box; }
-        body { margin:auto; max-width:1280px; padding:clamp(20px,4vw,64px); font:1rem/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; background:var(--bg); color:var(--fg); }
+        body { margin:auto; max-width:1440px; padding:clamp(20px,4vw,64px); font:1rem/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; background:var(--bg); color:var(--fg); }
         header { display:flex; flex-wrap:wrap; gap:1rem; align-items:baseline; justify-content:space-between; margin-bottom:2rem; }
         h1 { font-size:clamp(2.6rem,6vw,5rem); font-weight:900; letter-spacing:-.06em; font-style:italic; margin:0; line-height:1; }
         p { max-width:36em; color:var(--muted); }
         a { color:inherit; text-underline-offset:4px; }
         button { background:none; padding:0; border:0; color:inherit; font:inherit; cursor:pointer; border-radius:16px; }
         :focus-visible { outline:3px solid #bf7900; outline-offset:5px; }
-        main { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px 20px; }
+        main, .pages { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px 20px; }
+        .pages { grid-column:1 / -1; grid-template-columns:repeat(5,minmax(0,1fr)); }
+        main h2 { grid-column:1 / -1; margin:1em 0 0; font-size:clamp(1.5rem,3vw,2.4rem); line-height:1.2; }
         .screen img { width:100%; border-radius:9% / 4.2%; box-shadow:0 0 0 1px #8883,0 5px 18px #0001; display:block; }
         .screen span { display:block; margin-top:12px; font-weight:600; }
         .screen:hover img { outline:3px solid #ffcb2e; }
@@ -29,57 +31,68 @@
         nav { display:flex; gap:12px; flex-wrap:wrap; }
         nav button { min-height:44px; padding:0 16px; background:var(--bg); border-radius:24px; }
         #close { margin-left:auto; color:#211f1c; background:#ffcb2e; }
-        @media(max-width:850px) { main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 12px; } }
+        @media(max-width:850px) { main, .pages { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 12px; } }
         @media(max-width:680px) { article { flex-direction:column; gap:0; } #shot { max-height:55dvh; } dialog { padding:16px; } h2,p { margin:.5rem 0; } nav { gap:4px; } }
-        @media(max-width:360px) { main { grid-template-columns:1fr; } }
+        @media(max-width:360px) { main, .pages { grid-template-columns:1fr; } }
     </style>
 </head>
 <body>
     <header>
-        <div><h1>Lymma</h1><p>iPhone 模拟器截图 · 浅深色与多运动流程</p></div>
+        <div><h1>Lymma</h1><p>iPhone 模拟器截图 · 五个主页及操作流程</p></div>
         <nav aria-label="概念稿与排布规则">
             <a href="lymma-first-row-design.png">首行布局对照稿 ↗</a>
             <a href="lymma-community-layout.html">帖子尺寸演算 ↗</a>
             <a href="lymma-glass-design.png">首页与运动概念稿 ↗</a>
-            <a href="lymma-nutrition-design.png">饮食概念稿（五项底栏） ↗</a>
+            <a href="lymma-nutrition-design.png">饮食概念稿 ↗</a>
             <a href="lymma-community-circles-design.png">关注、推荐与圈子概念稿 ↗</a>
             <a href="lymma-profile-design.png">我的与徽章库概念稿 ↗</a>
             <a href="lymma-settings-design.png">设置概念稿 ↗</a>
         </nav>
     </header>
     <main aria-label="选择截图放大">
-        <button class="screen" data-note="今日消耗和周进度分开显示。日期与天气只读，右列留给角色。">
-            <img src="lymma-home-light.png" alt="Lymma 首页 · 浅色">
-            <span>首页 · 浅色</span>
-        </button>
-        <button class="screen" data-note="相机计次和手动记录共用操作栏。计划车位于标签栏上方。">
-            <img src="lymma-library.png" alt="Lymma 运动 · 浅色">
-            <span>运动 · 浅色</span>
-        </button>
-        <button class="screen" data-note="「推荐」按预设顺序展示多种运动。点卡片读全文，爱心单独点赞。">
-            <img src="lymma-community.png" alt="Lymma 推荐 · 浅色">
-            <span>推荐 · 浅色</span>
-        </button>
-        <button class="screen" data-note="左侧预留桌宠位置，轻点右侧叠放的三枚徽章进入图鉴。训练记录从下方列表进入。">
-            <img src="lymma-profile.png" alt="Lymma 我的 · 浅色">
-            <span>我的 · 浅色</span>
-        </button>
-        <button class="screen" data-note="目标设置与可编辑的读数分开。日光黄只强调读数进度和主操作。">
-            <img src="lymma-home-dark.png" alt="Lymma 首页 · 深色">
-            <span>首页 · 深色</span>
-        </button>
-        <button class="screen" data-note="搜索框右侧打开周计划。点加号可将不同项目加入同一个计划车。">
-            <img src="lymma-library-dark.png" alt="Lymma 运动 · 深色">
-            <span>运动 · 深色</span>
-        </button>
-        <button class="screen" data-note="「推荐」的照片保留原色。右上角可筛选收藏，或在当前分区撰写动态。">
-            <img src="lymma-community-dark.png" alt="Lymma 推荐 · 深色">
-            <span>推荐 · 深色</span>
-        </button>
-        <button class="screen" data-note="右上角打开设置。深色下徽章保持原色，形象窗口只保留标题和落地阴影。">
-            <img src="lymma-profile-dark.png" alt="Lymma 我的 · 深色">
-            <span>我的 · 深色</span>
-        </button>
+        <section class="pages" aria-label="五个主页的浅色与深色外观">
+            <button class="screen" data-note="今日消耗和周进度分开显示。日期与天气只读，右列留给角色。">
+                <img src="lymma-home-light.png" alt="Lymma 首页 · 浅色">
+                <span>首页 · 浅色</span>
+            </button>
+            <button class="screen" data-note="相机计次和手动记录共用操作栏。计划车位于标签栏上方。">
+                <img src="lymma-library.png" alt="Lymma 运动 · 浅色">
+                <span>运动 · 浅色</span>
+            </button>
+            <button class="screen" id="nutrition" data-note="今日摄入只统计已确认的餐食。饮水单列，排餐和采购在右上角。">
+                <img src="lymma-nutrition.png" alt="Lymma 饮食 · 浅色">
+                <span>饮食 · 浅色</span>
+            </button>
+            <button class="screen" data-note="「推荐」按预设顺序展示多种运动。点卡片读全文，爱心单独点赞。">
+                <img src="lymma-community.png" alt="Lymma 推荐 · 浅色">
+                <span>推荐 · 浅色</span>
+            </button>
+            <button class="screen" data-note="左侧预留桌宠位置，轻点右侧叠放的三枚徽章进入图鉴。训练记录从下方列表进入。">
+                <img src="lymma-profile.png" alt="Lymma 我的 · 浅色">
+                <span>我的 · 浅色</span>
+            </button>
+            <button class="screen" data-note="目标设置与可编辑的读数分开。日光黄只强调读数进度和主操作。">
+                <img src="lymma-home-dark.png" alt="Lymma 首页 · 深色">
+                <span>首页 · 深色</span>
+            </button>
+            <button class="screen" data-note="搜索框右侧打开周计划。点加号可将不同项目加入同一个计划车。">
+                <img src="lymma-library-dark.png" alt="Lymma 运动 · 深色">
+                <span>运动 · 深色</span>
+            </button>
+            <button class="screen" data-note="今日摄入只统计已确认的餐食。饮水单列，排餐和采购在右上角。">
+                <img src="lymma-nutrition-dark.png" alt="Lymma 饮食 · 深色">
+                <span>饮食 · 深色</span>
+            </button>
+            <button class="screen" data-note="「推荐」的照片保留原色。右上角可筛选收藏，或在当前分区撰写动态。">
+                <img src="lymma-community-dark.png" alt="Lymma 推荐 · 深色">
+                <span>推荐 · 深色</span>
+            </button>
+            <button class="screen" data-note="右上角打开设置。深色下徽章保持原色，形象窗口只保留标题和落地阴影。">
+                <img src="lymma-profile-dark.png" alt="Lymma 我的 · 深色">
+                <span>我的 · 深色</span>
+            </button>
+        </section>
+        <h2 id="training">运动与计次</h2>
         <button class="screen" data-note="选择跳绳、开合跳或高抬腿。徒手有氧也能在徒手分类中找到。">
             <img src="lymma-cardio.png" alt="Lymma 有氧筛选">
             <span>有氧筛选</span>
@@ -96,6 +109,56 @@
             <img src="lymma-review.png" alt="Lymma 核对次数">
             <span>核对次数</span>
         </button>
+        <h2 id="meals">记餐、排餐与采购</h2>
+        <button class="screen" data-note="用内置餐图体验核对流程。在手机上也可单拍或从相册选一张照片。">
+            <img src="lymma-food-photo.png" alt="Lymma 拍照记录 · 浅色">
+            <span>拍照记录 · 浅色</span>
+        </button>
+        <button class="screen" data-note="用内置餐图体验核对流程。在手机上也可单拍或从相册选一张照片。">
+            <img src="lymma-food-photo-dark.png" alt="Lymma 拍照记录 · 深色">
+            <span>拍照记录 · 深色</span>
+        </button>
+        <button class="screen" data-note="按食材原重和实际食用量换算。确认前可以修改份量或取消。">
+            <img src="lymma-food-review.png" alt="Lymma 餐食核对 · 浅色">
+            <span>餐食核对 · 浅色</span>
+        </button>
+        <button class="screen" data-note="按食材原重和实际食用量换算。确认前可以修改份量或取消。">
+            <img src="lymma-food-review-dark.png" alt="Lymma 餐食核对 · 深色">
+            <span>餐食核对 · 深色</span>
+        </button>
+        <button class="screen" data-note="按餐次、用时、厨具和排除项查找菜品。可按菜名或配料搜索。">
+            <img src="lymma-food-library.png" alt="Lymma 菜谱库 · 浅色">
+            <span>菜谱库 · 浅色</span>
+        </button>
+        <button class="screen" data-note="按餐次、用时、厨具和排除项查找菜品。可按菜名或配料搜索。">
+            <img src="lymma-food-library-dark.png" alt="Lymma 菜谱库 · 深色">
+            <span>菜谱库 · 深色</span>
+        </button>
+        <button class="screen" data-note="检查用时、营养估算、原料和做法。加入排餐与记入今天分开。">
+            <img src="lymma-food-recipe.png" alt="Lymma 菜谱详情 · 浅色">
+            <span>菜谱详情 · 浅色</span>
+        </button>
+        <button class="screen" data-note="检查用时、营养估算、原料和做法。加入排餐与记入今天分开。">
+            <img src="lymma-food-recipe-dark.png" alt="Lymma 菜谱详情 · 深色">
+            <span>菜谱详情 · 深色</span>
+        </button>
+        <button class="screen" data-note="晚餐选择两人份。可调整餐次、替换菜品、移除或撤销上次排餐。">
+            <img src="lymma-food-plan.png" alt="Lymma 一周排餐 · 浅色">
+            <span>一周排餐 · 浅色</span>
+        </button>
+        <button class="screen" data-note="晚餐选择两人份。可调整餐次、替换菜品、移除或撤销上次排餐。">
+            <img src="lymma-food-plan-dark.png" alt="Lymma 一周排餐 · 深色">
+            <span>一周排餐 · 深色</span>
+        </button>
+        <button class="screen" data-note="按生熟分别汇总一周排餐的用量。已备齐的食材可逐行勾选。">
+            <img src="lymma-food-basket.png" alt="Lymma 采购清单 · 浅色">
+            <span>采购清单 · 浅色</span>
+        </button>
+        <button class="screen" data-note="按生熟分别汇总一周排餐的用量。已备齐的食材可逐行勾选。">
+            <img src="lymma-food-basket-dark.png" alt="Lymma 采购清单 · 深色">
+            <span>采购清单 · 深色</span>
+        </button>
+        <h2 id="community">训练分享与圈子</h2>
         <button class="screen" data-note="读完窗边练背的故事，向下滚动到评论。底部操作栏支持写评论、点赞、定位评论和收藏。">
             <img src="lymma-post.png" alt="Lymma 训练分享详情 · 浅色">
             <span>帖子详情 · 浅色</span>
@@ -144,6 +207,7 @@
             <img src="lymma-circle-feed-dark.png" alt="Lymma 短跑圈训练分享 · 深色">
             <span>圈内分享 · 深色</span>
         </button>
+        <h2 id="badges">我的徽章</h2>
         <button class="screen" data-note="图鉴按固定顺序展示 12 枚运动徽章。点任一枚可放大查看。">
             <img src="lymma-badges.png" alt="Lymma 徽章库 · 浅色">
             <span>徽章库 · 浅色</span>
@@ -160,7 +224,8 @@
             <img src="lymma-badge-dark.png" alt="Lymma 单枚徽章 · 深色">
             <span>单枚徽章 · 深色</span>
         </button>
-        <button class="screen" id="settings" data-note="从「我的」右上角进入。按应用、功能、信息分组，点一行进入对应二级页。">
+        <h2 id="settings">设置</h2>
+        <button class="screen" data-note="从「我的」右上角进入。按应用、功能、信息分组，点一行进入对应二级页。">
             <img src="lymma-settings.png" alt="Lymma 设置 · 浅色">
             <span>设置 · 浅色</span>
         </button>
@@ -192,11 +257,11 @@
             <img src="lymma-settings-training-dark.png" alt="Lymma 训练与计次 · 深色">
             <span>训练与计次 · 深色</span>
         </button>
-        <button class="screen" data-note="默认份数作用于下一次进入饮食记录。大豆排除项仅在本次使用期间生效。">
+        <button class="screen" data-note="排餐与菜谱详情共用默认份数。排除项仅在本次使用期间生效。">
             <img src="lymma-settings-meals.png" alt="Lymma 饮食偏好 · 浅色">
             <span>饮食偏好 · 浅色</span>
         </button>
-        <button class="screen" data-note="默认份数作用于下一次进入饮食记录。大豆排除项仅在本次使用期间生效。">
+        <button class="screen" data-note="排餐与菜谱详情共用默认份数。排除项仅在本次使用期间生效。">
             <img src="lymma-settings-meals-dark.png" alt="Lymma 饮食偏好 · 深色">
             <span>饮食偏好 · 深色</span>
         </button>

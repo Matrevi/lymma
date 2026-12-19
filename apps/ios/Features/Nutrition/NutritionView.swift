@@ -284,18 +284,31 @@ private struct IntakeSummary: View {
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize = 44.0
     @Environment(\.dynamicTypeSize) private var size
 
+    private var energyReading: some View {
+        let target = goal.map { "/" + String($0) } ?? ""
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(total.energy).font(.system(size: numberSize, weight: .heavy, design: .rounded))
+                if goal != nil { Text(target).font(.title2.bold()) }
+                Text("大卡").font(.headline)
+            }
+            .fixedSize()
+            // 宽度不足时一起缩放，避免三个标签各自省略数字。
+            Text(verbatim: total.energy + target + " 大卡")
+                .font(.system(.title, design: .rounded, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.28)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: edit) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(total.energy).font(.system(size: numberSize, weight: .heavy, design: .rounded))
-                    if let goal { Text("/" + String(goal)).font(.title2.bold()) }
-                    Text("大卡").font(.headline)
+                    energyReading
                     Spacer(minLength: 4)
-                    Image(systemName: "slider.horizontal.3").font(.body)
+                    Image(systemName: "slider.horizontal.3").font(.body).fixedSize()
                 }
                 .contentShape(Rectangle())
-                .lineLimit(1).minimumScaleFactor(0.58)
                 .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
