@@ -5,6 +5,7 @@ struct MochiViewer: View {
     let isCurrent: Bool
     var input: MochiRoomMoment?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.timeZone) private var timeZone
     @State private var yaw: Float = 0
 
     var body: some View {
@@ -12,28 +13,23 @@ struct MochiViewer: View {
             let lens = RoomProjection(size: proxy.size)
             if isCurrent && phase == .active {
                 TimelineView(.everyMinute) { context in
-                    let moment = MochiRoomMoment.current(at: context.date, input: input)
+                    let moment = MochiRoomMoment.current(at: context.date, input: input, timeZone: timeZone)
                     LiveRoom(moment: moment, lens: lens, yaw: $yaw)
-                        .id(moment)
+                        .id(input)
                 }
             } else if isCurrent && phase == .inactive {
-                let moment = MochiRoomMoment.current(at: .now, input: input)
+                let moment = MochiRoomMoment.current(at: .now, input: input, timeZone: timeZone)
                 RoomCharacter(room: nil, lens: lens, moment: moment, yaw: yaw)
                     .background {
-                        Image(uiImage: moment.backdrop ?? UIImage())
-                            .resizable().frame(width: lens.background.width, height: lens.background.height)
+                        if let image = moment.backdrop {
+                            RoomBackdrop(sky: moment.sky, lens: lens, image: image)
+                        }
                     }
                     .clipped()
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }
         }
-    }
-}
-
-extension MochiRoomMoment {
-    var backdrop: UIImage? {
-        UIImage(named: "lymma-mochi-room-" + light.rawValue + ".jpg")
     }
 }
 
@@ -51,9 +47,7 @@ private struct LiveRoom: View {
     var body: some View {
         ZStack {
             if let backdrop {
-                Image(uiImage: backdrop).resizable()
-                    .frame(width: lens.background.width, height: lens.background.height)
-                    .allowsHitTesting(false)
+                RoomBackdrop(sky: moment.sky, lens: lens, image: backdrop)
             }
             RoomCharacter(room: room, lens: lens, moment: moment, yaw: yaw)
                 .allowsHitTesting(false)
@@ -87,6 +81,7 @@ private struct LiveRoom: View {
         .overlay {
             if let room { RoomClock(room: room, reduced: reduced).allowsHitTesting(false) }
         }
+        .onChange(of: moment.activity) { _, activity in room?.choose(activity) }
         .onChange(of: reduced) { _, _ in room?.preferences(reduced: reduced, voiceOver: voiceOver) }
         .onChange(of: voiceOver) { _, _ in room?.preferences(reduced: reduced, voiceOver: voiceOver) }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
@@ -138,7 +133,6 @@ struct RoomCharacter: View {
         let skip = room?.skip
         let lift = (skip?.lift ?? 0) * frame.height + (room?.lift ?? 0) * lens.side
         let chair = pose == .esports
-        let shade = moment.light == .night ? -0.14 : moment.light == .sunset ? -0.04 : 0
         ZStack {
             if pose != .sleep {
                 Ellipse()
@@ -150,7 +144,7 @@ struct RoomCharacter: View {
             ZStack {
                 if let skip, !skip.inFront { SkippingRope(cycle: skip) }
                 MochiPicture(frame: pose, expression: room?.figure.expression)
-                    .brightness(shade)
+                    .brightness(moment.sky.shade)
                     .shadow(color: .black.opacity(0.24), radius: 0.026 * frame.height, y: 0.016 * frame.height)
                 if let skip, skip.inFront { SkippingRope(cycle: skip) }
             }

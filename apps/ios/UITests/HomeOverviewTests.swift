@@ -151,7 +151,7 @@ final class HomeOverviewUITests: XCTestCase {
     }
 
     @MainActor func testRoomActivitiesAndQuietSleep() {
-        let app = launch(hour: 6)
+        let app = launch(hour: 23)
         let room = app.descendants(matching: .any)["homeMochi"].firstMatch
         func check(_ value: String, _ name: String) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: room)

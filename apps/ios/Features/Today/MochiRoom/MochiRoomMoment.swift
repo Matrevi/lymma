@@ -16,12 +16,22 @@ enum RoomActivity: String, CaseIterable {
 
 /// 后端可以直接提供一组灯光和活动。时间表仅供无派发时的本地演示。
 struct MochiRoomMoment: Hashable {
-    let light: RoomLight
+    let sky: RoomSunlight
     let activity: RoomActivity
 
-    static func resolve(hour: Int, input: Self? = nil) -> Self {
-        if let input { return input }
-        let light: RoomLight = (7...16).contains(hour) ? .day : (17...19).contains(hour) ? .sunset : .night
+    init(light: RoomLight, activity: RoomActivity) {
+        self.init(sky: RoomSunlight(base: light), activity: activity)
+    }
+
+    init(sky: RoomSunlight, activity: RoomActivity) {
+        self.sky = sky
+        self.activity = activity
+    }
+
+    static func local(at date: Date, timeZone: TimeZone) -> Self {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let hour = calendar.component(.hour, from: date)
         let activity: RoomActivity = switch hour {
         case 7: .stretch
         case 8...11, 14...16: .mat
@@ -30,19 +40,24 @@ struct MochiRoomMoment: Hashable {
         case 19...20: .window
         default: .sleep
         }
-        return Self(light: light, activity: activity)
+        let day = RoomSolarDay(date: date, timeZone: timeZone)
+        return Self(sky: day.lighting(at: date), activity: activity)
     }
 
-    static func current(at date: Date, input: Self?) -> Self {
-        var hour = Calendar.current.component(.hour, from: date)
+    static func current(at date: Date, input: Self?, timeZone: TimeZone = .current) -> Self {
+        if let input { return input }
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-test-journal"), let index = args.firstIndex(of: "-mochi-room-hour"),
-           args.indices.contains(index + 1), let testHour = Int(args[index + 1]), (0...23).contains(testHour) {
-            hour = testHour
+           args.indices.contains(index + 1), let testHour = Int(args[index + 1]), (0...23).contains(testHour),
+           let zone = TimeZone(identifier: "Asia/Shanghai") {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let components = DateComponents(year: 2026, month: 3, day: 20, hour: testHour)
+            if let sample = calendar.date(from: components) { return local(at: sample, timeZone: zone) }
         }
         #endif
-        return resolve(hour: hour, input: input)
+        return local(at: date, timeZone: timeZone)
     }
 }
 
@@ -55,7 +70,7 @@ struct RoomProjection: Equatable {
     init(size: CGSize) {
         self.size = size
         side = max(size.width, size.height / 1.3, 1)
-        standing = min(size.height * 0.475, side * 0.54)
+        standing = min(size.height * 0.41, side * 0.455)
     }
 
     func point(_ unit: CGPoint) -> CGPoint {

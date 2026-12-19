@@ -9,8 +9,7 @@ extension RoomActivity {
         case .sleep: CGPoint(x: 0.251, y: 0.674)
         case .game: CGPoint(x: 0.326, y: 0.913)
         case .window: CGPoint(x: 0.410, y: 0.646)
-        case .weights: CGPoint(x: 0.513, y: 0.819)
-        case .mat, .skip, .stretch: CGPoint(x: 0.479, y: 0.819)
+        case .mat, .skip, .stretch, .weights: CGPoint(x: 0.479, y: 0.819)
         }
     }
 

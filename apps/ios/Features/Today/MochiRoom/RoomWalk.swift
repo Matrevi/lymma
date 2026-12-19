@@ -8,7 +8,10 @@ struct RoomWalk {
     let startLift: CGFloat
     let endLift: CGFloat
 
-    init(from start: CGPoint, lift: CGFloat, to target: RoomActivity) {
+    private let startPhase: CGFloat
+    private let cycles: CGFloat
+
+    init(from start: CGPoint, lift: CGFloat, to target: RoomActivity, phase: CGFloat = 0) {
         let end = target.anchor
         var route = [start]
         // 桌前沿挡住直接去床的路线。用同一个通道进出，途中改道也从当前位置接续。
@@ -31,8 +34,13 @@ struct RoomWalk {
         }
         points = stops
         lengths = distances
-        duration = 0.28 + 2.05 * (distances.last ?? 0)
-        startLift = lift
+        let length = distances.last ?? 0
+        duration = 0.28 + 2.15 * length
+        startPhase = phase
+        // 全周期走两步，收步落在半周期边界。重定向时扣除上次已包含在离地高度中的抬脚量。
+        let desired = max(phase == 0 ? 1 : 0.5, length / 0.235)
+        cycles = ((phase + desired) * 2).rounded() / 2 - phase
+        startLift = lift - Self.bob(phase)
         endLift = target.bedHeight
     }
 
@@ -45,10 +53,21 @@ struct RoomWalk {
         return CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
     }
 
-    func sample(time: Double) -> (ground: CGPoint, lift: CGFloat, pose: MochiFrame) {
+    private static func bob(_ phase: CGFloat) -> CGFloat {
+        0.007 * abs(sin(2 * .pi * phase))
+    }
+
+    func sample(time: Double) -> (ground: CGPoint, lift: CGFloat, pose: MochiFrame, phase: CGFloat) {
         let t = min(1, max(0, time / duration))
         let length = lengths.last ?? 0
-        let distance = length * (t * t * (3 - 2 * t))
+        // 起步与刹停各占 15%，中途匀速。用累计地面路程驱动步相，绕角不重新起步。
+        let ramp = 0.15
+        let fraction: Double
+        if t < ramp { fraction = t * t / (2 * ramp) }
+        else if t > 1 - ramp { fraction = 1 - ramp - (1 - t) * (1 - t) / (2 * ramp) }
+        else { fraction = t - ramp / 2 }
+        let progress = fraction / (1 - ramp)
+        let distance = length * progress
         // 在桌角前后取对称采样。直线段保持原速，拐弯时沿小圆角过渡。
         let radius = min(0.045, distance, length - distance)
         let center = position(at: distance)
@@ -57,28 +76,19 @@ struct RoomWalk {
         let from = radius > 0 ? a : position(at: distance - 0.026)
         let to = radius > 0 ? b : position(at: distance + 0.026)
         let dx = to.x - from.x, dy = to.y - from.y
-        let left = dx < 0, away = dy < 0
-        let steps = max(1, (length / 0.24).rounded())
-        let phase = sin(2 * .pi * steps * distance / max(0.001, length))
-        let pose: MochiFrame
-        if abs(dy) > abs(dx) * 0.37 {
-            if abs(dx) < abs(dy) * 0.2 {
-                pose = away ? .back : .front
-            } else {
-                pose = away ? (left ? .left135 : .right135) : (left ? .left45 : .right45)
-            }
-        } else if abs(phase) < 0.4 {
-            pose = left ? .left : .right
-        } else if phase > 0 {
-            pose = left ? .stepLeft : .stepRight
-        } else {
-            pose = left ? .strideLeft : .strideRight
-        }
+        // 朝向介于地面航向和屏幕投影之间，斜走到床边时仍能看到近侧的腿。
+        let yaw = Float(atan2(dx, 1.5 * dy))
+        let phase = startPhase + cycles * progress
+        let pose = MochiFrame.walk(yaw: yaw, swing: sin(2 * .pi * phase))
 
         // 台阶高度与抬脚独立，接触影、遮挡和角色比例始终使用地面投影。
-        let descend = max(0, 1 - t * 4)
-        let ascend = max(0, 1 - (1 - t) * 4)
-        let lift = startLift * descend + endLift * ascend + 0.009 * abs(phase)
-        return (p, lift, pose)
+        func ease(_ time: Double) -> CGFloat {
+            let u = min(1, max(0, time))
+            return u * u * (3 - 2 * u)
+        }
+        let descend = 1 - ease(time / 0.26)
+        let ascend = 1 - ease((duration - time) / 0.26)
+        let lift = startLift * descend + endLift * ascend + Self.bob(phase)
+        return (p, lift, pose, phase)
     }
 }

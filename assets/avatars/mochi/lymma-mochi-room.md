@@ -12,18 +12,18 @@
 
 ## 首页实测图
 
-[小屋全景](frames/mochi-room-overview.png) · [坐姿与键鼠位置](frames/mochi-room-seated.png) · [经过显示器后方](frames/mochi-room-behind-desk.png) · [夜间活动实录](../../previews/lymma-iphone/lymma-mochi-room-walk.mp4)
+[小屋全景](frames/mochi-room-overview.png) · [坐姿与键鼠位置](frames/mochi-room-seated.png) · [经过显示器后方](frames/mochi-room-behind-desk.png) · [窗外日照推演](../../previews/lymma-iphone/lymma-mochi-room-daylight.mp4) · [步态采样](../../previews/lymma-iphone/lymma-mochi-room-steps.mp4) · [夜间活动实录](../../previews/lymma-iphone/lymma-mochi-room-walk.mp4)
 
-以下为 iPhone 17 模拟器截图，1206 × 2622 像素。用隔离日记和合成数据运行，关闭访客提示后指定小屋时段。可在[离线评审页](../../previews/lymma-iphone/index.html#mochi-room)放大查看。评审图片留在素材目录，不进入应用包。
+以下为 iPhone 17 模拟器截图，1206 × 2622 像素。用隔离日记和合成数据运行，通过测试入口登录，指定小屋时段。小屋时钟单独固定为 2026 年 3 月 20 日，时区 Asia/Shanghai。日照推演、步态采样来自 SwiftUI 逐帧渲染，夜间实录来自模拟器录屏。可在[离线评审页](../../previews/lymma-iphone/index.html#mochi-room)放大查看。评审图片留在素材目录，不进入应用包。
 
 | 模拟时段 | 实测截图 | 复核重点 |
 | --- | --- | --- |
-| 06 时 | [睡眠](../../previews/lymma-iphone/lymma-mochi-room-sleep.jpg) | 头靠枕头，月亮、星星与床头灯，深色外观 |
+| 23 时 | [睡眠](../../previews/lymma-iphone/lymma-mochi-room-sleep.jpg) | 头靠枕头，月亮、星星与床头灯，深色外观 |
 | 07 时 | [伸展](../../previews/lymma-iphone/lymma-mochi-room-morning.jpg) | 手臂和双耳完整，日光与浅色外观 |
-| 10 时 | [垫上](../../previews/lymma-iphone/lymma-mochi-room-mat.jpg) | 站姿占窗口约 47.5%，脚下有阴影 |
+| 10 时 | [垫上](../../previews/lymma-iphone/lymma-mochi-room-mat.jpg) | 站姿占窗口约 41%，脚下有阴影 |
 | 12 时 | [电脑前](../../previews/lymma-iphone/lymma-mochi-room-game.jpg) | 同一间小屋内背对镜头坐下，屏幕准星和双风扇主机可见 |
 | 18 时 | [哑铃](../../previews/lymma-iphone/lymma-mochi-room-weights.jpg) | 两侧手持器材，背景为晚霞 |
-| 19 时 | [望窗](../../previews/lymma-iphone/lymma-mochi-room-window.jpg) | 角色面向窗户，窗外保留晚霞 |
+| 19 时 | [望窗](../../previews/lymma-iphone/lymma-mochi-room-window.jpg) | 角色面向窗户，窗外已入夜 |
 | 手动 | [跳绳](../../previews/lymma-iphone/lymma-mochi-room-skip.jpg) | 点跑步机旁柜面绳圈，绳索绕过头顶与双脚 |
 
 ## 文件与光照
@@ -35,8 +35,10 @@
 | [晚霞](../../../apps/ios/Resources/lymma-mochi-room-sunset.jpg) | 427,878 | 暖色斜光 |
 | [夜色](../../../apps/ios/Resources/lymma-mochi-room-night.jpg) | 390,922 | 月光与床头灯 |
 | [家具深度](../../../apps/ios/Resources/lymma-mochi-room-depth.png) | 80,121 | 三个时段共用，遮挡与点按逐像素读取 |
+| [窗外天空](../../../apps/ios/Resources/lymma-mochi-room-sky.png) | 8,443 | 与家具深度同机位，裁切太阳和光晕 |
+| [时区代表点](../../../apps/ios/Resources/lymma-mochi-zones.tsv) | 14,853 | 从 IANA tzdb 2026f 的公共领域 zone.tab 提取 418 条记录 |
 
-背景与深度图合计 1,345,724 字节。手机用 SwiftUI 合成图片，无房间或人物网格。只在离线制作时使用 Blender，Cycles 18 采样、降噪、AgX 与 Medium High Contrast，导出质量 95 的 1536 × 1536 JPEG。母版共 911 个对象，嵌入的[图标](../../lymma-logo-icon-dark.png)和[显示器贴图](mochi-arena.png)均已和源文件逐字节核对。更换标志时先更新根目录的源图，再在母版重新载入、打包，一次导出三个时段。屏幕是自制的射击游戏静帧，灯光和反射随小屋光照变化，App 不播放闪光特效。保留[首版小屋](lymma-mochi-room-v1.blend)、[移动端网格](lymma-mochi-room-v1.usdz)、[旧电竞房母版](lymma-mochi-arcade.blend)和[旧截图](frames/mochi-room-before.png)供对照。
+背景、深度、天空及代表点合计 1,369,020 字节。手机用 SwiftUI 合成图片，无房间或人物网格。只在离线制作时使用 Blender，Cycles 18 采样、降噪、AgX 与 Medium High Contrast，导出质量 95 的 1536 × 1536 JPEG。母版共 911 个对象，嵌入的[图标](../../lymma-logo-icon-dark.png)和[显示器贴图](mochi-arena.png)均已和源文件逐字节核对。更换标志时先更新根目录的源图，再在母版重新载入、打包，一次导出三个时段。屏幕是自制的射击游戏静帧，灯光和反射随小屋光照变化，App 不播放闪光特效。保留[首版小屋](lymma-mochi-room-v1.blend)、[移动端网格](lymma-mochi-room-v1.usdz)、[旧电竞房母版](lymma-mochi-arcade.blend)和[旧截图](frames/mochi-room-before.png)供对照。
 
 ## 摆放与通道
 
@@ -49,6 +51,12 @@
 3. [走路](../../../apps/ios/Features/Today/MochiRoom/RoomWalk.swift)的路线经过桌角两侧的过道。按地面纵坐标 y 计算站姿相对垫上的比例 `1 / (1 + 2.65 × (0.819 − y))`，限制在 0.64–1.04。床边约为 72.2%。抬脚、床高、跳绳与呼吸只改变离地高度。坐姿以脚轮、桌面与屏幕中心校准，睡姿以床面和枕头校准。
 4. [表演与场景](../../../apps/ios/Features/Today/MochiRoom/MochiViewer.swift)共用[深度图](../../../apps/ios/Features/Today/MochiRoom/RoomDepth.swift)。人物和阴影在桌后被近处家具挡住，走到前面又能挡住桌沿。跳绳的握柄包含在人物帧中，绳弧在身前和身后交替绘制。减弱动态后直接就位。
 5. 跑步机、龙门架、卧推凳和哑铃架共用力量练习区域，点击这组设备时墨驰举哑铃。布景不生成训练记录。
+
+## 窗外光照
+
+保持小屋第 1 帧的机位与遮挡。关闭灯光，世界背景设为黑色。给 Sky 赋白色自发光，Cloud 前缀的云层亮度设为 0.19，其余物体使用黑色自发光。按下文深度图的 Raw 设置单独渲染 1024 × 1024 的灰度遮罩。相机、窗框、树丛或云朵变化后重新导出，核对光晕不穿墙。在 [RoomBackdrop](../../../apps/ios/Features/Today/MochiRoom/RoomBackdrop.swift) 内按亮度转为透明度，只遮罩太阳和光晕。
+
+[日照计算](../../../apps/ios/Features/Today/MochiRoom/RoomSolar.swift)参考 [NOAA 的太阳位置公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF)。更新代表点时，从 [IANA zone.tab](https://data.iana.org/time-zones/tzdb/zone.tab) 取第 3 列标识符及第 2 列带符号的纬度、经度，将度分秒换成十进制度，保留五位小数，按标识符排序，以制表符分隔。时区规则由系统处理，表中不保存时差。窗外只表达大致日照，不代表精确位置。
 
 ## 重新导出深度图
 
