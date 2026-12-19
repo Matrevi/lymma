@@ -62,7 +62,9 @@
 - 为保留本机签名设置与手表方案，`make ci BASE=origin/main` 指向使用仓库工程文件的临时副本。对照手机目录及 iPhone 配置后启动。iPhone 17 Pro Max 模拟器 24 项单测和 27 项界面测试通过。完整回归开始后，手机源码仅改动上述读数布局。
 - 同轮共享包 4 项测试、Watch 2 项单测与 1 项界面测试、双端通用构建和 2 项夹具联测通过。E 要求配对手机与手表真机人工验收，未满足，命令退出 2。没有将模拟器结果当作真机验收。
 - 大字修正后对最新代码重跑 `PhoneTests` 24 项和 `NutritionUITests` 5 项均通过。另在普通深色外观复测饮水与目标，截图显示正常。已再次签名并校验真机包，在 iPhone 17e 模拟器以隔离日记安装并启动五栏版。
-- 本轮最终签名包构建后，`xcrun devicectl list devices` 与 `xcrun xcdevice list` 显示 iPhone 15 Pro Max 已配对但离线。未在真机上替换此前的社群版。仅在本机生成 `build/iphone-frontend/five-tabs/install-lymma.command`，校验签名、构建摘要与设备离线保护通过。未实测真机相机授权、拍摄和相册选图、iOS 18、VoiceOver、降低透明度及双端配对。
+- 首次安装时 iPhone 15 Pro Max 离线。本机安装入口已通过签名、构建摘要与设备离线保护检查，未纳入仓库。
+- 2026-12-19，iPhone 15 Pro Max 通过 USB 重新连接。核对 `43c53e3` 对应的五栏版签名包后，使用 `xcrun devicectl device install app` 原位更新，未执行卸载。用 `device process launch` 启动，核对安装包标识与目标设备一致，`device info processes` 在启动后 4 秒和 21 秒均查到同一进程。
+- 本次真机验证覆盖安装和启动。相机授权、拍摄、相册选图、iOS 18、VoiceOver、降低透明度及双端配对仍待实测。
 
 ### 第一阶段设计稿
 
