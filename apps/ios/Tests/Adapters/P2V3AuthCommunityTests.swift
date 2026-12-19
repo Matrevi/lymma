@@ -70,6 +70,9 @@ private actor ToggleableCommunityTransport: CommunityRemoteTransport {
     var isOnline = false
     var createdOperationIDs: [String] = []
     var remotePosts: [CommunityPostRecord] = []
+    var followedHistory: [(String, Bool)] = []
+    var circleHistory: [(CommunityCircleID, Bool)] = []
+    var reportCount = 0
 
     func setOnline(_ online: Bool) {
         isOnline = online
@@ -162,6 +165,33 @@ private actor ToggleableCommunityTransport: CommunityRemoteTransport {
 
     func setBlock(targetUserID: String, blocked: Bool) async throws {
         guard isOnline else { throw OfflineStubError() }
+    }
+
+    func setFollow(authorID: String, following: Bool) async throws {
+        guard isOnline else { throw OfflineStubError() }
+        followedHistory.append((authorID, following))
+    }
+
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws {
+        guard isOnline else { throw OfflineStubError() }
+        circleHistory.append((circleID, joined))
+    }
+
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws -> CommunityReportReceipt {
+        guard isOnline else { throw OfflineStubError() }
+        reportCount += 1
+        return CommunityReportReceipt(
+            id: "remote-rpt-\(reportCount)",
+            targetType: targetType,
+            targetID: targetID,
+            reason: reason,
+            createdAt: Date(),
+            isPendingSync: false
+        )
     }
 }
 
@@ -258,10 +288,28 @@ struct P2V3AuthCommunityTests {
         #expect(flush.remainingCount == 0)
         #expect(await transport.createdOperationIDs == [queuedPost.operationID ?? ""])
 
-        // 屏蔽作者后立即隐藏其动态
+        // 屏蔽作者后立即隐藏其动态并自动取消关注
+        try await community.setFollow(authorID: "usr-1", following: true)
+        #expect(try await community.followedAuthorIDs().contains("usr-1"))
         try await community.blockUser("usr-1")
+        #expect(try await !community.followedAuthorIDs().contains("usr-1"))
         let afterBlock = try await community.listPosts(scope: .recommended)
         #expect(afterBlock.items.allSatisfy { $0.authorID != "usr-1" })
+
+        // 离线加入圈子、关注作者、提交举报，恢复在线后批量重放
+        await transport.setOnline(false)
+        try await community.setFollow(authorID: "usr-2", following: true)
+        try await community.setCircleJoined(.strength, joined: true)
+        let pendingReport = try await community.submitReport(targetType: .post, targetID: "post-1", reason: "测试举报")
+        #expect(pendingReport.isPendingSync == true)
+        #expect(try await community.joinedCircleIDs().contains(.strength))
+        #expect(try await community.pendingOutbox().count == 3)
+
+        await transport.setOnline(true)
+        let socialFlush = try await community.flushOutbox()
+        #expect(socialFlush.flushedCount == 3)
+        #expect(socialFlush.remainingCount == 0)
+        #expect(await transport.reportCount == 1)
     }
 
     @Test("好友申请红点清除、拒绝与同意建会话以及 5 类富媒体消息")
@@ -438,5 +486,21 @@ struct P2V3AuthCommunityTests {
         #expect(recordedChat.count == 2)
         #expect(recordedChat[0].url?.path == "/v1/conversations/conv_1/messages")
         #expect(recordedChat[1].url?.path == "/v1/conversations/conv_1/mark-read")
+
+        // 3. 社群关注、圈子与举报传输层校验
+        let reportJSON = #"{"id":"rpt_88","accepted":true,"createdAt":"2026-12-19T12:10:00.000000Z"}"#
+        let socialExec = RecordingExecutor(responses: [(200, "{}"), (200, "{}"), (201, reportJSON)])
+        let socialTransport = URLSessionCommunityTransport(
+            baseURL: baseURL,
+            tokenProvider: { "lym_at_test_token" },
+            executor: socialExec
+        )
+        try await socialTransport.setFollow(authorID: "usr_2", following: true)
+        try await socialTransport.setCircleJoined(.running, joined: true)
+        let receipt = try await socialTransport.submitReport(targetType: .post, targetID: "post_99", reason: "广告")
+        #expect(receipt.id == "rpt_88")
+        #expect(receipt.isPendingSync == false)
+        let socialReqs = await socialExec.requests
+        #expect(socialReqs.map { $0.url?.path } == ["/v1/follows/usr_2", "/v1/circles/running/join", "/v1/reports"])
     }
 }

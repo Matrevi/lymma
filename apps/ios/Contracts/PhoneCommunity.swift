@@ -112,6 +112,23 @@ struct CommunityCommentRecord: Identifiable, Sendable, Codable, Equatable {
     let createdAt: Date
 }
 
+/// 举报目标类型（与 `services/community` `/v1/reports` 对齐）。
+enum CommunityReportTargetType: String, Codable, Sendable, Equatable {
+    case post
+    case comment
+    case user
+}
+
+/// 举报受理回执（支持离线入队待补传）。
+struct CommunityReportReceipt: Identifiable, Sendable, Codable, Equatable {
+    let id: String
+    let targetType: CommunityReportTargetType
+    let targetID: String
+    let reason: String
+    let createdAt: Date
+    let isPendingSync: Bool
+}
+
 /// 离线待发队列单条任务（支持联网后按 `operationID` 幂等补传及离线撤回）。
 struct CommunityOutboxOperation: Identifiable, Sendable, Codable, Equatable {
     enum Kind: String, Codable, Sendable, Equatable {
@@ -121,6 +138,9 @@ struct CommunityOutboxOperation: Identifiable, Sendable, Codable, Equatable {
         case setLike
         case setBookmark
         case addComment
+        case setFollow
+        case setCircleJoined
+        case submitReport
     }
 
     let id: String
@@ -134,7 +154,44 @@ struct CommunityOutboxOperation: Identifiable, Sendable, Codable, Equatable {
     let topics: [String]
     let mediaIDs: [String]
     let flagValue: Bool?
+    let targetUserID: String?
+    let reportTargetType: CommunityReportTargetType?
+    let reportTargetID: String?
     let createdAt: Date
+
+    init(
+        id: String,
+        operationID: String,
+        kind: Kind,
+        postID: String? = nil,
+        title: String? = nil,
+        text: String? = nil,
+        visibility: CommunityPostVisibility? = nil,
+        circleID: CommunityCircleID? = nil,
+        topics: [String] = [],
+        mediaIDs: [String] = [],
+        flagValue: Bool? = nil,
+        targetUserID: String? = nil,
+        reportTargetType: CommunityReportTargetType? = nil,
+        reportTargetID: String? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.operationID = operationID
+        self.kind = kind
+        self.postID = postID
+        self.title = title
+        self.text = text
+        self.visibility = visibility
+        self.circleID = circleID
+        self.topics = topics
+        self.mediaIDs = mediaIDs
+        self.flagValue = flagValue
+        self.targetUserID = targetUserID
+        self.reportTargetType = reportTargetType
+        self.reportTargetID = reportTargetID
+        self.createdAt = createdAt
+    }
 }
 
 /// 分页动态结果。
@@ -186,6 +243,16 @@ protocol PhoneCommunityService: Sendable {
     func blockUser(_ targetUserID: String) async throws(TrainingFailure)
     func unblockUser(_ targetUserID: String) async throws(TrainingFailure)
     func blockedUserIDs() async throws(TrainingFailure) -> Set<String>
+    func setFollow(authorID: String, following: Bool) async throws(TrainingFailure)
+    func followedAuthorIDs() async throws(TrainingFailure) -> Set<String>
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws(TrainingFailure)
+    func joinedCircleIDs() async throws(TrainingFailure) -> Set<CommunityCircleID>
+    @discardableResult
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws(TrainingFailure) -> CommunityReportReceipt
     func pendingOutbox() async throws(TrainingFailure) -> [CommunityOutboxOperation]
     @discardableResult
     func flushOutbox() async throws(TrainingFailure) -> CommunityOutboxFlushResult

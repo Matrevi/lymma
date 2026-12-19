@@ -171,6 +171,11 @@ struct URLSessionCommunityTransport: CommunityRemoteTransport {
         let mediaId: String
     }
 
+    private struct WireReportReceipt: Decodable {
+        let id: String
+        let createdAt: String
+    }
+
     let baseURL: URL
     let tokenProvider: BearerTokenProvider
     let executor: any CommunityHTTPExecutor
@@ -320,6 +325,56 @@ struct URLSessionCommunityTransport: CommunityRemoteTransport {
             path: "v1/blocks/\(targetUserID)",
             method: blocked ? "POST" : "DELETE",
             bearerToken: await tokenProvider()
+        )
+    }
+
+    func setFollow(authorID: String, following: Bool) async throws {
+        _ = try await CommunityWireCodec.sendJSON(
+            executor: executor,
+            baseURL: baseURL,
+            path: "v1/follows/\(authorID)",
+            method: following ? "POST" : "DELETE",
+            bearerToken: await tokenProvider()
+        )
+    }
+
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws {
+        _ = try await CommunityWireCodec.sendJSON(
+            executor: executor,
+            baseURL: baseURL,
+            path: "v1/circles/\(circleID.rawValue)/join",
+            method: joined ? "POST" : "DELETE",
+            bearerToken: await tokenProvider()
+        )
+    }
+
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws -> CommunityReportReceipt {
+        let data = try await CommunityWireCodec.sendJSON(
+            executor: executor,
+            baseURL: baseURL,
+            path: "v1/reports",
+            method: "POST",
+            body: [
+                "targetType": targetType.rawValue,
+                "targetId": targetID,
+                "reason": reason,
+            ],
+            bearerToken: await tokenProvider()
+        )
+        guard let wire = try? JSONDecoder().decode(WireReportReceipt.self, from: data) else {
+            throw CommunityTransportError.decodingFailed
+        }
+        return CommunityReportReceipt(
+            id: wire.id,
+            targetType: targetType,
+            targetID: targetID,
+            reason: reason,
+            createdAt: CommunityWireCodec.parseDate(wire.createdAt),
+            isPendingSync: false
         )
     }
 

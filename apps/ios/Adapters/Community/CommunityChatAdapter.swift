@@ -117,10 +117,10 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
     func respondFriendRequest(id: String, accept: Bool) async throws(TrainingFailure) -> ChatConversationRecord? {
         var storage = try read()
         guard let index = storage.requests.firstIndex(where: { $0.id == id }) else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
         guard storage.requests[index].status == .pending else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
 
         if let remoteConv = try? await transport.respondFriendRequest(id: id, accept: accept) {
@@ -194,7 +194,7 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
         }
         let storage = try read()
         guard let conv = storage.conversations.first(where: { $0.id == conversationID }) else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
         return conv.messages
     }
@@ -208,7 +208,7 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
         try validate(payload)
         var storage = try read()
         guard let index = storage.conversations.firstIndex(where: { $0.id == conversationID }) else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
 
         if let remote = try? await transport.sendMessage(conversationID: conversationID, payload: payload) {
@@ -236,7 +236,7 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
     func markConversationRead(conversationID: String) async throws(TrainingFailure) {
         var storage = try read()
         guard let index = storage.conversations.firstIndex(where: { $0.id == conversationID }) else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
         storage.conversations[index].unreadCount = 0
         try write(storage)
@@ -249,23 +249,23 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
         switch payload {
         case .text(let text):
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw TrainingFailure(.invalidInput)
+                throw .invalidInput
             }
         case .image(let mediaID, _):
             guard !mediaID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw TrainingFailure(.invalidInput)
+                throw .invalidInput
             }
         case .video(let mediaID, _, let duration):
             guard !mediaID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, duration > 0 else {
-                throw TrainingFailure(.invalidInput)
+                throw .invalidInput
             }
         case .voice(let seconds, _):
             guard (1 ... 300).contains(seconds) else {
-                throw TrainingFailure(.invalidInput)
+                throw .invalidInput
             }
         case .location(let place):
             guard !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw TrainingFailure(.invalidInput)
+                throw .invalidInput
             }
         }
     }
@@ -280,7 +280,7 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode(Storage.self, from: data)
         } catch {
-            throw TrainingFailure(.storageFailed)
+            throw .damagedStore
         }
     }
 
@@ -297,7 +297,7 @@ actor CommunityChatAdapter: PhoneCommunityChatService {
             var mutableFile = file
             try? mutableFile.setResourceValues(values)
         } catch {
-            throw TrainingFailure(.storageFailed)
+            throw .saveFailed
         }
     }
 }

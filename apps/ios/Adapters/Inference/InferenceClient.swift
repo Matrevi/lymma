@@ -704,7 +704,7 @@ actor InferenceClient: PhoneInferenceClient {
             var mutableURL = consentFile
             try? mutableURL.setResourceValues(values)
         } catch {
-            throw TrainingFailure(.storageFailed)
+            throw .saveFailed
         }
     }
 }

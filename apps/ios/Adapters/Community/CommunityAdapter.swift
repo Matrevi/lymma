@@ -26,6 +26,13 @@ protocol CommunityRemoteTransport: Sendable {
     func setBookmark(postID: String, bookmarked: Bool) async throws
     func addComment(postID: String, text: String) async throws -> CommunityCommentRecord
     func setBlock(targetUserID: String, blocked: Bool) async throws
+    func setFollow(authorID: String, following: Bool) async throws
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws -> CommunityReportReceipt
 }
 
 /// 默认离线传输：主动抛出离线错误，使 `CommunityAdapter` 走本机草稿/待发队列与示例兜底。
@@ -62,6 +69,15 @@ struct OfflineCommunityTransport: CommunityRemoteTransport {
     func setBookmark(postID: String, bookmarked: Bool) async throws { throw OfflineError() }
     func addComment(postID: String, text: String) async throws -> CommunityCommentRecord { throw OfflineError() }
     func setBlock(targetUserID: String, blocked: Bool) async throws { throw OfflineError() }
+    func setFollow(authorID: String, following: Bool) async throws { throw OfflineError() }
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws { throw OfflineError() }
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws -> CommunityReportReceipt {
+        throw OfflineError()
+    }
 }
 
 /// 单账号隔离的本机社区适配器（草稿箱 + 离线待发队列 + 屏蔽隐藏 + 断网示例兜底）。
@@ -71,17 +87,42 @@ actor CommunityAdapter: PhoneCommunityService {
         var commentsByPost: [String: [CommunityCommentRecord]]
         var blockedUserIDs: Set<String>
         var deletedPostIDs: Set<String>
+        var followedAuthorIDs: Set<String>
+        var joinedCircleIDs: Set<CommunityCircleID>
+        var submittedReports: [CommunityReportReceipt]
+
+        enum CodingKeys: String, CodingKey {
+            case cachedPosts, commentsByPost, blockedUserIDs, deletedPostIDs
+            case followedAuthorIDs, joinedCircleIDs, submittedReports
+        }
 
         init(
             cachedPosts: [CommunityPostRecord] = [],
             commentsByPost: [String: [CommunityCommentRecord]] = [:],
             blockedUserIDs: Set<String> = [],
-            deletedPostIDs: Set<String> = []
+            deletedPostIDs: Set<String> = [],
+            followedAuthorIDs: Set<String> = [],
+            joinedCircleIDs: Set<CommunityCircleID> = [],
+            submittedReports: [CommunityReportReceipt] = []
         ) {
             self.cachedPosts = cachedPosts
             self.commentsByPost = commentsByPost
             self.blockedUserIDs = blockedUserIDs
             self.deletedPostIDs = deletedPostIDs
+            self.followedAuthorIDs = followedAuthorIDs
+            self.joinedCircleIDs = joinedCircleIDs
+            self.submittedReports = submittedReports
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            cachedPosts = try container.decodeIfPresent([CommunityPostRecord].self, forKey: .cachedPosts) ?? []
+            commentsByPost = try container.decodeIfPresent([String: [CommunityCommentRecord]].self, forKey: .commentsByPost) ?? [:]
+            blockedUserIDs = try container.decodeIfPresent(Set<String>.self, forKey: .blockedUserIDs) ?? []
+            deletedPostIDs = try container.decodeIfPresent(Set<String>.self, forKey: .deletedPostIDs) ?? []
+            followedAuthorIDs = try container.decodeIfPresent(Set<String>.self, forKey: .followedAuthorIDs) ?? []
+            joinedCircleIDs = try container.decodeIfPresent(Set<CommunityCircleID>.self, forKey: .joinedCircleIDs) ?? []
+            submittedReports = try container.decodeIfPresent([CommunityReportReceipt].self, forKey: .submittedReports) ?? []
         }
     }
 
@@ -118,7 +159,7 @@ actor CommunityAdapter: PhoneCommunityService {
             do {
                 try FileManager.default.removeItem(at: draftFile)
             } catch {
-                throw TrainingFailure(.storageFailed)
+                throw .saveFailed
             }
         }
     }
@@ -187,10 +228,10 @@ actor CommunityAdapter: PhoneCommunityService {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty || !cleanText.isEmpty else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
         guard mediaIDs.count <= CommunityPostDraftRecord.maxPhotos else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
 
         let operationID = "op-\(UUID().uuidString.lowercased())"
@@ -274,7 +315,7 @@ actor CommunityAdapter: PhoneCommunityService {
             return nil
         }
         guard !state.cachedPosts[index].isSample else {
-            throw TrainingFailure(.invalidInput)
+            throw .invalidInput
         }
 
         if let pendingID = state.cachedPosts[index].pendingOutboxID {
@@ -453,7 +494,7 @@ actor CommunityAdapter: PhoneCommunityService {
         authorName: String
     ) async throws(TrainingFailure) -> CommunityCommentRecord {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { throw TrainingFailure(.invalidInput) }
+        guard !clean.isEmpty else { throw .invalidInput }
         var state = try readState()
 
         if let remote = try? await transport.addComment(postID: postID, text: clean) {
@@ -501,11 +542,15 @@ actor CommunityAdapter: PhoneCommunityService {
         return localComment
     }
 
-    // MARK: - Blocklist
+    // MARK: - Blocklist, Follows, Circles & Reports
 
     func blockUser(_ targetUserID: String) async throws(TrainingFailure) {
         var state = try readState()
         state.blockedUserIDs.insert(targetUserID)
+        state.followedAuthorIDs.remove(targetUserID)
+        for idx in state.cachedPosts.indices where state.cachedPosts[idx].authorID == targetUserID {
+            state.cachedPosts[idx].followingAuthor = false
+        }
         try writeState(state)
         _ = try? await transport.setBlock(targetUserID: targetUserID, blocked: true)
     }
@@ -519,6 +564,109 @@ actor CommunityAdapter: PhoneCommunityService {
 
     func blockedUserIDs() throws(TrainingFailure) -> Set<String> {
         try readState().blockedUserIDs
+    }
+
+    func setFollow(authorID: String, following: Bool) async throws(TrainingFailure) {
+        let cleanID = authorID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanID.isEmpty else { throw .invalidInput }
+        var state = try readState()
+        if following {
+            state.followedAuthorIDs.insert(cleanID)
+        } else {
+            state.followedAuthorIDs.remove(cleanID)
+        }
+        for idx in state.cachedPosts.indices where state.cachedPosts[idx].authorID == cleanID {
+            state.cachedPosts[idx].followingAuthor = following
+        }
+        try writeState(state)
+        if (try? await transport.setFollow(authorID: cleanID, following: following)) != nil {
+            return
+        }
+        var outbox = try readOutbox()
+        outbox.append(
+            CommunityOutboxOperation(
+                id: "out-\(UUID().uuidString.lowercased())",
+                operationID: "op-follow-\(UUID().uuidString.lowercased())",
+                kind: .setFollow,
+                flagValue: following,
+                targetUserID: cleanID
+            )
+        )
+        try writeOutbox(outbox)
+    }
+
+    func followedAuthorIDs() throws(TrainingFailure) -> Set<String> {
+        try readState().followedAuthorIDs
+    }
+
+    func setCircleJoined(_ circleID: CommunityCircleID, joined: Bool) async throws(TrainingFailure) {
+        var state = try readState()
+        if joined {
+            state.joinedCircleIDs.insert(circleID)
+        } else {
+            state.joinedCircleIDs.remove(circleID)
+        }
+        try writeState(state)
+        if (try? await transport.setCircleJoined(circleID, joined: joined)) != nil {
+            return
+        }
+        var outbox = try readOutbox()
+        outbox.append(
+            CommunityOutboxOperation(
+                id: "out-\(UUID().uuidString.lowercased())",
+                operationID: "op-circle-\(UUID().uuidString.lowercased())",
+                kind: .setCircleJoined,
+                circleID: circleID,
+                flagValue: joined
+            )
+        )
+        try writeOutbox(outbox)
+    }
+
+    func joinedCircleIDs() throws(TrainingFailure) -> Set<CommunityCircleID> {
+        try readState().joinedCircleIDs
+    }
+
+    @discardableResult
+    func submitReport(
+        targetType: CommunityReportTargetType,
+        targetID: String,
+        reason: String
+    ) async throws(TrainingFailure) -> CommunityReportReceipt {
+        let cleanTarget = targetID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanReason = String(reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+        guard !cleanTarget.isEmpty, !cleanReason.isEmpty else {
+            throw .invalidInput
+        }
+        var state = try readState()
+        if let remote = try? await transport.submitReport(targetType: targetType, targetID: cleanTarget, reason: cleanReason) {
+            state.submittedReports.append(remote)
+            try writeState(state)
+            return remote
+        }
+        let local = CommunityReportReceipt(
+            id: "local-rpt-\(UUID().uuidString.lowercased())",
+            targetType: targetType,
+            targetID: cleanTarget,
+            reason: cleanReason,
+            createdAt: Date(),
+            isPendingSync: true
+        )
+        state.submittedReports.append(local)
+        try writeState(state)
+        var outbox = try readOutbox()
+        outbox.append(
+            CommunityOutboxOperation(
+                id: "out-\(UUID().uuidString.lowercased())",
+                operationID: "op-rpt-\(UUID().uuidString.lowercased())",
+                kind: .submitReport,
+                text: cleanReason,
+                reportTargetType: targetType,
+                reportTargetID: cleanTarget
+            )
+        )
+        try writeOutbox(outbox)
+        return local
     }
 
     // MARK: - Outbox Replay
@@ -579,6 +727,18 @@ actor CommunityAdapter: PhoneCommunityService {
                 case .addComment:
                     if let postID = op.postID, let text = op.text {
                         _ = try await transport.addComment(postID: postID, text: text)
+                    }
+                case .setFollow:
+                    if let targetUserID = op.targetUserID, let flag = op.flagValue {
+                        try await transport.setFollow(authorID: targetUserID, following: flag)
+                    }
+                case .setCircleJoined:
+                    if let circleID = op.circleID, let flag = op.flagValue {
+                        try await transport.setCircleJoined(circleID, joined: flag)
+                    }
+                case .submitReport:
+                    if let targetType = op.reportTargetType, let targetID = op.reportTargetID, let reason = op.text {
+                        _ = try await transport.submitReport(targetType: targetType, targetID: targetID, reason: reason)
                     }
                 }
                 flushed += 1
@@ -645,7 +805,7 @@ actor CommunityAdapter: PhoneCommunityService {
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode(T.self, from: data)
         } catch {
-            throw TrainingFailure(.storageFailed)
+            throw .damagedStore
         }
     }
 
@@ -662,7 +822,7 @@ actor CommunityAdapter: PhoneCommunityService {
             var mutableURL = url
             try? mutableURL.setResourceValues(values)
         } catch {
-            throw TrainingFailure(.storageFailed)
+            throw .saveFailed
         }
     }
 
