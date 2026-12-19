@@ -7,20 +7,14 @@ enum ComposeStart: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// 草稿只保留在本次打开期间的内存里，不写入磁盘，也不上传。
-@MainActor @Observable
-final class CommunityDraftStore {
-    static let shared = CommunityDraftStore()
-    var draft: PostDraft?
-}
-
 struct CommunityComposer: View {
     let author: PostAuthor
     let scope: CommunityFeed
     var start: ComposeStart = .new
+    @State var draft: PostDraft
     let add: (CommunityPost) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = CommunityDraftStore.shared.draft ?? PostDraft()
+    @Environment(FrontendSession.self) private var session
     @State private var preview: CommunityPost?
     @State private var pickingPhotos = false
     @State private var pickedItems: [PhotosPickerItem] = []
@@ -249,19 +243,19 @@ struct CommunityComposer: View {
 
     private func publish(_ post: CommunityPost) {
         add(post)
-        CommunityDraftStore.shared.draft = nil
+        session.communityDraft = nil
         dismiss()
     }
 
     private func saveDraft() {
-        CommunityDraftStore.shared.draft = draft
+        session.communityDraft = draft
         savedNotice = true
     }
 
     /// 没有内容时直接退出；有内容时保留为草稿，避免误触返回丢失。
     private func close() {
         let empty = draft.title.isEmpty && draft.text.isEmpty && draft.photos.isEmpty
-        if !empty { CommunityDraftStore.shared.draft = draft }
+        session.communityDraft = empty ? nil : draft
         dismiss()
     }
 

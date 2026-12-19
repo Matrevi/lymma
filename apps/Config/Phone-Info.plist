@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSCameraUsageDescription</key>
-    <string>用于拍摄个人头像和记录餐食，照片仅在本机使用，不会上传。</string>
+    <string>用于拍摄头像、记录餐食，以及为社群帖子和聊天拍照。照片仅在本机使用，不会上传。</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>点按“保存头像”时，将当前头像添加到你的照片图库。</string>
     <key>NSMotionUsageDescription</key>

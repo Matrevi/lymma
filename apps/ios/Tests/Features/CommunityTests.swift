@@ -102,6 +102,49 @@ import UIKit
     #expect(!FrontendSession().followedAuthors.contains(sprinter))
 }
 
+@MainActor @Test func communityMessagesAndDraftsBelongToTheirSession() throws {
+    let guest = FrontendSession()
+    guest.communityDraft = PostDraft(text: "游泳日")
+    #expect(guest.communityChat.conversations.isEmpty)
+    #expect(guest.communityChat.requests.isEmpty && !guest.communityChat.hasStrangerAlert)
+    #expect(PhoneAccount().author(nickname: "Jason").name == "我")
+
+    let preview = FrontendSession(previewContent: true)
+    #expect(preview.communityDraft == nil)
+    preview.communityDraft = PostDraft(text: "骑行日")
+    let chat = preview.communityChat
+    #expect(chat.hasStrangerAlert)
+    chat.markSeen()
+    #expect(!chat.hasStrangerAlert)
+    let request = try #require(chat.requests.first)
+    let count = chat.conversations.count
+    chat.accept(request.id)
+    chat.accept(request.id)
+    #expect(chat.conversations.count == count + 1)
+    let conversation = try #require(chat.conversations.first)
+    #expect(conversation.person == request.person)
+    chat.send(.text("周末见"), to: conversation.id)
+    #expect(chat.conversation(conversation.id)?.last?.preview == "周末见")
+    #expect(guest.communityChat.conversations.isEmpty && guest.communityDraft?.text == "游泳日")
+    let next = FrontendSession(previewContent: true)
+    #expect(next.communityDraft == nil && next.communityChat.hasStrangerAlert)
+    #expect(next.communityChat.conversations.count == count)
+}
+
+@MainActor @Test func privatePostsAreOnlyVisibleInMyPosts() throws {
+    let session = FrontendSession()
+    #expect(TrainingCircle.browsable == [.running, .cycling, .racket, .strength])
+    for feed in [CommunityFeed.following, .recommended, .circle(.running)] {
+        let draft = PostDraft(photos: [UIImage()], visibility: .privateOnly)
+        let post = try #require(draft.preview(by: PostAuthor("我"), in: feed))
+        session.posts.insert(post, at: 0)
+        #expect(session.posts.first { $0.author.isLocal } === post)
+        #expect(!session.posts(in: feed).contains { $0 === post })
+        post.visibility = .everyone
+        #expect(session.posts(in: feed).first === post)
+    }
+}
+
 @MainActor @Test func postDraftAndReactionsAreLocal() throws {
     let author = PostAuthor("小文")
     var draft = PostDraft(title: "  海边见 ", text: "  \n  ", cover: .coast)

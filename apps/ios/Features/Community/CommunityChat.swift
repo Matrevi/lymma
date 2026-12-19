@@ -70,8 +70,6 @@ struct FriendRequest: Identifiable {
 /// 聊天只在本次打开应用时存在于内存里，不发送网络请求，也不关联本机训练日记。
 @MainActor @Observable
 final class CommunityChatStore {
-    static let shared = CommunityChatStore()
-
     var conversations: [ChatConversation]
     var requests: [FriendRequest]
 
@@ -79,7 +77,12 @@ final class CommunityChatStore {
     var hasStrangerAlert: Bool { requests.contains { $0.status == .pending && !$0.seen } }
     var pendingCount: Int { requests.filter { $0.status == .pending }.count }
 
-    init() {
+    init(previewContent: Bool) {
+        guard previewContent else {
+            conversations = []
+            requests = []
+            return
+        }
         let now = Date.now
         func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
         conversations = [
@@ -156,7 +159,7 @@ private enum ChatRoute: Hashable {
 /// 全屏聊天：好友会话、陌生人消息和好友申请。
 struct CommunityChatEntry: View {
     @Environment(\.dismiss) private var dismiss
-    private let store = CommunityChatStore.shared
+    @Environment(CommunityChatStore.self) private var store
 
     var body: some View {
         NavigationStack {
@@ -244,7 +247,7 @@ private struct ConversationRow: View {
 }
 
 private struct FriendRequestsView: View {
-    private let store = CommunityChatStore.shared
+    @Environment(CommunityChatStore.self) private var store
 
     var body: some View {
         List {
@@ -298,7 +301,7 @@ private struct FriendRequestsView: View {
 
 private struct ConversationView: View {
     let id: UUID
-    private let store = CommunityChatStore.shared
+    @Environment(CommunityChatStore.self) private var store
     @State private var dismissSignal = 0
 
     var body: some View {

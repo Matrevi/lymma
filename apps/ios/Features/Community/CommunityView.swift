@@ -85,7 +85,7 @@ struct CommunityView: View {
 struct ChatEntryButton: View {
     @Binding var chatting: Bool
     var openMine: (() -> Void)?
-    private let store = CommunityChatStore.shared
+    @Environment(CommunityChatStore.self) private var store
 
     var body: some View {
         HStack(spacing: 0) {
@@ -180,7 +180,8 @@ struct CommunityFeedView: View {
         }
         .onChange(of: scope) { showFirstPost() }
         .sheet(item: $composing) { start in
-            CommunityComposer(author: account.author(nickname: session.nickname), scope: scope, start: start) { post in
+            CommunityComposer(author: account.author(nickname: session.nickname), scope: scope,
+                              start: start, draft: session.communityDraft ?? PostDraft()) { post in
                 session.posts.insert(post, at: 0)
                 showFirstPost()
             }

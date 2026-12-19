@@ -176,6 +176,7 @@ final class FrontendSession {
     init(defaults: UserDefaults? = nil, previewContent: Bool = false) {
         self.defaults = defaults
         self.previewContent = previewContent
+        communityChat = CommunityChatStore(previewContent: previewContent)
         followedAuthors = previewContent ? [.ye, .ji, .chen] : []
         food = MealDiary(previewContent: previewContent)
         energy = previewContent ? .sample : .unavailable
@@ -215,6 +216,8 @@ final class FrontendSession {
     }
     var outfit = "经典黑"
     var posts = CommunityPost.samples
+    var communityDraft: PostDraft?
+    let communityChat: CommunityChatStore
     var followedAuthors: Set<PostAuthor>
     var joinedCircles: Set<TrainingCircle> = []
 

@@ -43,7 +43,9 @@ final class FrontendTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(month.waitForExistence(timeout: 4))
 
-        checkRow("社群", app.buttons["关注"], app.buttons["bookmarksOnly"])
+        checkRow("社群", app.buttons["关注"], app.buttons["myPosts"])
+        XCTAssertTrue(app.buttons["communityChat"].isHittable)
+        XCTAssertFalse(app.buttons["bookmarksOnly"].exists)
         for name in ["关注", "推荐", "圈子"] {
             XCTAssertGreaterThanOrEqual(app.buttons[name].frame.width, 44)
         }
@@ -189,12 +191,12 @@ final class FrontendTests: XCTestCase {
         capture(app, "run")
         app.buttons["bookmark.morning"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["bookmarksOnly"].tap()
         run.tap()
+        XCTAssertTrue(app.buttons["bookmark.morning"].isSelected)
         app.buttons["bookmark.morning"].tap()
+        XCTAssertFalse(app.buttons["bookmark.morning"].isSelected)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 5))
-        app.buttons["bookmarksOnly"].tap()
+        XCTAssertTrue(run.isHittable)
     }
 
     @MainActor func testFollowingAndRecommendations() {
@@ -229,14 +231,12 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["detail.jog"].label.contains("操场"))
         capture(app, "following-story")
         app.buttons["bookmark.jog"].tap()
+        XCTAssertTrue(app.buttons["bookmark.jog"].isSelected)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["bookmarksOnly"].tap()
         XCTAssertTrue(jog.isHittable)
-        XCTAssertFalse(ball.exists)
+        XCTAssertTrue(ball.exists)
         recommended.tap()
-        XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 4))
         XCTAssertFalse(jog.exists)
-        app.buttons["bookmarksOnly"].tap()
         XCTAssertTrue(studio.isHittable)
         following.tap()
         app.buttons["newPost"].tap()
@@ -245,7 +245,7 @@ final class FrontendTests: XCTestCase {
         app.buttons["previewPost"].tap()
         let confirm = app.buttons["confirmPost"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 4))
-        XCTAssertEqual(confirm.label, "添加到关注动态")
+        XCTAssertEqual(confirm.label, "完成")
         confirm.tap()
         let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Track night")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 4))
@@ -274,16 +274,18 @@ final class FrontendTests: XCTestCase {
         app.buttons["关注"].tap()
         XCTAssertTrue(studio.isHittable)
         XCTAssertTrue(app.buttons["post.tennis"].exists)
-        app.buttons["bookmarksOnly"].tap()
         studio.tap()
+        XCTAssertTrue(app.buttons["bookmark.studio"].isSelected)
         XCTAssertTrue(follow.isSelected)
         follow.tap()
         XCTAssertTrue(app.staticTexts["detail.studio"].exists)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["暂无收藏"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["post.jog"].waitForExistence(timeout: 4))
+        XCTAssertFalse(studio.exists)
+        XCTAssertFalse(app.buttons["post.tennis"].exists)
         app.buttons["推荐"].tap()
         XCTAssertTrue(studio.isHittable)
-        XCTAssertFalse(app.buttons["post.tennis"].exists)
+        XCTAssertTrue(app.buttons["post.tennis"].exists)
     }
 
     @MainActor func testCircleMembershipAndStories() {
@@ -291,13 +293,17 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
         app.tabBars.buttons["社群"].tap()
         app.buttons["圈子"].tap()
-        let athlete = app.buttons["circle.sprint"]
+        let cycling = app.buttons["circle.cycling"]
         let sport = app.buttons["circle.running"]
         let joined = app.buttons["joinedOnly"]
-        guard athlete.waitForExistence(timeout: 5), sport.exists else {
-            XCTFail("未找到运动员和运动圈")
+        guard cycling.waitForExistence(timeout: 5), sport.exists else {
+            XCTFail("未找到骑行和夜跑圈")
             return
         }
+        XCTAssertFalse(app.buttons["circle.sprint"].exists)
+        XCTAssertFalse(app.buttons["circle.climb"].exists)
+        XCTAssertTrue(app.buttons["circle.racket"].exists)
+        XCTAssertTrue(app.buttons["circle.strength"].exists)
         XCTAssertFalse(app.buttons["newPost"].exists)
         XCTAssertTrue(app.buttons["圈子"].isSelected)
         XCTAssertTrue(app.staticTexts["运动圈"].waitForExistence(timeout: 4))
@@ -305,22 +311,26 @@ final class FrontendTests: XCTestCase {
         joined.tap()
         XCTAssertTrue(app.staticTexts["还没有加入圈子"].waitForExistence(timeout: 4))
         app.buttons["查看全部圈子"].tap()
-        athlete.tap()
+        cycling.tap()
         let membership = app.buttons["circleMembership"]
         XCTAssertTrue(membership.waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["post.sprint"].isHittable)
+        XCTAssertTrue(app.buttons["post.coast"].isHittable)
         capture(app, "circle-feed")
+        app.buttons["communityChat"].tap()
+        XCTAssertTrue(app.buttons["strangerMessages"].waitForExistence(timeout: 4))
+        app.buttons["closeChat"].tap()
+        XCTAssertTrue(membership.waitForExistence(timeout: 4))
         membership.tap()
         XCTAssertTrue(membership.isSelected)
-        app.buttons["post.sprint"].tap()
-        XCTAssertTrue(app.staticTexts["detail.sprint"].waitForExistence(timeout: 4))
+        app.buttons["post.coast"].tap()
+        XCTAssertTrue(app.staticTexts["detail.coast"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["followAuthor"].isSelected)
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         joined.tap()
-        XCTAssertTrue(athlete.isHittable)
+        XCTAssertTrue(cycling.isHittable)
         XCTAssertFalse(sport.exists)
-        athlete.tap()
+        cycling.tap()
         membership.tap()
         app.alerts.buttons["取消"].tap()
         XCTAssertTrue(membership.isSelected)
@@ -332,7 +342,7 @@ final class FrontendTests: XCTestCase {
         joined.tap()
         sport.tap()
         XCTAssertTrue(app.buttons["post.jog"].waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["post.sprint"].exists)
+        XCTAssertFalse(app.buttons["post.coast"].exists)
         app.buttons["post.jog"].tap()
         XCTAssertTrue(app.buttons["followAuthor"].isSelected)
         app.navigationBars.buttons.firstMatch.tap()
@@ -345,28 +355,32 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
         app.tabBars.buttons["社群"].tap()
         app.buttons["圈子"].tap()
-        app.buttons["circle.climb"].tap()
+        app.buttons["circle.cycling"].tap()
         let newPost = app.buttons["newPost"]
         let confirm = app.buttons["confirmPost"]
         let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "New route")).firstMatch
-        for action in ["取消", "confirmPost"] {
-            newPost.tap()
-            app.descendants(matching: .any)["postBody"].firstMatch.tap()
-            app.typeText("New route")
-            app.buttons["previewPost"].tap()
-            XCTAssertTrue(confirm.waitForExistence(timeout: 4))
-            XCTAssertEqual(confirm.label, "添加到夏宁 · 攀岩")
-            app.buttons[action].tap()
-            XCTAssertTrue(newPost.waitForExistence(timeout: 4))
-            if action == "取消" { XCTAssertFalse(note.exists) }
-        }
+        newPost.tap()
+        let body = app.descendants(matching: .any)["postBody"].firstMatch
+        body.tap()
+        app.typeText("New route")
+        app.buttons["saveDraft"].tap()
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertTrue(newPost.waitForExistence(timeout: 4))
+        XCTAssertFalse(note.exists)
+        newPost.tap()
+        XCTAssertTrue(body.waitForExistence(timeout: 4))
+        XCTAssertEqual(body.value as? String, "New route")
+        app.buttons["previewPost"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
         XCTAssertTrue(note.isHittable)
         note.tap()
         XCTAssertTrue(app.staticTexts["暂无评论"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["followAuthor"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["circle.sprint"].tap()
+        app.buttons["circle.running"].tap()
         XCTAssertFalse(note.exists)
         app.navigationBars.buttons.firstMatch.tap()
         for section in ["关注", "推荐"] {
@@ -383,22 +397,17 @@ final class FrontendTests: XCTestCase {
         let preview = app.buttons["previewPost"]
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         XCTAssertFalse(preview.isEnabled)
-        let cover = app.buttons["江边晨跑"]
-        cover.tap()
-        XCTAssertTrue(cover.isSelected)
-        XCTAssertFalse(preview.isEnabled)
+        XCTAssertTrue(app.buttons["addPhoto"].exists)
         let body = app.descendants(matching: .any)["postBody"].firstMatch
         body.tap()
         app.typeText("Morning ride")
         preview.tap()
         XCTAssertTrue(app.buttons["confirmPost"].waitForExistence(timeout: 4))
-        XCTAssertEqual(app.buttons["confirmPost"].label, "添加到推荐")
-        capture(app, "preview-with-photo")
-        app.buttons["修改"].tap()
+        XCTAssertEqual(app.buttons["confirmPost"].label, "完成")
+        capture(app, "publish-preview")
+        app.buttons["返回修改"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
-        XCTAssertTrue(cover.isSelected)
-        cover.tap()
-        XCTAssertFalse(cover.isSelected)
+        XCTAssertEqual(body.value as? String, "Morning ride")
         preview.tap()
         app.buttons["confirmPost"].tap()
         let newPost = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Morning ride")).firstMatch
@@ -411,6 +420,33 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(newPost.exists)
     }
 
+    @MainActor func testCommunityChatRequestsAndMessages() {
+        let app = launch()
+        let tab = app.tabBars.buttons["社群"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        let chat = app.buttons["communityChat"]
+        XCTAssertEqual(chat.value as? String, "有陌生人发来新消息")
+        chat.tap()
+        app.buttons["strangerMessages"].tap()
+        app.buttons["accept.林川"].tap()
+        app.buttons["decline.小鱼"].tap()
+        XCTAssertFalse(app.buttons["accept.林川"].exists)
+        XCTAssertFalse(app.buttons["decline.小鱼"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        let conversation = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "林川")).firstMatch
+        XCTAssertTrue(conversation.waitForExistence(timeout: 4))
+        conversation.tap()
+        app.descendants(matching: .any)["chatInput"].firstMatch.tap()
+        app.typeText("Weekend ride")
+        app.buttons["sendChat"].tap()
+        XCTAssertTrue(app.staticTexts["Weekend ride"].waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["closeChat"].tap()
+        XCTAssertTrue(chat.waitForExistence(timeout: 4))
+        XCTAssertNotEqual(chat.value as? String, "有陌生人发来新消息")
+    }
+
     @MainActor func testScrolledStoryReturnsInPlace() {
         let app = launch()
         XCTAssertTrue(app.tabBars.buttons["社群"].waitForExistence(timeout: 10))
@@ -419,7 +455,7 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         app.swipeUp()
         XCTAssertTrue(card.isHittable)
-        for control in ["关注", "推荐", "圈子", "bookmarksOnly", "newPost"] {
+        for control in ["关注", "推荐", "圈子", "myPosts", "communityChat", "newPost"] {
             XCTAssertTrue(app.buttons[control].isHittable, control)
         }
         capture(app, "feed-bottom")
@@ -771,13 +807,13 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(bookmark.wait(for: \.label, toEqual: "取消收藏", timeout: 3))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(card.waitForExistence(timeout: 4))
-        app.buttons["bookmarksOnly"].tap()
-        XCTAssertTrue(like.isHittable)
-        XCTAssertFalse(app.buttons["like.morning"].exists)
-        app.buttons["bookmarksOnly"].tap()
+        app.buttons["myPosts"].tap()
+        XCTAssertTrue(app.staticTexts["还没有发布过帖子"].waitForExistence(timeout: 4))
+        XCTAssertFalse(card.exists)
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["newPost"].tap()
-        XCTAssertTrue(app.buttons["取消"].waitForExistence(timeout: 3))
-        app.buttons["取消"].tap()
+        XCTAssertTrue(app.buttons["返回"].waitForExistence(timeout: 3))
+        app.buttons["返回"].tap()
         app.tabBars.buttons["我的"].tap()
         app.buttons["profileHistory"].tap()
         XCTAssertTrue(app.staticTexts["暂无本机记录"].waitForExistence(timeout: 5))

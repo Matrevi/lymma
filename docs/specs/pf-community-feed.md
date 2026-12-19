@@ -2,7 +2,22 @@
 
 涉及范围 `apps`
 
-当前分区、发帖去向和验收以[关注、推荐与圈子](#关注推荐与圈子)为准，前两版保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
+当前以 [V3 合并验收](#v3-合并验收)及[社群操作区、发帖、聊天与我的帖子](#社群操作区发帖聊天与我的帖子)为准。旧版交互保留供对照。封面比例、卡片高度与分列规则见[帖子尺寸与瀑布流排布](pf-community-card-layout.md)及[交互演算图](../../assets/previews/lymma-iphone/lymma-community-layout.html)。
+
+## V3 合并验收
+
+- 从 iPhone 前端 V2 和当前本地界面建立 `codex/iphone-frontend-v3`，合入 `Community_Function` 的 `323ec59`。保留双方历史。沿用新分支的发帖、可见范围、我的帖子、聊天及仅列出四个运动圈的目录。原有关注、推荐、详情内的收藏与评论继续可用。
+- 遵守[访客](pf-guest-first-use.md)与[体验账号](pf-phone-launch-account.md#内置体验账号)的边界。访客发帖及评论署名「我」，初始没有私人会话、申请和红点。Jason 使用体验资料与合成会话。草稿、申请处理、聊天和私密帖随前端会话隔离，退出体验账号恢复访客状态，重新登录重置体验数据。
+- 只补齐现有相机用途说明中的发帖与聊天场景。沿用系统选图和拍照，不新增权限，不调用麦克风。地点搜索沿用成员分支的系统地图查询。没有聊天服务和线上发布。
+- 回归关注与推荐切换、圈内发帖、私密帖过滤、保存及恢复草稿、聊天申请和已读状态。取消发布不得生成帖子，空正文且无图不可预览。检查访客和体验身份切换、现有首页比例与账号测试、模拟器构建和仓库检查。
+
+### V3 执行记录
+
+- 2026-12-19，从 `2e60a05` 建立 V3，单独保存 iPhone 界面、启动与角色资源后合入社群分支。合并前 `make overlap BASE=origin/Community_Function` 找到 4 条重叠路径，其中 `CommunityPost.swift` 和 `CommunityView.swift` 需要手工合并。合并提交 `343294a` 保留双方历史。
+- 独立工作树不含开发者签名和本地手表方案修改。首轮界面回归发现圈内聊天入口取不到 `CommunityChatStore`。将会话注入点移到导航栈上层，复查从骑行圈打开聊天、返回、加入、退出以及切换到夜跑圈均通过。聊天和草稿不再由所有身份共用。
+- `xcodebuild test -scheme lymma -only-testing:PhoneTests` 在 iPhone 15 Pro Max 模拟器上通过 87 项。另运行 `GuestAccountTests` 的体验账号退出恢复、访客触控及首页比例 3 项测试，均通过。
+- `xcodebuild -scheme lymma -configuration Debug -destination 'generic/platform=iOS' build` 及 `codesign --verify --deep --strict` 通过。确认两段启动片与源文件相同、包内含手表应用。用 `xcrun devicectl` 在已连接的 iPhone 15 Pro Max 上原位更新，安装路径与启动进程已核对。没有在真机上代用户处理好友申请、发送内容或读取照片。
+- `PhoneUITests/FrontendTests` 的 10 项社群相关测试通过，覆盖首行操作、聊天与申请、关注、圈子、草稿恢复、发布、返回修改、隐藏、评论、收藏与阅读位置。`make check BASE=origin/main` 在独立工作树通过 38 项仓库测试，`make overlap BASE=origin/main` 重叠 0，`git diff --check` 通过。首次 `make ci BASE=origin/main` 通过共享包 4 项后因环境未指定模拟器而中断。另行执行双端夹具联测 2 项通过。配对真机人工验收、真实取景与 VoiceOver 尚未验证。
 
 ## 关注、推荐与圈子
 

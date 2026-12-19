@@ -73,6 +73,7 @@ struct PhoneRoot: View {
         }
         .id(ObjectIdentifier(session))
         .environment(session)
+        .environment(session.communityChat)
         .environment(\.profileBadges, session.previewContent ? .preview : .empty)
         .environment(content.space)
         .environment(account)
