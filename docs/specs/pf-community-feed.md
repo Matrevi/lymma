@@ -22,6 +22,8 @@
 - `xcodebuild -showdestinations` 核实 lymma 和 lymma-watch 目标。使用 iPhone 17 Pro Max（iOS 27.3）及已配对的 Apple Watch Series 10（watchOS 26.6），仅查询各自的 Lymma 安装信息。手表首次连接超时，重试后已确认应用。原有签名的 Debug 普通包构建成功，`codesign --verify --deep --strict` 通过。核对嵌入的手表、组件、17 个健康资源和可执行文件中的健康入口、圈子与开发选项，未引入单独的展示页及测试插件。
 
 - 04:32，`xcodebuild test` 在同一台 iPhone 上定向运行 `builtInAccountKeepsItsLocalJournalAfterSigningInAgain`、`communityStoriesHaveDistinctCoversAndAuthors`、`circlesKeepMembershipAndNewSharesSeparate`、`confirmedSetsAndOldDiaryAreCompatible`、`bundledVideosAreSilentAndReadable`，5 项通过。使用隔离账号、合成记录和本地资源。没有自动点按用户界面。
+- 04:32:37，应用提交 `a647c37` 推送至 `origin/main`，通过 `git ls-remote` 和主线文件树确认包含健康入口、五段视频和十张配图。未纳入本地签名、自动重存的 Watch 方案或独立联测工作区的改动。
+- 04:32:57 和 04:33:06，分别通过 `xcrun devicectl device install app` 在 iPhone 与 Apple Watch 上原位安装同一构建的普通包。安装后及 04:33:14 均用 `device info apps` 核对两端的应用标识、版本 0.1（1）和安装路径，结果匹配。未卸载、清空容器、自动启动普通包或进行真实训练。保留手测，清理本轮临时构建与设备日志。
 
 ### V3 执行记录
 
