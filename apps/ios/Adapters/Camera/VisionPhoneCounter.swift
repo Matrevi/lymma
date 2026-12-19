@@ -39,6 +39,8 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
     private var frozenDraft: SetDraft?
     private var continuation: AsyncStream<CounterState>.Continuation?
     private var cueContinuations: [UUID: AsyncStream<CoachingCue>.Continuation] = [:]
+    private var overlayContinuations: [UUID: AsyncStream<PoseOverlaySnapshot2D>.Continuation] = [:]
+    private var latestOverlay: PoseOverlaySnapshot2D = .empty()
     private var feedTask: Task<Void, Never>?
 
     init(
@@ -74,7 +76,9 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
     func setUserReportedDiscomfort(_ discomfort: Bool) {
         userReportedDiscomfort = discomfort
-        if discomfort { coachingPausedInSet = true }
+        if discomfort {
+            coachingPausedInSet = true
+        }
         engine.setUserReportedDiscomfort(discomfort)
     }
 
@@ -85,6 +89,18 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         cueContinuations[token] = cont
         cont.onTermination = { [weak self] _ in
             Task { await self?.removeCueSubscriber(token) }
+        }
+        return stream
+    }
+
+    /// 订阅实时 2D 关节点骨架叠加快照（仅驻留内存渲染，不落盘、不上传）。
+    func poseOverlays() -> AsyncStream<PoseOverlaySnapshot2D> {
+        let token = UUID()
+        let (stream, cont) = AsyncStream<PoseOverlaySnapshot2D>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        overlayContinuations[token] = cont
+        cont.yield(latestOverlay)
+        cont.onTermination = { [weak self] _ in
+            Task { await self?.removeOverlaySubscriber(token) }
         }
         return stream
     }
@@ -136,6 +152,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         engine.setUserReportedDiscomfort(userReportedDiscomfort)
         activeSetID = UUID()
         frozenDraft = nil
+        emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
     }
 
     func nextSet() {
@@ -148,6 +165,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         backgrounded = value
         guard value, frozenDraft == nil else { return }
         engine.interrupt()
+        emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
         continuation?.yield(.paused(completed: engine.completedReps, reason: "trackingLost"))
     }
 
@@ -155,11 +173,28 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         guard let continuation, frozenDraft == nil, let exerciseID = engine.exerciseID,
               let definition = ExerciseCatalog.definition(for: exerciseID),
               let setID = activeSetID, engine.completedReps > 0 else { return }
+        emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
         let draft = SetDraft(setID: setID, sessionID: linkedSessionID, exerciseID: exerciseID,
                              exerciseVersion: definition.version, finishedAt: now(), detectedReps: engine.completedReps,
-                             cameraReview: coachingPausedInSet ? nil : CameraSetReview(engine.repSummaries))
+                             cameraReview: coachingPausedInSet ? nil : makeCleanCameraReview())
         frozenDraft = draft
         continuation.yield(.review(draft))
+    }
+
+    private func makeCleanCameraReview() -> CameraSetReview? {
+        let summaries = engine.repSummaries.map {
+            RepEvaluationSummary(
+                repIndex: $0.repIndex,
+                startMs: $0.startMs,
+                peakMs: $0.peakMs,
+                endMs: $0.endMs,
+                concentricMs: $0.concentricMs,
+                eccentricMs: $0.eccentricMs,
+                triggeredCues: [],
+                concentricVelocityMPS: $0.concentricVelocityMPS
+            )
+        }
+        return CameraSetReview(summaries)
     }
 
     func resume(setID: UUID) {
@@ -192,6 +227,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         case .interrupted(let reason):
             guard frozenDraft == nil else { return true }
             engine.interrupt()
+            emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
             continuation.yield(.paused(completed: engine.completedReps, reason: reason))
             return true
 
@@ -212,11 +248,14 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
                 enrichedFrame = frame
             }
             let update = engine.process(legs: legs, upper: enrichedFrame)
-            if let cue = update.cue {
-                for subscriber in cueContinuations.values {
-                    subscriber.yield(cue)
-                }
-            }
+            // 仅做 2D 骨架节点检测，不输出实时错误纠偏提示，也不把关节点标为注意/预警色。
+            let overlay = PoseOverlaySnapshot2D.from(
+                legs: legs,
+                upper: enrichedFrame,
+                activeCue: nil,
+                imageAspectRatio: currentImageAspectRatio()
+            )
+            emitOverlay(overlay)
             emitStateUpdate(update.state, to: continuation)
             return true
         }
@@ -237,6 +276,26 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
     private func removeCueSubscriber(_ token: UUID) {
         cueContinuations[token] = nil
+    }
+
+    private func removeOverlaySubscriber(_ token: UUID) {
+        overlayContinuations[token] = nil
+    }
+
+    private func emitOverlay(_ snapshot: PoseOverlaySnapshot2D) {
+        latestOverlay = snapshot
+        for subscriber in overlayContinuations.values {
+            subscriber.yield(snapshot)
+        }
+    }
+
+    private func currentImageAspectRatio() -> Double {
+        #if canImport(AVFoundation) && canImport(Vision)
+        if let visionSource = source as? AVFoundationVisionPoseSource {
+            return visionSource.currentOrientedAspectRatio()
+        }
+        #endif
+        return PoseOverlaySnapshot2D.defaultPortraitAspectRatio
     }
 
     private func freshWatchWristSample() -> WristPoseSample? {
@@ -269,6 +328,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         activeSetID = nil
         backgrounded = false
         engine = AutomaticRepEngine()
+        emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
         await source.stop()
     }
 }
@@ -282,12 +342,17 @@ final class AVFoundationVisionPoseSource: NSObject, PoseFrameSource, @unchecked 
     private let sessionLock = NSLock()
     private var requestID = UUID()
     private var session: AVCaptureSession?
+    private var orientedAspectRatio: Double = PoseOverlaySnapshot2D.defaultPortraitAspectRatio
     private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
 
     @MainActor func activePreviewSession() -> AVCaptureSession? {
         sessionLock.lock()
         defer { sessionLock.unlock() }
         return session
+    }
+
+    func currentOrientedAspectRatio() -> Double {
+        sessionLock.withLock { orientedAspectRatio }
     }
     private var interruptionObservers: [NSObjectProtocol] = []
     private var startTimeNs: UInt64 = 0
@@ -484,6 +549,12 @@ extension AVFoundationVisionPoseSource: AVCaptureVideoDataOutputSampleBufferDele
         lastInferenceNs = nowNs
 
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let rawWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let rawHeight = CVPixelBufferGetHeight(pixelBuffer)
+        if rawWidth > 0 && rawHeight > 0 {
+            let rotatedAspect = Double(rawHeight) / Double(rawWidth)
+            sessionLock.withLock { orientedAspectRatio = rotatedAspect }
+        }
         let orientation: CGImagePropertyOrientation = isFrontCamera ? .leftMirrored : .right
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
         let request = VNDetectHumanBodyPoseRequest()

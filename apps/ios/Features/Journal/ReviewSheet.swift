@@ -52,6 +52,9 @@ struct ReviewSheet: View {
                     }
                     .padding(20)
                     .background(Palette.group, in: RoundedRectangle(cornerRadius: 20))
+                    if let cameraReview = request.draft.cameraReview {
+                        cameraReviewSummary(cameraReview)
+                    }
                     if let resume {
                         Button("继续本组") { resume(); dismiss() }.frame(minHeight: 44)
                     }
@@ -91,6 +94,28 @@ struct ReviewSheet: View {
             }
         }
         .interactiveDismissDisabled()
+    }
+
+    private func cameraReviewSummary(_ review: CameraSetReview) -> some View {
+        let averageUp = review.evaluated > 0 ? review.concentricSeconds / Double(review.evaluated) : 0
+        let averageDown = review.evaluated > 0 ? review.eccentricSeconds / Double(review.evaluated) : 0
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(
+                "2D 骨架检测完成 · \(review.evaluated) 次，姿势正确",
+                systemImage: "checkmark.circle.fill"
+            )
+            .font(.subheadline.weight(.semibold))
+            .accessibilityIdentifier("reviewCameraSummary")
+            if averageUp > 0 && averageDown > 0 {
+                Text("平均向心 \(averageUp, specifier: "%.1f") 秒 · 离心 \(averageDown, specifier: "%.1f") 秒")
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Palette.group, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func save(_ draft: SetDraft) {

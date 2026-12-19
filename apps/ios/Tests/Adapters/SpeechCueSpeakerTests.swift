@@ -73,4 +73,10 @@ private final class FakeSpeechOutput: SpeechOutputPort, @unchecked Sendable {
     await speaker.setMuted(false)
     await speaker.setUserReportedDiscomfort(true)
     #expect(await !speaker.present(deviationCue))
+    #expect(await !speaker.announce("姿势正确"))
+
+    // 解除不适后允许播报动作完成确认文案
+    await speaker.setUserReportedDiscomfort(false)
+    #expect(await speaker.announce("姿势正确"))
+    #expect(output.spokenTexts.last == "姿势正确")
 }

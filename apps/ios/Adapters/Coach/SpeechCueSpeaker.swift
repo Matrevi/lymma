@@ -77,6 +77,24 @@ actor SpeechCueSpeaker: PhoneCoachingSpeaker {
         return true
     }
 
+    /// 播报简短的动作完成确认文案（如「姿势正确」），遵循静音与不适熔断开关。
+    @discardableResult
+    func announce(_ text: String) -> Bool {
+        guard !isMuted, !userReportedDiscomfort, !text.isEmpty else { return false }
+        if isSpeaking {
+            output.stopSpeaking()
+        }
+        utteranceGeneration &+= 1
+        let currentGen = utteranceGeneration
+        activeCue = nil
+        isSpeaking = true
+        output.duckBackgroundAudio()
+        output.speak(text) { [weak self] in
+            Task { await self?.handleUtteranceFinished(generation: currentGen) }
+        }
+        return true
+    }
+
     private func handleUtteranceFinished(generation finishedGen: UInt64) {
         guard finishedGen == utteranceGeneration else { return }
         isSpeaking = false

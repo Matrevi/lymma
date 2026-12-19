@@ -226,14 +226,12 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     await counter.stop()
 }
 
-@Test func counterDrivesDumbbellBicepCurlAndEmitsCoachingCueStream() async throws {
+@Test func counterDrivesDumbbellBicepCurlWithSkeletonOnlyAndCleanReview() async throws {
     let source = FakePoseSource()
     let counter = VisionPhoneCounter(source: source)
 
-    let cues = await counter.coachingCues()
     let stream = await counter.startAutomatic()
     var stateIter = stream.makeAsyncIterator()
-    var cueIter = cues.makeAsyncIterator()
     _ = await stateIter.next() // calibrating
 
     func curlArm(_ elbowAngle: Double, driftDeg: Double = 0) -> ArmLandmarks2D {
@@ -262,10 +260,6 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     #expect(counted)
     #expect(await counter.latestRepSummaries().count == 1)
     #expect(await counter.recognizedExerciseID == "dumbbell_bicep_curl")
-    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 1_900, personCount: 1,
-                                                           rightArm: curlArm(125, driftDeg: 28), torso: torso)))
-    let emittedCue = try #require(await cueIter.next())
-    #expect(emittedCue.cueID == .curlElbowDrift)
     await counter.finishSet()
     guard case let .review(first) = await stateIter.next() else {
         Issue.record("应返回弯举草稿")
@@ -274,7 +268,8 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     #expect(first.exerciseID == "dumbbell_bicep_curl")
     #expect(first.detectedReps == 1)
     #expect(first.cameraReview?.evaluated == 1)
-    #expect(first.cameraReview?.cueIDs.contains(CoachingCueID.curlElbowDrift.rawValue) == false)
+    #expect(first.cameraReview?.clean == 1)
+    #expect(first.cameraReview?.cueIDs.isEmpty == true)
     await counter.nextSet()
     #expect(await counter.recognizedExerciseID == nil)
     _ = await stateIter.next()
@@ -327,5 +322,79 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
         return
     }
     #expect(await counter.recognizedExerciseID == nil)
+    await counter.stop()
+}
+
+@Test func counterStreams2DPoseOverlaysWithoutFaultHighlightsAndClearsOnInterruption() async throws {
+    let source = FakePoseSource()
+    let counter = VisionPhoneCounter(source: source)
+
+    let overlays = await counter.poseOverlays()
+    var overlayIter = overlays.makeAsyncIterator()
+    let initialOverlay = try #require(await overlayIter.next())
+    #expect(initialOverlay.joints.isEmpty)
+
+    let stream = await counter.startAutomatic()
+    var stateIter = stream.makeAsyncIterator()
+    _ = await stateIter.next() // calibrating
+
+    func curlArm(_ elbowAngle: Double, driftDeg: Double = 0) -> ArmLandmarks2D {
+        let s = PosePoint2D(x: 0.5, y: 0.7, confidence: 0.95)
+        let driftRad = driftDeg * .pi / 180.0
+        let e = PosePoint2D(x: s.x + 0.2 * sin(driftRad), y: s.y - 0.2 * cos(driftRad), confidence: 0.95)
+        let uAngle = atan2(s.y - e.y, s.x - e.x)
+        let wAngle = uAngle - (elbowAngle * .pi / 180.0)
+        let w = PosePoint2D(x: e.x + 0.2 * cos(wAngle), y: e.y + 0.2 * sin(wAngle), confidence: 0.95)
+        return ArmLandmarks2D(shoulder: s, elbow: e, wrist: w)
+    }
+
+    let torso = TorsoLandmarks2D(
+        rightShoulder: PosePoint2D(x: 0.5, y: 0.7, confidence: 0.95),
+        rightHip: PosePoint2D(x: 0.5, y: 0.3, confidence: 0.95)
+    )
+    for (index, angle) in [165.0, 125, 48, 90, 158].enumerated() {
+        await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(
+            timestampMs: Int64(index * 400),
+            personCount: 1,
+            rightArm: curlArm(angle),
+            torso: torso
+        )))
+    }
+    while let state = await stateIter.next() {
+        if case .counting(1) = state { break }
+    }
+
+    // 即使存在大臂前移，骨架流也仅做节点检测，不标为 attention 预警色
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(
+        timestampMs: 1_900,
+        personCount: 1,
+        rightArm: curlArm(125, driftDeg: 28),
+        torso: torso
+    )))
+    var sawObservedOnly = false
+    while let snapshot = await overlayIter.next() {
+        if snapshot.observedJointCount > 0 {
+            let byKind = snapshot.jointsByKind()
+            #expect(!snapshot.hasAttentionJoints)
+            #expect(snapshot.activeCueID == nil)
+            #expect(byKind[.rightElbow]?.status == .observed)
+            #expect(byKind[.rightHip]?.status == .observed)
+            sawObservedOnly = true
+            break
+        }
+    }
+    #expect(sawObservedOnly)
+
+    // 系统中断必须立即清空骨架，防止画面残留旧连线
+    await source.emit(.interrupted("cameraBackgrounded"))
+    var clearedAfterInterrupt = false
+    while let snapshot = await overlayIter.next() {
+        if snapshot.joints.isEmpty {
+            clearedAfterInterrupt = true
+            break
+        }
+    }
+    #expect(clearedAfterInterrupt)
+
     await counter.stop()
 }
