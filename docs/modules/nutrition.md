@@ -4,6 +4,8 @@
 
 [iPhone 饮食独立入口设计](../specs/pf-nutrition-design.md)将饮食放在运动和社群之间。[浅深色对照图](../../assets/previews/lymma-iphone/lymma-nutrition-design.png)将已确认的两餐、饮水和晚餐推荐分别展示。
 
+**当前可测范围**　[iPhone 前端](../../apps/ios/README.md#饮食与排餐)已支持拍照、选图、手填及核对、饮水、五餐次筛选、一周排餐与采购。内置 [24 道菜](../../apps/ios/Resources/recipes_v1.json)和合成记录。真实照片由本人选菜或录入，当前不识别、不保存照片。记录仅留在本次会话。下文的服务识别、持久化与身体摘要联动属于后续目标。
+
 ## 拍餐到入账
 
 1. 选择单拍或 `PhotosPicker`。按[识图契约](../../services/inference/README.md)预览后授权。逐项返回名称、估重、能量、蛋白质、碳水、脂肪、置信提示和搭配标签。看不清时手动核对。照片无法确认隐藏成分或过敏原。

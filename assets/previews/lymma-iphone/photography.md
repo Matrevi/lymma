@@ -1,6 +1,30 @@
 # Lymma · iPhone 前端摄影
 
-以下九份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
+以下十一份摄影原图由 OpenAI ImageGen 合成，使用虚构人物与场景。只作界面配图，不作为动作识别、姿势校准或教学依据。应用按素材原始比例定位格子，头像仅裁切显示范围，人物与社群昵称均为虚构。界面截图不含手机日记。
+
+## [lymma-food-early](../../../apps/ios/Resources/Photography.xcassets/lymma-food-early.imageset/lymma-food-early.png)
+
+每张四列三行。按[本地菜谱表](../../../apps/ios/Resources/recipes_v1.json)的 `photo` 字段逐行匹配第 1 至 12 道菜，食物图只用于界面，重量、营养、配料和排除项都取自表内字段。
+
+```text
+Use case: culinary food photo atlas for native iPhone app. One landscape 4:3 image, a strict edge-to-edge photo contact sheet of TWELVE independent square photographs, precisely FOUR EQUAL COLUMNS × THREE EQUAL ROWS. Absolutely straight cuts at x should be 25%, 50%, 75% and y at 33.3%, 66.7%, NO white or black margins or separators or gaps. Full bleed 4x3 tiles, do not merge cells. Each cell is a complete square food photograph taken close enough that the clean matte ceramic dish fills its frame, centered key ingredient. Modern sports nutrition food magazine with appetizing realistic Asian homemade meals, window side light, warm natural colors, rich vibrant ingredients, gentle shadows, neutral light warm gray/ivory stone background and occasional golden wood. Variety of stoneware bowls and plate shapes. Three quarter overhead - 50 to 80 degrees. No people, no text, no letters numbers or captions, no labels, no packaging, no dark panels. No extraneous side dishes or sauces. Do not add ingredients that are not described. Distinct and precise ingredient matching.
+TOP ROW (four square tiles left to right): 1) ceramic bowl of creamy oatmeal beautifully topped with a neat column of fresh banana slices and many whole blueberries, vivid blue against beige oats. 2) Hard boiled eggs halved with bright yellow yolks, steamed yellow corn kernels, cherry tomatoes and a small glass of soy milk. 3) A bowl of golden pumpkin millet porridge with shredded white chicken breast and blanched spinach. 4) Two wholewheat toast slices with avocado and soft scrambled egg with cherry tomatoes.
+MIDDLE ROW (four separate square photos left to right): 5) small white ceramic cup of overnight oats layered with banana, chia seeds and dark blue blueberries. 6) Signature grilled chicken lunch bowl: plump thick slices of golden seared chicken breast fanned out on brown rice with bright green broccoli florets on the side. 7) Braised lean beef shank slices with sweet potato rounds and sauteed leafy lettuce, bento. 8) Several bright cooked shrimp with thin brown soba noodles, cucumber and bok choy in a bowl.
+BOTTOM ROW (four independent square photos left to right): 9) Cubes of golden seared tofu with edamame, quinoa and spinach in a bowl. 10) Chickpeas with red lentils, quinoa, golden pumpkin and broccoli. 11) Greek yogurt, blueberries, rolled oats and roasted almonds in a glass. 12) White chicken breast with roasted sweet potato wedges and fresh cucumber slices on a plate.
+Exactly four equal panels across, three rows down. Distinct pictures, 12 individual close-up square food shots. No grid lines, no typography anywhere.
+```
+
+## [lymma-food-late](../../../apps/ios/Resources/Photography.xcassets/lymma-food-late.imageset/lymma-food-late.png)
+
+每张四列三行。按[本地菜谱表](../../../apps/ios/Resources/recipes_v1.json)的 `photo` 字段逐行匹配第 13 至 24 道菜，食物图只用于界面，重量、营养、配料和排除项都取自表内字段。
+
+```text
+Use case: culinary food photo atlas for native iPhone app. One landscape 4:3 image, a strict edge-to-edge photo contact sheet of TWELVE independent square photographs, precisely FOUR EQUAL COLUMNS × THREE EQUAL ROWS. Absolutely straight cuts at x should be 25%, 50%, 75% and y at 33.3%, 66.7%, NO white or black margins or separators or gaps. Full bleed 4x3 tiles, do not merge cells. Each cell is a complete square food photograph taken close enough that the clean matte ceramic dish fills its frame, centered key ingredient. Modern sports nutrition food magazine with appetizing realistic Asian homemade meals, window side light, warm natural colors, rich vibrant ingredients, gentle shadows, neutral light warm gray/ivory stone background and occasional golden wood. Variety of stoneware bowls and plate shapes. Three quarter overhead - 50 to 80 degrees. No people, no text, no letters numbers or captions, no labels, no packaging, no dark panels. No extraneous side dishes or sauces. Do not add ingredients that are not described. Distinct and precise ingredient matching.
+TOP ROW (four square tiles left to right): 1) triangular white rice balls wrapped partially with strips of toasted seaweed, tuna in the center and sliced cucumber. 2) A cup of creamy banana oat smoothie with a few banana slices and scattered oats. 3) HERO IMAGE: Close-up of a beautiful succulent juicy golden pan-seared pink orange salmon filet with brown crust diagonally on quinoa and a neat row of tender green asparagus spears on warm ceramic. 4) Stir-fried lean beef strips, bright broccoli and white rice bowl.
+MIDDLE ROW (four separate square photos left to right): 5) A plate of steamed sliced white chicken breast with Chinese yam slices and baby bok choy. 6) A red tomato and silky tofu soup with tender soft cooked egg ribbons and a small serving of brown rice. 7) Mushroom slices, red lentils, spinach and pumpkin seeds on a warm quinoa skillet. 8) A bowl of creamy natural white cottage cheese with cucumber slices and cherry tomatoes.
+BOTTOM ROW (four independent square photos left to right): 9) A small pale blue ceramic bowl of warm white soy milk with neatly cut tofu cubes. 10) A petite ceramic ramekin of delicate glossy steamed pale yellow Chinese egg custard with silky smooth surface. 11) A white plate of poached shredded chicken breast with cherry tomatoes and slices of cucumber. 12) A warm beige banana protein drink with a dusting of cinnamon, in a low round ceramic mug, with cinnamon stick to the side.
+Exactly four equal panels across, three rows down. Distinct pictures, 12 individual close-up square food shots. No grid lines, no typography anywhere.
+```
 
 ## [lymma-posts-circles](../../../apps/ios/Resources/Photography.xcassets/lymma-posts-circles.imageset/lymma-posts-circles.png)
 

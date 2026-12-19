@@ -43,6 +43,9 @@ struct PhoneRoot: View {
             Tab("运动", systemImage: "dumbbell", value: .exercise) {
                 stack($exercisePath) { ExerciseLibrary(start: start) }
             }
+            Tab("饮食", systemImage: "fork.knife", value: .nutrition) {
+                NavigationStack { NutritionView() }
+            }
             Tab("社群", systemImage: "person.2", value: .community) {
                 NavigationStack { CommunityView(scope: session.preferences.community) }
             }
@@ -147,7 +150,7 @@ struct PhoneRoot: View {
         case .cart: CartView()
         case .preparation(let entry):
             PreparationView(entry: entry, start: start, front: session.preferences.frontCamera)
-        case .meals: MealPreview(servings: session.preferences.servings)
+        case .meals: NutritionView(inProfile: true)
         case .wardrobe: OutfitPreview()
         case .privacy: SettingsDetail(category: .privacy)
         case .settings: PreferencesView()

@@ -204,37 +204,6 @@ private struct ProfileShowcase: View {
     }
 }
 
-struct MealPreview: View {
-    @Environment(FrontendSession.self) private var session
-    @State var servings = 1
-
-    var body: some View {
-        @Bindable var session = session
-        Form {
-            Section("今日预览") {
-                LabeledContent("番茄豆腐饭", value: "\(session.mealCount) 份")
-                Toggle("排除大豆", isOn: $session.excludeSoy)
-            }
-            if session.excludeSoy {
-                ContentUnavailableView("没有匹配的菜谱", systemImage: "fork.knife",
-                    description: Text("已保留大豆排除项。"))
-            } else {
-                Section("番茄豆腐饭") {
-                    Label("含大豆，酱料请另核配料", systemImage: "exclamationmark.triangle")
-                    Stepper("\(servings) 人份", value: $servings, in: PhonePreferences.portionRange)
-                    LabeledContent("熟米饭", value: "\(servings * 150) 克")
-                    LabeledContent("番茄", value: "\(servings * 180) 克")
-                    LabeledContent("豆腐", value: "\(servings * 120) 克")
-                    LabeledContent("葱", value: "\(servings * 5) 克")
-                    Text("番茄炒出汁后加入切块豆腐，按包装要求加热，搭配米饭。")
-                    Button("确认预览 \(servings) 份") { session.mealCount = servings }
-                }
-            }
-            DemoNotice(text: "仅更新本次预览，不保存餐食或上传照片。")
-        }.navigationTitle("饮食记录")
-    }
-}
-
 struct OutfitPreview: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dismiss) private var dismiss

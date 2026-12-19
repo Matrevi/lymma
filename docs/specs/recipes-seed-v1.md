@@ -5,6 +5,8 @@
 ## 需求与边界
 
 本规格提供首批 **24 道可直接打包进 iPhone 离线菜谱库的验证菜谱**，覆盖全部 5 个本地餐次时段（`breakfast` 5 道、`lunch` 5 道、`afternoon_refuel` 4 道、`dinner` 5 道、`late_light_snack` 5 道），融合日常中式健身餐与便利店快手组合。
+
+[iPhone 饮食页](pf-nutrition-design.md)使用[离线菜谱数据](../../apps/ios/Resources/recipes_v1.json)。按原 ID 关联简短菜名、配图序号和做法。训练核心不读取手机资源。
 - 全部营养数据基于 USDA FoodData Central / 中国食物成分表每 100 g 基准核算，且每道菜均通过 Atwater 能量一致性复核（`|kcal - (4P + 4C + 9F)| / (4P + 4C + 9F) <= 0.24%`）。
 - 严格采用 7 项标准过敏原枚举：`dairy`、`nuts`、`shellfish`（保守包含三文鱼/金枪鱼等水产以对齐「海鲜/甲壳类」开关）、`gluten`、`soy`、`egg`、`pork_beef`。每道菜所有食材严格标注 `raw`（生/干/未加热）或 `cooked`（熟/蒸/煮/罐头熟制），防止采购单生熟单位混并。
 

@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum PhonePage: String, Codable, CaseIterable {
-    case home, exercise, community, profile
+    case home, exercise, nutrition, community, profile
 
     var label: String {
         switch self {
         case .home: "首页"
         case .exercise: "运动"
+        case .nutrition: "饮食"
         case .community: "社群"
         case .profile: "我的"
         }

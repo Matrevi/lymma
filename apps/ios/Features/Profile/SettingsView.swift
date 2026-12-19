@@ -147,7 +147,8 @@ struct SettingsDetail: View {
                 }
                 Section {
                     Toggle("排除大豆", isOn: $session.excludeSoy)
-                } footer: { Text("仅在本次使用期间过滤含大豆的菜谱。") }
+                    NavigationLink("更多饮食偏好") { MealFilters() }
+                } footer: { Text("本次使用期间过滤推荐和排餐，已记录的餐食保留。") }
                 Section { NavigationLink("饮食记录", value: PhoneRoute.meals) }
             case .community:
                 Section("默认分区") {
@@ -210,6 +211,7 @@ private struct PrivacySections: View {
         }
         Section("数据使用") {
             Label("计次画面由应用生成，无需访问相机。", systemImage: "camera")
+            Label("拍餐时才请求相机权限，照片只用于本机核对。", systemImage: "fork.knife")
             Label("未接入 Apple 健康或私有备份。", systemImage: "lock")
             Label("社群动态、餐食和装扮仅在本次使用期间保留，不上传。", systemImage: "person.2")
         }

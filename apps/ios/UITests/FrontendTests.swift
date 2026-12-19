@@ -59,7 +59,7 @@ final class FrontendTests: XCTestCase {
     @MainActor func testTabScreensAndCameraPreview() {
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
-        for (index, tab) in ["首页", "运动", "社群", "我的"].enumerated() {
+        for (index, tab) in ["首页", "运动", "饮食", "社群", "我的"].enumerated() {
             let button = app.tabBars.buttons[tab]
             button.tap()
             XCTAssertTrue(button.isSelected)

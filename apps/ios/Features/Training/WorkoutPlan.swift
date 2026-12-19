@@ -155,7 +155,14 @@ final class FrontendSession {
     var preferences: PhonePreferences {
         didSet { preferences.save(to: defaults) }
     }
-    var excludeSoy = false
+    var food = MealDiary()
+    var excludeSoy: Bool {
+        get { food.filters.excluded.contains(.soy) }
+        set {
+            if newValue { food.filters.excluded.insert(.soy) }
+            else { food.filters.excluded.remove(.soy) }
+        }
+    }
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
@@ -180,7 +187,6 @@ final class FrontendSession {
     var posts = CommunityPost.samples
     var followedAuthors: Set<PostAuthor> = [.ye, .ji, .chen]
     var joinedCircles: Set<TrainingCircle> = []
-    var mealCount = 0
 
     func plan(for date: Date, focus: TrainingFocus?) -> [PlanEntry] {
         let calendar = Calendar.current

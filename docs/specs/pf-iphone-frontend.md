@@ -1,8 +1,8 @@
-# Lymma · iPhone 四个主入口
+# Lymma · iPhone 主入口
 
 涉及范围 `apps`
 
-> 本文保留四入口初版的验收记录。后续首页布局、目标、天气与分化循环以[首页概览](pf-home-overview.md)为准。四个入口的最新操作层与材质见 [Liquid Glass 规格](pf-iphone-liquid-glass.md)。
+> 当前在 `codex/iphone-frontend-v2` 开发。底栏为首页、运动、饮食、社群、我的。首页见[首页概览](pf-home-overview.md)，[饮食](pf-nutrition-design.md)记录与「我的」共用会话。训练预览不使用相机，拍餐单拍由本人单独授权。社群采用[关注、推荐和圈子](pf-community-feed.md#关注推荐与圈子)。最新首行与操作层见 [Liquid Glass 规格](pf-iphone-liquid-glass.md)。下文保留四入口初版的范围与验收记录。
 
 ## 需求与边界
 
