@@ -31,6 +31,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
     private var engine = AutomaticRepEngine()
     var recognizedExerciseID: String? { engine.exerciseID }
     private var userReportedDiscomfort = false
+    private var coachingPausedInSet = false
     private var linkedSessionID: UUID?
     private var latestWatchWristSample: (sample: WristPoseSample, receivedAt: Date)?
     private let maxWristSampleAgeSeconds: TimeInterval = 1.5
@@ -73,6 +74,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
     func setUserReportedDiscomfort(_ discomfort: Bool) {
         userReportedDiscomfort = discomfort
+        if discomfort { coachingPausedInSet = true }
         engine.setUserReportedDiscomfort(discomfort)
     }
 
@@ -130,6 +132,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
 
     private func resetSet() {
         engine = AutomaticRepEngine()
+        coachingPausedInSet = userReportedDiscomfort
         engine.setUserReportedDiscomfort(userReportedDiscomfort)
         activeSetID = UUID()
         frozenDraft = nil
@@ -153,7 +156,8 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
               let definition = ExerciseCatalog.definition(for: exerciseID),
               let setID = activeSetID, engine.completedReps > 0 else { return }
         let draft = SetDraft(setID: setID, sessionID: linkedSessionID, exerciseID: exerciseID,
-                             exerciseVersion: definition.version, finishedAt: now(), detectedReps: engine.completedReps)
+                             exerciseVersion: definition.version, finishedAt: now(), detectedReps: engine.completedReps,
+                             cameraReview: coachingPausedInSet ? nil : CameraSetReview(engine.repSummaries))
         frozenDraft = draft
         continuation.yield(.review(draft))
     }

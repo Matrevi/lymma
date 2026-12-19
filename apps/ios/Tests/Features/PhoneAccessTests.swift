@@ -58,7 +58,7 @@ import Testing
     }
 
     #if DEBUG
-    @Test func builtInDemoOnlyAcceptsItsOwnLogin() async {
+    @Test func builtInAccountKeepsItsLocalJournalAfterSigningInAgain() async throws {
         let fixture = LoginFixture()
         let account = await fixture.open()
         var form = AccountDraft(email: " Jason ", password: "123450")
@@ -70,13 +70,66 @@ import Testing
         form.registering = false
         #expect(await account.submit(form) == nil)
         #expect(account.identity == .demo)
+        let first = try #require(account.session)
+        defer { fixture.removeContent(first.accountID) }
+        let content = PhoneData.device.content(for: first)
+        let runtime = try #require(content.runtime)
+        #expect(content.cameraCounter === runtime.counter)
+        #expect(runtime.phoneLink != nil)
+        #expect((content.journal as? LocalJournal) === runtime.journal)
+        #expect(!content.session.previewContent && content.session.nickname == "Jason")
+        #expect(content.session.posts(in: .recommended).count == 10)
+        #expect(TrainingCircle.browsable.count == 4)
+        for circle in TrainingCircle.browsable {
+            #expect(content.session.posts(in: .circle(circle)).count >= 4)
+        }
+        #expect(content.session.posts.allSatisfy { !$0.author.isLocal })
+        #expect(content.session.posts(in: .following).isEmpty && content.session.followedAuthors.isEmpty)
+        #expect(content.session.communityChat.conversations.isEmpty)
+        #expect(content.session.communityChat.requests.isEmpty && content.session.joinedCircles.isEmpty)
+        #expect(content.session.conversation.messages.isEmpty)
+        #expect(content.session.food.water == 0 && content.session.food.total.kcal == 0)
+        #expect(!content.session.hasGoals && content.session.energy.value(on: .now) == nil)
+        let range = DateInterval(start: .distantPast, end: .distantFuture)
+        #expect(try await content.journal.sets(in: range).isEmpty)
+        let draft = historicalSetDraft("bodyweight-squat")
+        _ = try await content.journal.confirm(draft, reps: 3, expectedRevision: 0)
+        #expect(await fixture.open().session == first)
         await account.signOut()
         #expect(account.state == .signedOut)
         form.email = "jason"
         #expect(await account.submit(form) == nil)
+        let second = try #require(account.session)
+        #expect(first.accountID == second.accountID && first.id != second.id)
+        let restored = PhoneData.device.content(for: second)
+        let history = try await restored.journal.sets(in: range)
+        #expect(history.map(\.draft.setID) == [draft.setID])
+        #expect(restored.session.posts(in: .recommended).count == 10)
+        #expect(PhoneData.isolated(UUID(), preview: true).content(for: second).runtime == nil)
         await account.signOut()
         form.email = "jason@example.org"
         #expect(await account.submit(form) == .credentials)
+        #expect(await account.submit(fixture.registration) == nil)
+        let regular = try #require(account.session)
+        defer { fixture.removeContent(regular.accountID) }
+        #expect(regular.accountID != first.accountID)
+        #expect(try await PhoneData.device.content(for: regular).journal.sets(in: range).isEmpty)
+    }
+
+    @Test func existingJasonSessionAdoptsItsDeviceAccountWithoutSigningOut() async throws {
+        let vault = TestVault()
+        let store = LocalSignIn(vault: vault)
+        let old = PhoneSession(id: UUID(), identity: .demo, accountID: UUID(), issued: .now)
+        try vault.write(JSONEncoder().encode(old), key: LocalSignIn.sessionKey, replacing: true)
+        #expect(try await store.restore(marker: UUID(), now: .now) == nil)
+        #expect(try await store.restore(marker: old.id, now: .now) == old)
+        let restored = try await LocalSignIn(vault: vault).restore(marker: old.id, now: .now)
+        #expect(restored?.accountID == old.accountID)
+        let cloud = PhoneData.resolvedCloudConfiguration(for: .demo)
+        #expect(cloud.communityBaseURL == nil && cloud.inferenceBaseURL == nil)
+        let isolated = PhoneData.isolated(UUID(), preview: false).content(for: old)
+        #expect(isolated.runtime == nil && isolated.cameraCounter == nil)
+        #expect(isolated.session.previewContent)
     }
 
     @Test func demoDataIsDisposableAndSeparate() async throws {

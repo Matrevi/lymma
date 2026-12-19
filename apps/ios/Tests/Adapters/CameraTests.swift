@@ -273,6 +273,8 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     }
     #expect(first.exerciseID == "dumbbell_bicep_curl")
     #expect(first.detectedReps == 1)
+    #expect(first.cameraReview?.evaluated == 1)
+    #expect(first.cameraReview?.cueIDs.contains(CoachingCueID.curlElbowDrift.rawValue) == false)
     await counter.nextSet()
     #expect(await counter.recognizedExerciseID == nil)
     _ = await stateIter.next()
@@ -288,6 +290,7 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     }
     #expect(second.setID != first.setID)
     #expect(second.detectedReps == 1)
+    #expect(second.cameraReview?.evaluated == 1)
 
     await counter.stop()
 }

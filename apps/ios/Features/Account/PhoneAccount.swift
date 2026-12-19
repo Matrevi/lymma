@@ -16,6 +16,14 @@ enum PhoneIdentity: Equatable, Codable, Sendable {
     case demo
     #endif
 
+    var isBuiltIn: Bool {
+        #if DEBUG
+        self == .demo
+        #else
+        false
+        #endif
+    }
+
     var name: String {
         switch self {
         case .email(let address): address

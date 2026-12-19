@@ -43,6 +43,7 @@ struct SetDraft: Sendable {
     let exerciseVersion: Int
     let finishedAt: Date
     let detectedReps: Int?
+    var cameraReview: CameraSetReview?  // 仅限本机草稿和日记。旧记录缺省为 nil，双端协议不传此字段。
 }
 
 struct SavedSet: Sendable {

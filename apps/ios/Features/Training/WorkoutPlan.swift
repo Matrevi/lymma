@@ -114,6 +114,9 @@ final class FrontendSession {
     var food: MealDiary
     /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
     var healthDate: Date?
+    enum EnergySource { case watch, manual }
+    var energySource = EnergySource.watch
+    var healthWorkouts: [WatchStoredSessionSummary] = []
     var pendingWorkout: PhoneWorkoutMode?
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
@@ -171,6 +174,7 @@ final class FrontendSession {
     private(set) var energyHistory: [Date: Int] = [:]
     var energy: EnergyReading {
         didSet {
+            if case .manual = energy { energySource = .manual }
             if case let .manual(day, calories) = oldValue, !SportDates.calendar.isDateInToday(day) {
                 energyHistory[SportDates.calendar.startOfDay(for: day)] = calories
             }
@@ -181,6 +185,7 @@ final class FrontendSession {
         didSet { badgeDisplay.save(to: defaults) }
     }
     var outfit = "经典黑"
+    // 每个会话独立生成公开图文，不预设本人的关注、参与关系或训练记录。
     var posts = CommunityPost.samples
     var communityDraft: PostDraft?
     let communityChat: CommunityChatStore
@@ -198,13 +203,14 @@ final class FrontendSession {
 enum PhoneRoute: Hashable {
     case history, week, goals, meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
-    case sportCalendar(Date)
+    case sportCalendar(Date), fitnessAnalysis(Date)
     case training, healthTrends(Date)
     case profile, myPosts, circle(TrainingCircle), post(String)
 
     var hidesSportTabs: Bool {
         if case .sportCalendar = self { return true }
         if case .healthTrends = self { return true }
+        if case .fitnessAnalysis = self { return true }
         return false
     }
 }

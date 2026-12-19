@@ -46,6 +46,20 @@ import XCTest
         XCTAssertTrue(note.waitForExistence(timeout: 5))
     }
 
+    func testFitnessAnalysisPreservesSelectedDay() {
+        let app = launch(preview: false)
+        app.tabBars.buttons["健康"].tap()
+        let monday = app.buttons["healthDay.0"]
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
+        monday.tap()
+        app.buttons["healthAnalysis"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["analysisEmpty"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["demoPlay"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
+        XCTAssertTrue(monday.isSelected)
+    }
+
     func testSharedDateRecordsAndTrends() {
         let app = launch()
         XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["运动", "健康", "社交"])

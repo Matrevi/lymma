@@ -134,6 +134,14 @@ struct PhoneRoot: View {
                 linkSnapshot = snapshot
             }
         }
+        .task(id: ObjectIdentifier(session)) {
+            guard !session.previewContent, let bridge = content.runtime?.watchBridge else { return }
+            for await summaries in await bridge.storedSessions() {
+                guard !Task.isCancelled else { return }
+                today = .now
+                session.healthWorkouts = summaries
+            }
+        }
         .task(id: refreshID) {
             let now = Date.now
             today = now
@@ -261,6 +269,9 @@ struct PhoneRoot: View {
                                      reviewedSegmentIDs: effectiveReviewedSegmentIDs,
                                      onReviewSegment: reviewCandidateSegment)
             })
+        case .fitnessAnalysis(let date):
+            let diary = HealthDiary(today: today, session: session, records: records)
+            FitnessAnalysisView(report: diary.report(date), journalAvailable: records != nil)
         case .healthTrends(let date):
             HealthTrendsView(diary: HealthDiary(today: today, session: session, records: records),
                              end: date, today: today, records: records)

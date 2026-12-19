@@ -125,24 +125,24 @@ enum PhoneData {
     #endif
 
     @MainActor func content(for session: PhoneSession) -> PhoneContent {
-        #if DEBUG
-        if session.identity == .demo { return .demo(preferences: PhonePreferences()) }
-        #endif
         let id = session.accountID.uuidString
         switch self {
         case .device:
             let folder = URL.applicationSupportDirectory.appending(path: "Accounts").appending(path: id)
             let preferences = UserDefaults(suiteName: "lymma.account." + id)
-            let cloud = Self.resolvedCloudConfiguration()
+            let cloud = Self.resolvedCloudConfiguration(for: session.identity)
             let runtime = PhoneWatchRuntime.live(folder: folder, issued: session.issued, cloud: cloud)
+            let frontend = FrontendSession(defaults: preferences,
+                                           conversationFolder: folder,
+                                           personalAgent: runtime.personalAgent)
+            if session.identity.isBuiltIn { frontend.nickname = session.identity.name }
             return PhoneContent(journal: runtime.journal,
-                                session: FrontendSession(defaults: preferences,
-                                                         conversationFolder: folder,
-                                                         personalAgent: runtime.personalAgent),
+                                session: frontend,
                                 space: PersonalSpace(directory: folder.appending(path: "Profile")),
                                 runtime: runtime)
         #if DEBUG
         case .isolated(let suite, let preview):
+            if session.identity == .demo { return .demo(preferences: PhonePreferences()) }
             let folder = URL.temporaryDirectory.appending(path: suite.uuidString).appending(path: id)
             return PhoneContent(journal: LocalJournal(folder: folder),
                                 session: FrontendSession(previewContent: preview, conversationFolder: preview ? nil : folder),
@@ -154,7 +154,8 @@ enum PhoneData {
         }
     }
 
-    private static func resolvedCloudConfiguration() -> PhoneCloudConfiguration {
+    static func resolvedCloudConfiguration(for identity: PhoneIdentity) -> PhoneCloudConfiguration {
+        if identity.isBuiltIn { return .offline }
         let env = ProcessInfo.processInfo.environment
         let defaults = UserDefaults.standard
         let info = Bundle.main.infoDictionary

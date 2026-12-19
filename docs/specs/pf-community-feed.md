@@ -7,9 +7,21 @@
 ## V3 合并验收
 
 - 从 iPhone 前端 V2 和当前本地界面建立 `codex/iphone-frontend-v3`，合入 `Community_Function` 的 `323ec59`。保留双方历史。沿用新分支的发帖、可见范围、我的帖子、聊天及仅列出四个运动圈的目录。原有关注、推荐、详情内的收藏与评论继续可用。
-- 遵守[访客](pf-guest-first-use.md)与[体验账号](pf-phone-launch-account.md#内置体验账号)的边界。访客发帖及评论署名「我」，初始没有私人会话、申请和红点。Jason 使用体验资料与合成会话。草稿、申请处理、聊天和私密帖随前端会话隔离，退出体验账号恢复访客状态，重新登录重置体验数据。
+- 遵守[访客](pf-guest-first-use.md)与[本机账号](pf-phone-launch-account.md#内置体验账号)的边界。访客发帖及评论署名「我」，初始没有私人会话、申请和红点。真机 [Jason 本机训练账号](two-workout-modes.md)和普通账号共用随包图文目录，各自初始化互动状态。不得用展示内容填充本人训练、聊天、未读或参与关系。草稿、申请处理、聊天和私密帖随前端会话隔离。
 - 只补齐现有相机用途说明中的发帖与聊天场景。沿用系统选图和拍照，不新增权限，不调用麦克风。地点搜索沿用成员分支的系统地图查询。没有聊天服务和线上发布。
 - 回归关注与推荐切换、圈内发帖、私密帖过滤、保存及恢复草稿、聊天申请和已读状态。取消发布不得生成帖子，空正文且无图不可预览。检查访客和体验身份切换、现有首页比例与账号测试、模拟器构建和仓库检查。
+
+### 2026-12-20 · 社交内容与健康页同版交付
+
+04:26–04:28（UTC+8），核对主线、远端、双端目标和手机反馈。此前[健康页](health-fitness-analysis.md)改动仍在主线工作区。另一份基于旧提交的联测构建在社交分段下增加了独立调试入口，其健康页不含本次分析。主线普通启动只使用「关注、推荐、圈子」和原有详情。保留用户需要的图文，不引入独立的云端演示页、测试身份、版本计数或模拟操作按钮。个人中心的训练联测仅在显式测试启动时可用。
+
+验收时核对 Jason 的推荐包含 10 篇图文，四个运动圈均有内容。首次进入时不代为关注、入圈、发消息或添加私人记录。未联网也能阅读内置内容，不能宣称已经联网同步。使用同一主线源码构建，确认健康详情、五段三维示范、社交页均在同一个 iPhone 包，沿用配对设备和安装标识原位覆盖，保留用户手测。只提交本轮代码、素材、规格、测试和说明，排除本机签名、Xcode 自动改写和其他工作区未提交的服务。
+
+- 04:29，恢复所有本机会话共享的图文目录，每次登录重新创建独立互动状态。保留 Jason 的本机相机、手表和日记。取消按身份移除社区内容的开关，将训练联测入口限制到显式启动的邮箱测试会话，见[操作手册](../production/native-training-gateway.md)。没有发帖、调用云端写入或代替用户完成训练。
+- 04:30，`make overlap BASE=origin/main` 重叠 0，`make plan BASE=origin/main` 返回 ABCEF，`make check BASE=origin/main` 通过 63 项工具测试，`git diff --cached --check` 通过。未执行完整 CI 或模拟器检查。
+- `xcodebuild -showdestinations` 核实 lymma 和 lymma-watch 目标。使用 iPhone 17 Pro Max（iOS 27.3）及已配对的 Apple Watch Series 10（watchOS 26.6），仅查询各自的 Lymma 安装信息。手表首次连接超时，重试后已确认应用。原有签名的 Debug 普通包构建成功，`codesign --verify --deep --strict` 通过。核对嵌入的手表、组件、17 个健康资源和可执行文件中的健康入口、圈子与开发选项，未引入单独的展示页及测试插件。
+
+- 04:32，`xcodebuild test` 在同一台 iPhone 上定向运行 `builtInAccountKeepsItsLocalJournalAfterSigningInAgain`、`communityStoriesHaveDistinctCoversAndAuthors`、`circlesKeepMembershipAndNewSharesSeparate`、`confirmedSetsAndOldDiaryAreCompatible`、`bundledVideosAreSilentAndReadable`，5 项通过。使用隔离账号、合成记录和本地资源。没有自动点按用户界面。
 
 ### V3 执行记录
 

@@ -9,6 +9,8 @@ struct HealthDashboard: View {
     @Environment(\.dynamicTypeSize) private var size
     @Namespace private var dateMarker
     @State private var sheet: Sheet?
+    @State private var logging = false
+    @Namespace private var sourceMarker
     @Binding var expanded: Bool
 
     private enum Sheet: String, Identifiable {
@@ -39,7 +41,7 @@ struct HealthDashboard: View {
                 }
                 .reservesHorizontalDrag()
                 HealthMetrics(day: day, today: current) { sheet = .water }
-                timeline(day)
+                timeline(day, report: diary.report(date))
                 NavigationLink(value: PhoneRoute.healthTrends(min(date, today))) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -88,7 +90,9 @@ struct HealthDashboard: View {
     private var header: some View {
         let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)
-        return HStack(spacing: 10) {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 3))
+        return layout {
             NavigationLink(value: PhoneRoute.sportCalendar(date)) {
                 HStack(spacing: 5) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -102,43 +106,69 @@ struct HealthDashboard: View {
             }
             .buttonStyle(.plain).accessibilityLabel("健康日历").accessibilityIdentifier("healthMonth")
             .accessibilityValue(String(year) + "年" + SportDates.dateLabel(date))
-            Spacer(minLength: 0)
-            NavigationLink(value: PhoneRoute.week) {
-                Image(systemName: "calendar").font(.title3)
-                    .frame(width: 46, height: 46).actionSurface(in: Circle(), interactive: true)
-            }
-            .accessibilityLabel("周计划")
-            if current {
-                logMenu
-            } else {
-                Button("今天") { session.healthDate = nil }
-                    .buttonStyle(PrimaryAction(fillsWidth: false))
-                    .accessibilityIdentifier("healthToday")
+            if !size.isAccessibilitySize { Spacer(minLength: 0) }
+            HStack(spacing: 4) {
+                NavigationLink(value: PhoneRoute.week) {
+                    Image(systemName: "calendar").font(.title3).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("周计划")
+                if current {
+                    sourceControl
+                } else {
+                    Button("今天") { session.healthDate = nil }
+                        .buttonStyle(PrimaryAction(fillsWidth: false))
+                        .accessibilityIdentifier("healthToday")
+                }
             }
         }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    private var logMenu: some View {
-        Menu {
-            NavigationLink(value: PhoneRoute.training) { Label("训练", systemImage: "dumbbell") }
-            Button("记录餐食", systemImage: "fork.knife") { sheet = .meal }
-                .accessibilityIdentifier("healthAddMeal")
-            Button("运动消耗", systemImage: "flame") { sheet = .energy }
-            Divider()
-            Button("饮水 250 mL", systemImage: "drop") { session.food.drink(250) }
-                .accessibilityIdentifier("healthWater250")
-            Button("饮水 500 mL", systemImage: "drop.fill") { session.food.drink(500) }
-            if session.food.hydration.hasDrink(on: today) {
-                Button("撤销上次饮水", systemImage: "arrow.uturn.backward") { session.food.undoDrink() }
-            }
-        } label: {
-            Label("记录", systemImage: "plus").font(.headline)
-                .padding(.horizontal, 20).frame(minHeight: 46).foregroundStyle(Palette.ink)
-                .actionSurface(tint: Palette.sun, interactive: true)
+    private var sourceControl: some View {
+        HStack(spacing: 0) {
+            sourceButton("手表", .watch)
+            sourceButton("手动", .manual)
         }
-        .menuOrder(.fixed)
-        .accessibilityIdentifier("healthLog")
+        .background {
+            Capsule().fill(Color.secondary.opacity(0.12)).padding(.vertical, size.isAccessibilitySize ? 0 : 6)
+        }
+        .fixedSize()
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: session.energySource)
+        .confirmationDialog("手动记录", isPresented: $logging, titleVisibility: .visible) {
+            Button("运动消耗") { sheet = .energy }
+            Button("记录餐食") { sheet = .meal }.accessibilityIdentifier("healthAddMeal")
+            Button("饮水 250 mL") { session.food.drink(250) }.accessibilityIdentifier("healthWater250")
+            Button("饮水 500 mL") { session.food.drink(500) }
+            if session.food.hydration.hasDrink(on: today) {
+                Button("撤销上次饮水") { session.food.undoDrink() }
+            }
+            Button("关闭", role: .cancel) {}
+        }
+    }
+
+    private func sourceButton(_ title: String, _ source: FrontendSession.EnergySource) -> some View {
+        let selected = session.energySource == source
+        return Button {
+            session.energySource = source
+            if source == .manual { logging = true }
+        } label: {
+            Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.primary : Palette.muted)
+                .padding(.horizontal, 12).padding(.vertical, 7).frame(minWidth: 54, minHeight: 44)
+                .background {
+                    if selected {
+                        Capsule().fill(Color(uiColor: .tertiarySystemGroupedBackground))
+                            .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+                            .matchedGeometryEffect(id: "source", in: sourceMarker)
+                            .padding(.horizontal, 2).padding(.vertical, size.isAccessibilitySize ? 2 : 8)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(source == .watch ? "healthWatch" : "healthLog")
+        .accessibilityLabel(source == .watch ? "手表训练消耗" : "手动记录")
+        .accessibilityHint(source == .watch ? "显示手表已同步的训练消耗" : "显示手填消耗，可记录运动消耗、餐食和饮水")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func week(_ diary: HealthDiary) -> some View {
@@ -196,24 +226,41 @@ struct HealthDashboard: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func timeline(_ day: HealthDiary.Day) -> some View {
+    private func timeline(_ day: HealthDiary.Day, report: FitnessReport) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(future ? "当日安排" : "当天记录").font(.title3.bold())
-                Spacer()
-                NavigationLink(value: PhoneRoute.sportCalendar(date)) {
+            let heading = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+            heading {
+                Text("健身数据分析").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                if size < .xxLarge { Spacer(minLength: 4) }
+                NavigationLink(value: PhoneRoute.fitnessAnalysis(date)) {
                     HStack(spacing: 5) {
-                        Text("计划")
+                        Text("查看详情")
                         Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
-                    }.frame(minHeight: 44)
-                }.accessibilityIdentifier("healthPlan")
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityHint("查看所选日期的训练、姿势和部位")
+                .accessibilityIdentifier("healthAnalysis")
+            }
+            if !report.watches.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "applewatch").foregroundStyle(Palette.muted)
+                    Text("手表训练").fontWeight(.medium)
+                    Spacer()
+                    Text("\(report.watches.count) 场").font(.subheadline.weight(.semibold))
+                }
+                .frame(minHeight: 44)
+                if !day.events.isEmpty { Divider() }
             }
             if day.events.isEmpty {
-                if !future {
+                if !future && report.watches.isEmpty {
                     Text(records == nil ? "训练记录暂不可用" : "暂无明细").foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
-                if let plan { Label(plan.displayTitle, systemImage: "calendar").frame(minHeight: 40) }
+                if let plan {
+                    NavigationLink(value: PhoneRoute.sportCalendar(date)) {
+                        Label(plan.displayTitle, systemImage: "calendar").frame(minHeight: 44)
+                    }.accessibilityIdentifier("healthPlan")
+                }
                 ForEach(session.food.scheduled(on: date, today: today)) { meal in
                     Label(meal.slot.label + " · " + meal.dish.name, systemImage: "fork.knife").frame(minHeight: 40)
                 }

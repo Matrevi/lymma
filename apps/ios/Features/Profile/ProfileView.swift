@@ -4,6 +4,9 @@ struct ProfileView: View {
     let records: [SavedSet]?
     let today: Date
     @Environment(FrontendSession.self) private var session
+    #if DEBUG
+    @Environment(PhoneAccount.self) private var account
+    #endif
     @Environment(\.dynamicTypeSize) private var size
     @State private var editing = false
     @State private var name = ""
@@ -16,11 +19,13 @@ struct ProfileView: View {
                 TrainingYearView(records: records, today: today)
                 menu
                 #if DEBUG
-                NavigationLink {
-                    CloudRehearsalView()
-                } label: {
-                    Label("云端联测 · 仅模拟数据", systemImage: "applewatch.radiowaves.left.and.right")
-                        .frame(minHeight: 44)
+                if case .email = account.identity, ProcessInfo.processInfo.arguments.contains("-test-training-rehearsal") {
+                    NavigationLink {
+                        CloudRehearsalView()
+                    } label: {
+                        Label("云端联测 · 仅模拟数据", systemImage: "applewatch.radiowaves.left.and.right")
+                            .frame(minHeight: 44)
+                    }
                 }
                 #endif
             }

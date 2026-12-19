@@ -33,6 +33,6 @@
 
 1. 清单保留上游提交、原 ID、中文名与别名、设备、难度、主辅肌群、步骤、译审状态和版本。保存上游名到内部 ID 的显式映射，例如 `One-Arm_Dumbbell_Row` 对应 `single_arm_dumbbell_row`。历史记录锁定原版本。
 2. 离线目录用于自动排期、资料映射与旧日记读取，保留独立的计次与提示能力标记。缺步骤或未经校对的内容不发布指导。所有计次规则默认关闭，逐项验证后开启。
-3. [上游许可说明](https://github.com/yuhonas/free-exercise-db#license--attribution)将 JSON 数据列为 The Unlicense，图片权利另核。不要自动下载、打包或公开其配图。候选 [MuscleMap](https://github.com/melihcolpan/MuscleMap) 为 MIT，拟仅用于 iPhone。引入前锁版本、保留许可、检验部位映射，缺失时回到文字列表。
+3. [上游许可说明](https://github.com/yuhonas/free-exercise-db#license--attribution)将 JSON 数据列为 The Unlicense，图片权利另核。不要自动下载、打包或公开其配图。iPhone 详情使用 [MPFB 三维动作示范和 MuscleMap 正背面图](../../assets/content/README.md)，缺失时保留动作要点与部位文字。
 
 验收见 [F01–F03](../verification.md)。[动作规则与硬编码口诀](../specs/exercise-rules-v1.md) · [姿态规则](coach.md) · [负重与复盘](planning.md)
