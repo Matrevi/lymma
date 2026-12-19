@@ -16,20 +16,7 @@ struct ExerciseLibrary: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-                    TextField("搜索动作或器械", text: $query, prompt: Text("搜索动作或器械").foregroundStyle(Palette.muted))
-                        .focused($searching).submitLabel(.search)
-                        .accessibilityIdentifier("exerciseSearch")
-                    if !query.isEmpty {
-                        Button { query = ""; searching = false } label: {
-                            Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("清空搜索").accessibilityIdentifier("clearSearch")
-                    }
-                }
-                .padding(.leading, 14).frame(minHeight: 48)
-                .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                searchAndPlan
                 quickActions
                 SectionHeading(title: "动作库") {
                     Menu {
@@ -80,23 +67,48 @@ struct ExerciseLibrary: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .navigationTitle("运动")
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: PhoneRoute.week) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "calendar")
-                        Text("周计划")
-                    }
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
         .cartBar {
             if !searching {
                 cartLink.padding(.bottom, 8)
             }
+        }
+    }
+
+    private var searchAndPlan: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                TextField("搜索动作或器械", text: $query,
+                          prompt: Text(size.isAccessibilitySize ? "搜索" : "搜索动作或器械").foregroundStyle(Palette.muted))
+                    .focused($searching).submitLabel(.search)
+                    .accessibilityIdentifier("exerciseSearch")
+                if !query.isEmpty {
+                    Button { query = ""; searching = false } label: {
+                        Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
+                    .accessibilityLabel("清空搜索").accessibilityIdentifier("clearSearch")
+                }
+            }
+            .padding(.leading, 14).padding(.trailing, query.isEmpty ? 12 : 4)
+            .frame(minHeight: 48)
+            .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+
+            NavigationLink(value: PhoneRoute.week) {
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar").dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    if size < .xLarge { Text("周计划") }
+                }
+                .font(.headline)
+                .padding(.horizontal, size < .xLarge ? 14 : 0)
+                .frame(minWidth: 48, minHeight: 48)
+                .fixedSize()
+                .actionSurface(interactive: true)
+            }
+            .accessibilityLabel("周计划")
         }
     }
 

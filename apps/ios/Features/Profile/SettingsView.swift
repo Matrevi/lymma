@@ -64,6 +64,7 @@ struct PreferencesView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(20)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Palette.homeCanvas)
         .navigationTitle("设置")
@@ -183,6 +184,7 @@ struct SettingsDetail: View {
             }
         }
         .environment(\.defaultMinListRowHeight, 54)
+        .contentMargins(.top, 8, for: .scrollContent)
         .toggleStyle(SwitchToggleStyle(tint: contrast == .increased ? Palette.amber : Palette.sun))
         .scrollContentBackground(.hidden)
         .background(Palette.homeCanvas)

@@ -14,6 +14,8 @@
 
 ## 行为与异常
 
+界面顶部以[最新首行对照稿](../../assets/previews/lymma-iphone/lymma-first-row-design.png)和[首屏与返回规则](pf-iphone-liquid-glass.md#首屏与返回)为准。早期概念稿保留作对照。一级页省去与底栏重复的页名，首页保留标志。二级页标题与返回键同排。
+
 | 入口 | 复核重点 |
 | --- | --- |
 | 首页 | 顶部显示当天日期和星期。通栏能量环下方左列为只读天气（左图标、右温度与状况）和今日训练，右列留给角色。周环显示已确认天数。 |
@@ -53,3 +55,16 @@ iPhone 17e（iOS 27.3）实际截图共 12 张，四入口浅深色各一组，�
 ### 设置复核
 
 2026-12-19，使用 iPhone 17e（iOS 27.3）的 XCTest 截图，增加[设置总览](../../assets/previews/lymma-iphone/lymma-settings.png)、[外观选择](../../assets/previews/lymma-iphone/lymma-appearance.png)及另外六个分类的浅深色版本。WebKit 离线打开全部 40 张截图，核对放大、前后切换和关闭。与 ImageGen 对照稿分开呈现。布局与跨页操作见[设置验证](pf-settings.md#可复核检查)。
+
+### 首行布局复核
+
+2026-12-19，在 iPhone 17e（iOS 27.3，系统默认字号）以 `xcrun xcresulttool export attachments` 导出 XCTest 附件。[离线评审页](../../assets/previews/lymma-iphone/index.html)替换了 26 张运行截图，包含运动、社区、好友、我的、设置八页的两种外观，另有有氧筛选与计划车末行。首页标志和日期保持原样。WebKit 验证 40 张截图全部可打开、切换与关闭。
+
+对照 `ae0f55b`，在同一分辨率的截图中匹配未改动的缩略图、封面、头像或首组图标，按这台模拟器的 3 倍比例换算。浅色与深色测得的位移一致。下表仅记录此设备上的布局变化，非固定间距或点击范围。
+
+| 观察位置 | 上移 |
+| --- | ---: |
+| [运动首项](../../assets/previews/lymma-iphone/lymma-library.png) | 54 pt |
+| [社区](../../assets/previews/lymma-iphone/lymma-community-dark.png)与[好友](../../assets/previews/lymma-iphone/lymma-friends.png)首张照片 | 35 pt |
+| [我的头像](../../assets/previews/lymma-iphone/lymma-profile.png) | 54 pt |
+| [设置首组](../../assets/previews/lymma-iphone/lymma-settings-dark.png) | 44 pt |

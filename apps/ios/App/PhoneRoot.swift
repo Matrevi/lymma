@@ -126,7 +126,7 @@ struct PhoneRoot: View {
             root()
                 .navigationDestination(for: PhoneRoute.self) { route in
                     destination(route).toolbar(.visible, for: .navigationBar)
-                        .navigationBarTitleDisplayMode(route.isSettingsPage ? .large : .inline)
+                        .navigationBarTitleDisplayMode(.inline)
                         .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings) || route == .badges
                                  ? .hidden : .automatic, for: .tabBar)
                 }

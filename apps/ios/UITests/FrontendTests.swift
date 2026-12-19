@@ -15,6 +15,47 @@ final class FrontendTests: XCTestCase {
         add(image)
     }
 
+    @MainActor func testFirstRowsReplaceTabTitles() {
+        let app = launch()
+        let logo = app.staticTexts["Lymma"]
+        XCTAssertTrue(logo.waitForExistence(timeout: 10))
+        let top = logo.frame.minY
+
+        func checkRow(_ tab: String, _ leading: XCUIElement, _ trailing: XCUIElement) {
+            app.tabBars.buttons[tab].tap()
+            XCTAssertTrue(leading.waitForExistence(timeout: 4))
+            XCTAssertFalse(app.navigationBars[tab].exists)
+            XCTAssertFalse(app.staticTexts[tab].exists)
+            XCTAssertTrue(leading.isHittable)
+            XCTAssertTrue(trailing.isHittable)
+            // 首页字标提供同一设备下的安全区参考，不能在首行上方空出一条导航栏。
+            XCTAssertLessThanOrEqual(leading.frame.minY, top + 20)
+            XCTAssertTrue((leading.frame.minY...leading.frame.maxY).contains(trailing.frame.midY))
+            XCTAssertLessThanOrEqual(leading.frame.maxX, trailing.frame.minX)
+        }
+
+        let search = app.textFields["exerciseSearch"]
+        let plan = app.buttons["周计划"]
+        checkRow("运动", search, plan)
+        plan.tap()
+        XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+
+        checkRow("社群", app.buttons["好友"], app.buttons["bookmarksOnly"])
+        for name in ["好友", "社区"] {
+            XCTAssertGreaterThanOrEqual(app.buttons[name].frame.width, 44)
+        }
+        XCTAssertTrue(app.buttons["newPost"].isHittable)
+        let gear = app.buttons["profileSettings"]
+        checkRow("我的", app.buttons["profileIdentity"], gear)
+        gear.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(gear.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.navigationBars["我的"].exists)
+    }
+
     @MainActor func testTabScreensAndCameraPreview() {
         let app = launch()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 10))
@@ -248,6 +289,9 @@ final class FrontendTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         app.swipeUp()
         XCTAssertTrue(card.isHittable)
+        for control in ["好友", "社区", "bookmarksOnly", "newPost"] {
+            XCTAssertTrue(app.buttons[control].isHittable, control)
+        }
         capture(app, "feed-bottom")
         let before = card.frame.minY
         card.tap()

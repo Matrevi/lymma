@@ -1,5 +1,21 @@
 # Lymma · iPhone 视觉交接
 
+## 首行与页面标题
+
+内置 ImageGen 生成[首行布局对照稿](lymma-first-row-design.png)。输入为 `ae0f55b` 的运动浅色、社群深色、我的浅色与设置深色截图。只参考顶部布局。实际文案、控件与完整菜单以[模拟器截图](index.html)为准。
+
+```text
+Use case: ui-mockup. Make ONE wide, landscape four-panel visual comparison of the iPhone app Lymma, replacing redundant headings with a single useful first row on each screen. The four attached Chinese UI screenshots are the exact layout and style references to revise, one for each panel in the original order. Show all four entire vertical UI screenshots flush side by side, matched size, very thin gutter, no outer phones, background or captions. Use the native iPhone screenshot aspect ratio for each phone, handheld distance, current Apple SwiftUI Liquid Glass. Preserve the supplied light first and third and dark second and fourth, Chinese text, fonts, gallery photographs, badges and restrained yellow controls. Respect the system status bar and safe area. Content begins immediately below status bar, NO left-hand page names and NO extra empty header strip. IMPORTANT changes by panel:
+1 Light training. Remove top 运动 heading. Move 搜索动作或器械 field up to first row left and place glass calendar 周计划 button on the right end of that SAME row. Then shared 相机计次 and 手动记录 control and original 动作库, filters, photos and cart.
+2 Dark social. Delete 社群 title. Place segmented 好友 社区 selector (社区 selected) left on the same top row as the two right glass controls bookmark and plus, with 2-column masonry photo feed beginning directly below it. Keep window dumbbell, jogger and climbing photos.
+3 Light profile. Remove 我的 heading. Move up black and white avatar with pencil and 林一 name, gear at far right of that SAME row. Keep the two square panels 我的形象 (empty) 我的徽章 (3 badges), monthly figures and menu.
+In each of 1 2 3 keep the corresponding four native glass bottom tab items 首页 运动 社群 我的 with their icons, matching current selection. Tab names appear ONLY at bottom.
+4 Dark settings. Replace the large left 设置 title with small centered 设置 on SAME ROW as back chevron. Just below, immediately start the three native grouped lists as shown, 通用 界面与显示, 训练与计次 饮食偏好 社群, 数据与隐私 关于 Lymma. No tab bar here.
+No added UI, no banners, explanatory text, oversized titles or watermarks. Keep real Chinese glyphs crisp. Show a finished product.
+```
+
+## 首页概念稿
+
 [首页浅深色概念稿](lymma-home-overview.png)由 OpenAI ImageGen 基于前一版首页生成。右列刻意留空。概念稿使用合成进度，实际周环由日记决定。系统玻璃、字号与布局见[离线评审页](index.html)中的 SwiftUI 截图。运动与社群源图见[摄影素材与完整提示词](photography.md)。
 
 ## 首页调整提示词

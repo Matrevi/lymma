@@ -12,7 +12,10 @@ import XCTest
         return app
     }
 
-    private func capture(_ app: XCUIApplication, _ name: String) {
+    private func checkPage(_ app: XCUIApplication, _ title: String, _ name: String) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 4))
+        XCTAssertEqual(bar.staticTexts[title].frame.midY, bar.buttons.firstMatch.frame.midY, accuracy: 4)
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "Lymma-" + name
         image.lifetime = .keepAlways
@@ -35,15 +38,14 @@ import XCTest
         let app = openSettings()
         XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(app.tabBars.firstMatch.waitForNonExistence(timeout: 4))
-        capture(app, "settings")
+        checkPage(app, "设置", "settings")
         let appearance = app.buttons["settings.appearance"]
         guard appearance.waitForExistence(timeout: 4) else {
             XCTFail("未找到界面与显示")
             return
         }
         appearance.tap()
-        XCTAssertTrue(app.navigationBars["界面与显示"].waitForExistence(timeout: 5))
-        capture(app, "appearance")
+        checkPage(app, "界面与显示", "appearance")
         for name in ["dark", "light", "system"] {
             let choice = app.buttons["appearance." + name]
             reveal(choice, in: app)
@@ -69,22 +71,25 @@ import XCTest
     func testSettingsGroupsAndReset() {
         let app = openSettings()
         app.buttons["settings.training"].tap()
-        XCTAssertTrue(app.navigationBars["训练与计次"].waitForExistence(timeout: 5))
+        checkPage(app, "训练与计次", "settings-training")
         app.buttons["训练目标"].tap()
         XCTAssertTrue(app.textFields["calorieGoal"].waitForExistence(timeout: 4))
         back(app)
         back(app)
         app.buttons["settings.meals"].tap()
+        checkPage(app, "饮食偏好", "settings-meals")
         app.steppers.buttons["Increment"].tap()
         app.buttons["饮食记录"].tap()
         XCTAssertTrue(app.staticTexts["2 人份"].waitForExistence(timeout: 4))
         back(app)
         back(app)
         app.buttons["settings.community"].tap()
+        checkPage(app, "社群", "settings-community")
         app.buttons["好友"].tap()
         app.buttons["单列"].tap()
         back(app)
         app.buttons["settings.general"].tap()
+        checkPage(app, "通用", "settings-general")
         let reset = app.buttons["恢复默认偏好"]
         reset.tap()
         app.alerts.buttons["取消"].tap()
@@ -95,11 +100,11 @@ import XCTest
         app.alerts.buttons["恢复"].tap()
         back(app)
         XCTAssertEqual(app.buttons["settings.community"].value as? String, "社区")
-        for name in ["数据与隐私", "关于 Lymma"] {
-            let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        for (id, name) in [("privacy", "数据与隐私"), ("about", "关于 Lymma")] {
+            let link = app.buttons["settings." + id]
             reveal(link, in: app)
             link.tap()
-            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 4))
+            checkPage(app, name, "settings-" + id)
             back(app)
         }
     }

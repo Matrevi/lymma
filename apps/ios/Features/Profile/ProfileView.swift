@@ -4,6 +4,7 @@ struct ProfileView: View {
     let records: [SavedSet]?
     let today: Date
     @Environment(FrontendSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var size
     @State private var monthOffset = 0
     @State private var editing = false
     @State private var name = ""
@@ -20,7 +21,20 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                identity.padding(.horizontal, 4).padding(.bottom, 4)
+                HStack(alignment: .top, spacing: 12) {
+                    identity
+                    Spacer(minLength: 0)
+                    NavigationLink(value: PhoneRoute.settings) {
+                        Label("设置", systemImage: "gearshape")
+                            .labelStyle(.iconOnly)
+                            .font(.title2)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(width: 48, height: 48)
+                            .actionSurface(in: Circle(), interactive: true)
+                    }
+                    .accessibilityIdentifier("profileSettings")
+                }
+                .padding(.horizontal, 4).padding(.bottom, 4)
                 ProfileShowcase()
                 monthlyTraining
                 menu
@@ -28,16 +42,7 @@ struct ProfileView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .background(Palette.homeCanvas.ignoresSafeArea())
-        .navigationTitle("我的")
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: PhoneRoute.settings) {
-                    Label("设置", systemImage: "gearshape")
-                }
-                .accessibilityIdentifier("profileSettings")
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .alert("编辑昵称", isPresented: $editing) {
             TextField("昵称", text: $name)
             Button("取消", role: .cancel) {}
@@ -51,7 +56,10 @@ struct ProfileView: View {
             name = session.nickname
             editing = true
         } label: {
-            HStack(spacing: 16) {
+            let layout = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 16))
+            layout {
                 ExercisePhoto(exercise: .raise, portrait: true)
                     .frame(width: 92, height: 92).clipShape(Circle())
                     .overlay(alignment: .bottomTrailing) {
@@ -63,6 +71,8 @@ struct ProfileView: View {
                             .accessibilityHidden(true)
                     }
                 Text(session.nickname).font(.title.bold())
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
