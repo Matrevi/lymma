@@ -73,7 +73,7 @@
 | P2 · PB，依赖共享值 | `apps/ios/Adapters/Journal/`、`Tests/Adapters/JournalTests.swift`，实现 `PhoneJournal` | 对临时受保护目录写入、重开、改数和删除。相同提交重放只返回一次贡献，旧写报 `staleRevision`。损坏文件不覆盖。D02、D12 |
 | W1 · WF，依赖手表协议 | `apps/watchos/Features/Workout/`、`PreviewSupport/WorkoutStub.swift`、`UITests/WorkoutTests.swift`，订阅 `WatchTraining.snapshots()` | 59:59 跨小时、心率为空、取消结束、重复点击。无截断，心率横线，取消零次保存，确认只发一次命令。UI05、UI06、UI08 |
 | W2 · WB，依赖手表协议 | `apps/watchos/Adapters/Workout/`、`Tests/Adapters/WorkoutTests.swift`，实现 `WatchTraining` | 假系统回调覆盖拒绝、暂停停采、重复结束、保存失败。真机离开手机独练，健康只一场，退出无采样。D04–D06、D10 |
-| C1 · PB 与 PF 分卡，依赖 P1/P2 | PB 写包内 `Sources/TrainingCore/Rules/`、手机 `Adapters/Camera/` 与对应测试，PF 写手机 `Features/Counter/`、`UITests/CounterTests.swift`，对接 `PhoneCounter` | 按[深蹲回归](../../modules/coach.md)从 6 次出框重校准，测 4.49/4.50 秒分界、拒绝相机与手记恢复。D07–D09、UI01–UI04、F04 |
+| C1 · PB 与 PF 分卡，依赖 P1/P2 | PB 写包内 `Sources/TrainingCore/Rules/`、手机 `Adapters/Camera/` 与对应测试，PF 写手机 `Features/Counter/`、`UITests/CounterTests.swift`，对接 `PhoneCounter` | 按[多动作回归](../../modules/coach.md)从 6 次出框重校准，测 4.49/4.50 秒分界、拒绝相机与手记恢复。D07–D09、UI01–UI04、F04 |
 | H1 · PB 与 PF 分卡，依赖 P2、W2 | PB 写手机 `Adapters/Health/`、`Tests/Adapters/HistoryTests.swift`，PF 写 `Features/History/`，对接 `PhoneHistory` | 仅授权部分指标、跨午夜和时区切换，两次刷新只见同一场训练，已有组数不变。D03、D06、D11 |
 | S1 · WB 与 WF 分卡，依赖 G0-WB、W1 | WB 写包内 `Sync/` 与手表 `Adapters/Connectivity/`、对应测试，WF 写 `Features/Rest/`，读 `WorkoutSnapshot` | 确认、重复、删除、重放旧确认，手表只展示一次有效休息。时间失配或过期不响，采心率时无主动触感。F05、F07 |
 | S2 · PB 与 WB 分卡，依赖 P2、S1 | 各写本端 `Adapters/Connectivity/`、`Tests/Adapters/ConnectivityTests.swift`，PB 接日记待发队列，WB 接表端回执 | 先确定同会话，测试丢回执、旧客户端、断连重启、分别启动后拒绝关联。错误会话不串组，未确认关联时各自记录不变。F05、跨版本回归 |

@@ -11,11 +11,12 @@
 | 训练与健康 | HealthKit、Core Motion | 手表管理系统训练。手机查询授权汇总。记录真实采样时间和缺口 |
 | 姿态分析 | AVFoundation、Vision 2D/3D、可选深度 | 先用 2D 排除多人。3D 经机位、误差与能耗验证后启用。尺度不足时关闭线速度指标 |
 | 提示 | AVSpeechSynthesizer、AVAudioSession、WatchKit | 端侧语音不等待联网。采集心率时停用主动腕上触感 |
-| 3D 角色渲染 | `RealityKit`（`RealityView` + `.usdz`） | 原生 Metal 60–120 FPS，支持命名肌群材质染色与 5 态动画；缺模型或旧系统自动回退程序化占位/文字。禁用 Mixamo 商业授权素材，避免 `WKWebView` + Three.js |
+| 墨驰角色 | 透明 PNG、SwiftUI、Asset Catalog | [角色图片](specs/pf-mochi-frames.md)提供八向、活动与表情。造型自带光影，角色不加载三维模型。[小屋](specs/pf-mochi-room.md)按时段选择固定 JPEG，SwiftUI 按脚下位置缩放角色，共用灰度深度图处理家具遮挡、阴影与点按。异常时退回正面图或角色名。历史 [R94](specs/pf-mochi.md) 与 [v1](specs/pf-mochi-performance.md) 留作对照 |
+| 角色问候（内部试用） | Swift 状态机、AVAudioPlayer、AVSpeechSynthesizer | 正面轻点按时间切换抬手、挥手和收手。音量曲线驱动局部嘴型图片。优先使用本地配音，缺失时尝试设备中文音色。支持打断、转向、静默挥手与减弱动态效果 |
 | 图片与分享 | PhotosPicker、ImageIO、`RealityKit` 快照、ImageRenderer、ShareLink | 原图、识别草稿和公开分享卡分开。3D 海报先取快照再合成，禁用半透明玻璃材质防止渲染黑块，外发前预览确认 |
 | 本机存储 | 轻量原子 JSON / JSONL（`actor LocalStore`）、系统文件保护 | 使用 `.atomic` 原子写与 `decodeIfPresent` 兼容字段演进，避免 48h 频繁改模型触发数据库迁移崩溃；开启 `NSFileProtectionCompleteUnlessOpen` 并显式排除 iCloud 备份（`isExcludedFromBackup = true`） |
 | 双端通信 | WatchConnectivity | 即时提示可丢弃，组摘要和删除事件需持久化、去重及重发。系统健康同步独立处理 |
-| 内容资源 | [版本化动作库](modules/equipment.md)、[3D 角色资产](../assets/avatars/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
+| 内容资源 | [版本化动作库](modules/equipment.md)、[角色资产](../assets/avatars/README.md) | 稳定 ID 关联历史版本。核验来源与许可，只打包各目标需要的资源 |
 
 ## 可选与云端服务
 

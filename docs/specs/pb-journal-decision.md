@@ -4,7 +4,7 @@
 
 ## 需求与边界
 
-PB 维护，PF 和 WB 复核。按[接口规格](training-interfaces-v1.md)与[日记裁决](../production/journal-commit.md)提供 TrainingCore、手机三个协议及限本地未关联手记的串行存储。手机适配器仅支持本期徒手深蹲。无健康、网络、相机或跨端待发写入。
+PB 维护，PF 和 WB 复核。按[接口规格](training-interfaces-v1.md)与[日记裁决](../production/journal-commit.md)提供 TrainingCore、手机三个协议及限本地未关联手记的串行存储。手机适配器仅支持 [LocalJournal](../../apps/ios/Adapters/Journal/LocalJournal.swift) 已登记的动作 ID。无健康、网络、相机或跨端待发写入。
 
 ## 行为与异常
 

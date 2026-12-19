@@ -1,6 +1,11 @@
-<h1 align="center">Lymma</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/lymma-logo-horizontal-dark.svg">
+    <img src="../../assets/lymma-logo-horizontal.svg" width="236" alt="Lymma">
+  </picture>
+</h1>
 
-<p align="center"><strong>iPhone で回数を数え、Apple Watch でトレーニング全体を記録。</strong></p>
+<p align="center"><strong>今日のトレーニングと、運動後の食事をまとめて計画。</strong></p>
 
 <p align="center">
   <a href="../../README.md">English</a> ·
@@ -10,47 +15,65 @@
   <a href="README.es.md">Español</a>
 </p>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-dark.jpg">
+  <source media="(max-width: 640px)" srcset="../../assets/previews/lymma-iphone/lymma-overview-compact-light.jpg">
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">
+  <img src="../../assets/previews/lymma-iphone/lymma-overview-light.jpg" width="100%" alt="Lymma のアバター用スペース、今日の記録、種目一覧、食事、コミュニティ、バッジの画面">
+</picture>
+
 <p align="center">
-  <a href="../product.md">製品概要</a> ·
-  <a href="../../apps/ios/README.md">iPhone</a> ·
-  <a href="../../apps/watchos/README.md">Apple Watch</a> ·
-  <a href="../architecture.md">設計</a> ·
-  <a href="../../ci/README.md">CI/CD</a> ·
-  <a href="../README.md">ドキュメント</a>
+  <a href="../../assets/previews/lymma-iphone/lymma-home-light.png">ホーム</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-library.png">運動</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-nutrition.png">食事</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-community.png">コミュニティ</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-profile.png">マイページ</a> ·
+  <a href="../../assets/previews/lymma-iphone/lymma-overview-dark.jpg">ダークモード</a>
 </p>
 
-![スクワットの画面例。iPhone は6回目を表示し、Apple Watch は経過時間と心拍数を表示。終了後の記録は3セットで合計24回。](../../assets/previews/training-preview.svg)
+<p align="center"><sub>iPhone シミュレータで撮影した簡体字中国語の画面です。記録はサンプルで、アプリ内の写真は AI 生成です。 <a href="../../assets/media/lymma-iphone-interactions.mp4">29 秒の操作動画</a></sub></p>
 
-<p align="center"><sub>画面イメージ（簡体字中国語） · 数値は例です</sub></p>
+## iPhone で試す
 
-## スクワットの開始から振り返りまで
+**1 週間のメニューを組む**
 
-**まず、iPhone を置きます。** 前面または背面のカメラを選び、iPhone を縦向きに置きます。股関節、膝、足首が映るようにカメラに対して横向きに立ちます。Apple Watch はトレーニング全体の時間を計り、iPhone はセットごとの回数を数えます。
+週に何日運動するかを決め、縄跳びとダンベルカールをプランに追加します。[回数カウント](../../assets/previews/lymma-iphone/lymma-camera.png)はシミュレーションです。回数を確認・修正したあと、記録に対応している種目だけ端末に保存できます。
 
-**6回目の直後に人が横切ったら。** 画面に別の人が映ると、カウントは6回で止まります。再びまっすぐ立つと計測が再開します。中断の前後で動作が途切れても、別々の動きをつなげて1回と数えることはありません。
+**2 人分の夕食を用意する**
 
-**表示は7回でも、実際は8回。** セットを保存する前に8回に修正できます。8回ずつ3セット行うと、合計は24回です。鍛えた部位を選ぶと、該当する種目とセットを確認できます。
+24 品のレシピからサーモンのソテーを選び、夕食を 2 人分にすると、[買い物リスト](../../assets/previews/lymma-iphone/lymma-food-basket.png)にサーモン 300 g が加わります。摂取量に反映されるのは、食事の記録を確定したときです。
 
-## 主な機能
+**みんなの練習をのぞく**
 
-| トレーニング中 | トレーニング後 |
-| --- | --- |
-| **[運動の記録](../modules/recording.md)** · 手元で経過時間と心拍数を確認し、iPhone で1日の活動量を振り返れます。 | **[トレーニング履歴](../modules/planning.md)** · 部位別に週のセット数を確認し、前回のメニューを再利用できます。 |
-| **[フォームの確認](../modules/coach.md)** · カメラの位置を調整し、動作の回数を確認できます。鍛える部位は選んだ種目から推定します。 | **[アバターとチーム](../modules/community.md)** · アバターを着せ替え、共有する内容と相手を選べます。 |
-| **[手入力](../../apps/ios/README.md)** · Apple Watch がなくても、カメラや通信が使えなくてもセットを記録できます。 | **[献立とレシピ](../modules/nutrition.md)** · 食材や食事制限に合わせてレシピを絞り込み、人数分の買い物リストを作れます。 |
-| **[器具と重量](../modules/equipment.md)** · ダンベル種目を選び、重量と単位を確認してからセットを記録します。 | **[今日のまとめ](../modules/body-model.md)** · 運動と食事の記録を振り返り、時間帯に合うレシピを選べます。 |
+[初めて 5 km を歩かずに走り切った話](../../assets/previews/lymma-iphone/lymma-post-run.png)を読んだり、クライミングのサークルやマイページの[バッジ一覧](../../assets/previews/lymma-iphone/lymma-badges.png)を見たりできます。食事の記録や交流の内容は今回の起動中だけ残り、投稿は外部に公開されません。
 
-## データの保存先
+## Apple Watch で時間を計る
 
-トレーニング映像は iPhone 内で処理し、本人が確定した回数を端末に保存します。[任意の画像認識](../../services/inference/README.md)では、その都度選択して送信に同意した写真だけが送られます。Apple Watch はトレーニングを Apple の「ヘルスケア」に記録します。[個人用バックアップ](../../services/sync/README.md) は初期設定ではオフです。初版の対象は、本人が確定した自重スクワットのセット概要だけです。チームへの共有は別途確認します。
+<img align="right" src="../../assets/previews/lymma-watch-timer.png" width="112" alt="Apple Watch シミュレータで計測中のタイマーと一時停止・終了ボタン">
 
-## 開発ガイド
+手元で計測を始め、休憩中は一時停止し、次のセットで再開できます。終了を確定するとタイマーはリセットされます。
 
-**対象 OS** · iOS 18 以降、watchOS 11 以降<br>
-**開発環境** · Xcode、Swift、SwiftUI
+現在はフォアグラウンドでの計時に対応しています。心拍数の計測、ヘルスケアへの書き込み、iPhone との同期は未実装です。
 
-以下の詳細資料は簡体字中国語で記載しています。
+<br clear="right">
+
+## ローカルで実行する
+
+Swift 6 対応の Xcode でプロジェクトを開きます。シミュレータでは署名チームの設定やバックエンドの起動は不要です。
+
+```sh
+open apps/lymma.xcodeproj
+```
+
+`lymma` には iPhone シミュレータ（iOS 18 以降）、`lymma-watch` には Apple Watch シミュレータ（watchOS 11 以降）を選びます。⌘R で実行、⌘U でテストします。リポジトリのルートで `make check` を実行するとプロジェクトを検査できます。
+
+[セットアップ](../../apps/README.md) · [iPhone 操作ガイド](../../apps/ios/README.md) · [Apple Watch 操作ガイド](../../apps/watchos/README.md) · [製品概要](../product.md)
+
+<details>
+<summary>開発ドキュメント（簡体字中国語）</summary>
 
 - [デザインガイド](../../DESIGN.md) · [システム設計](../architecture.md) · [技術選定](../tech-stack.md) · [リポジトリ構成](../README.md)
 - [無料アカウントと Apple SDK](../apple-platforms.md) · [回数の集計と同期](../../packages/training-core/README.md)
 - [CI/CD](../../ci/README.md) · [実機での検証](../verification.md) · [素材一覧](../../assets/README.md) · [バッジ](../../assets/badges/README.md) · [貢献ガイド](../../CONTRIBUTING.md)
+
+</details>
