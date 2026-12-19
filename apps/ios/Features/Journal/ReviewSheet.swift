@@ -1,14 +1,16 @@
 import SwiftUI
 import TrainingCore
 
-extension SetDraft: Identifiable {
-    var id: UUID { setID }
+struct ReviewRequest: Identifiable {
+    let exercise: Exercise
+    var draft: SetDraft?
+    var isWristCandidate = false
+    var id: Exercise { exercise }
 }
 
 struct ReviewSheet: View {
-    let draft: SetDraft
+    let request: ReviewRequest
     let journal: any PhoneJournal
-    let isWristCandidate: Bool
     let didSave: (SavedSet) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var input: String
@@ -16,17 +18,11 @@ struct ReviewSheet: View {
     @State private var failure: TrainingFailure?
     @State private var discarding = false
 
-    init(
-        draft: SetDraft,
-        journal: any PhoneJournal,
-        isWristCandidate: Bool = false,
-        didSave: @escaping (SavedSet) -> Void
-    ) {
-        self.draft = draft
+    init(request: ReviewRequest, journal: any PhoneJournal, didSave: @escaping (SavedSet) -> Void) {
+        self.request = request
         self.journal = journal
-        self.isWristCandidate = isWristCandidate
         self.didSave = didSave
-        _input = State(initialValue: String(draft.detectedReps ?? 8))
+        _input = State(initialValue: String(request.draft?.detectedReps ?? 8))
     }
 
     private var reps: Int? {
@@ -39,16 +35,12 @@ struct ReviewSheet: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 8) {
-                        Image(systemName: "figure.strengthtraining.traditional")
-                            .font(.title2).frame(width: 54, height: 54)
-                            .foregroundStyle(Palette.ink).background(Palette.sun, in: Circle())
-                        Text(ExerciseDisplayName.label(for: draft.exerciseID)).font(.title2.bold())
-                        if let detected = draft.detectedReps {
-                            let isWatchSource = isWristCandidate || draft.sessionID != nil || draft.exerciseID != "bodyweight-squat"
-                            Text(isWatchSource
-                                ? "腕部候选 · 仅供参考 \(detected) 次"
-                                : "合成示例 · 相机识别 \(detected) 次")
-                                .foregroundStyle(.secondary)
+                        ExercisePhoto(exercise: request.exercise)
+                            .frame(width: 92, height: 92)
+                            .clipShape(.rect(cornerRadius: 20))
+                        Text(request.exercise.title).font(.title2.bold())
+                        if let count = request.draft?.detectedReps {
+                            Text(request.isWristCandidate ? "手表候选 \(count) 次" : "相机识别 \(count) 次").foregroundStyle(.secondary)
                         }
                     }
                     VStack(spacing: 12) {
@@ -64,20 +56,25 @@ struct ReviewSheet: View {
                             : "未保存，次数已保留，请重试。")
                             .accessibilityIdentifier("saveError")
                     }
-                    Button(action: save) {
-                        if saving {
-                            ProgressView().accessibilityLabel("正在保存")
-                        } else {
-                            Text(failure == nil ? "保存这一组" : "重试保存")
+                    if let draft = request.draft {
+                        Button { save(draft) } label: {
+                            if saving {
+                                ProgressView().accessibilityLabel("正在保存")
+                            } else {
+                                Text(failure == nil ? "保存这一组" : "重试保存")
+                            }
                         }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("saveSet")
+                        .disabled(reps == nil)
+                        Label(draft.sessionID == nil ? "仅保存在这台 iPhone 上" : "保存后加入已关联手表的同步队列", systemImage: "lock").font(.footnote).foregroundStyle(Palette.muted)
+                    } else {
+                        Text("本次核对不会写入日记。").foregroundStyle(Palette.muted)
+                        Button("完成核对") { dismiss() }
+                            .buttonStyle(PrimaryAction())
+                            .accessibilityIdentifier("finishPreview")
+                            .disabled(reps == nil)
                     }
-                    .buttonStyle(PrimaryAction())
-                    .accessibilityIdentifier("saveSet")
-                    .disabled(reps == nil)
-                    Text(draft.sessionID != nil
-                        ? "确认后保存至本机日记，并同步至已关联的 Apple Watch"
-                        : "仅保存在这台 iPhone 上")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(20)
                 .disabled(saving)
@@ -99,7 +96,7 @@ struct ReviewSheet: View {
         .interactiveDismissDisabled()
     }
 
-    private func save() {
+    private func save(_ draft: SetDraft) {
         guard !saving, let reps else { return }
         saving = true
         Task {

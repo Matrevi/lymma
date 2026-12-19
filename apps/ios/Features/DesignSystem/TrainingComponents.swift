@@ -12,6 +12,9 @@ enum Palette {
     static let honey = Color("Honey")
     static let ink = Color("Ink")
     static let amber = Color("Amber")
+    static let homeCanvas = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .black : UIColor(red: 247/255, green: 247/255, blue: 244/255, alpha: 1)
+    })
     static let group = Color(uiColor: .secondarySystemGroupedBackground)
     static let canvas = Color(uiColor: .systemGroupedBackground)
 }
@@ -19,16 +22,16 @@ enum Palette {
 struct PrimaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
+    var fillsWidth = true
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(enabled ? Palette.ink : .secondary)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(enabled ? (configuration.isPressed ? Palette.honey : Palette.sun) : Color.gray.opacity(0.4),
-                        in: Capsule())
-            .overlay { Capsule().strokeBorder(Palette.amber, lineWidth: 1) }
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 52)
+            .actionSurface(tint: configuration.isPressed ? Palette.honey : Palette.sun, interactive: true)
             .contentShape(Capsule())
     }
 }
@@ -40,11 +43,12 @@ struct TrainingMetric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).foregroundStyle(Palette.muted).font(.subheadline)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(value).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
                 Text(unit).font(.subheadline.weight(.medium))
             }
+            .fixedSize(horizontal: true, vertical: false)
+            Text(title).foregroundStyle(Palette.muted).font(.subheadline)
         }
         .accessibilityElement(children: .combine)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,8 +95,9 @@ struct RepInput: View {
         } label: {
             Image(systemName: delta > 0 ? "plus" : "minus")
                 .font(.title3.bold())
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 48, height: 48)
-                .background(Palette.canvas, in: Circle())
+                .actionSurface(in: Circle(), interactive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(delta > 0 ? "增加一次" : "减少一次")

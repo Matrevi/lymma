@@ -1,93 +1,139 @@
 import SwiftUI
 import TrainingCore
 
-struct PhoneRoot: View {
+@MainActor
+struct PhoneContent {
     let journal: any PhoneJournal
-    let watchLink: (any PhoneWatchConnectivity)?
+    let session: FrontendSession
+    let space: PersonalSpace
+}
+
+struct PhoneRoot: View {
+    let ready: Bool
+    private let phoneLink: (any PhoneWatchConnectivity)?
+    private var watchLink: (any PhoneWatchConnectivity)? { session.previewContent ? nil : phoneLink }
+    @State private var linkSnapshot: PhoneLinkSnapshot = .initial
+    @State private var reviewedSegmentIDs: Set<UUID> = []
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colors
-    private enum Page { case today, training, partners, meals }
-    @State private var page: Page = .today
+    @State private var page: PhonePage
+    @State private var homePath: [PhoneRoute] = []
+    @State private var exercisePath: [PhoneRoute] = []
+    @State private var profilePath: [PhoneRoute] = []
+    @State private var content: PhoneContent
+    #if DEBUG
+    @State private var localContent: PhoneContent?
+    #endif
+    private var session: FrontendSession { content.session }
+    private var journal: any PhoneJournal { content.journal }
+    @Bindable private var account: PhoneAccount
     @State private var records: [SavedSet]?
-    @State private var today = Calendar.current.dateInterval(of: .day, for: Date.now)
+    @State private var today = Date.now
     @State private var lastSave: SavedSet?
-    @State private var draft: SetDraft?
-    @State private var draftIsWristCandidate = false
-    @State private var pendingReviewedSegmentID: UUID?
-    @State private var reviewedSegmentIDs: Set<UUID> = []
-    @State private var message: String?
+    @State private var review: ReviewRequest?
     @State private var loadingDraft = false
+    @State private var message: String?
     @State private var refreshID = UUID()
     @State private var deletion: SavedSet?
-    @State private var linkSnapshot: PhoneLinkSnapshot = .initial
 
-    init(
-        journal: any PhoneJournal,
-        watchLink: (any PhoneWatchConnectivity)? = nil
-    ) {
-        self.journal = journal
-        self.watchLink = watchLink
+    init(journal: any PhoneJournal, preferences: UserDefaults? = nil,
+         account: PhoneAccount = PhoneAccount(), ready: Bool = true, previewContent: Bool = false,
+         watchLink: (any PhoneWatchConnectivity)? = nil) {
+        self.phoneLink = watchLink
+        self.ready = ready
+        self.account = account
+        let session = FrontendSession(defaults: preferences, previewContent: previewContent)
+        let folder = preferences == nil ? nil : URL.applicationSupportDirectory.appending(path: "lymma-profile")
+        _content = State(initialValue: PhoneContent(journal: journal, session: session,
+                                                    space: PersonalSpace(directory: folder)))
+        _page = State(initialValue: session.preferences.startup)
+    }
+
+    private var progress: WeekProgress? {
+        records.map { WeekProgress($0, on: today, goals: session.goals) }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $page) {
+            Tab("首页", systemImage: "house", value: .home) {
+                stack($homePath) {
+                    TodayView(today: today, progress: progress,
+                              isCurrent: ready && page == .home && homePath.isEmpty
+                                  && review == nil && !account.presenting)
+                }
+            }
+            Tab("运动", systemImage: "dumbbell", value: .exercise) {
+                stack($exercisePath) {
+                    SportDashboard(today: today, records: records, focus: progress?.focus, start: start,
+                                   watchCard: watchLink.map {
+                        WatchLinkSummaryCard(snapshot: linkSnapshot, watchLink: $0,
+                                             reviewedSegmentIDs: effectiveReviewedSegmentIDs,
+                                             onReviewSegment: reviewCandidateSegment)
+                    })
+                }
+            }
+            Tab("饮食", systemImage: "fork.knife", value: .nutrition) {
+                NavigationStack { NutritionView() }
+            }
+            Tab("社群", systemImage: "person.2", value: .community) {
+                NavigationStack { CommunityView(scope: session.preferences.community) }
+            }
+            Tab("我的", systemImage: "person", value: .profile) {
+                stack($profilePath) { ProfileView(records: records, today: today) }
+            }
+        }
+        .id(ObjectIdentifier(session))
+        .environment(session)
+        .environment(session.communityChat)
+        .environment(\.profileBadges, session.previewContent ? .preview : .empty)
+        .environment(content.space)
+        .environment(account)
+        .onChange(of: account.identity) { updateIdentity() }
+        .fullScreenCover(isPresented: $account.presenting) {
+            AccountScreen(identity: account.identity)
+                .environment(account)
+                .preferredColorScheme(session.preferences.appearance.scheme)
+        }
+        .preferredColorScheme(session.preferences.appearance.scheme)
+        .sensoryFeedback(.selection, trigger: session.cart.entries.count) { old, new in
+            session.preferences.haptics && new > old
+        }
+        .tint(colors == .dark ? Palette.sun : Palette.amber)
+    }
+
+    private func updateIdentity() {
+        #if DEBUG
+        if account.identity == .demo || localContent != nil {
+            if let localContent {
+                content = localContent
+                self.localContent = nil
+            } else {
+                localContent = content
+                content = .demo(preferences: session.preferences)
+            }
+            // 切换数据来源后保留当前标签，避免另一身份的记录或编辑路径残留。
+            homePath = []
+            exercisePath = []
+            if profilePath != [.space] { profilePath = [] }
+            records = nil
+            lastSave = nil
+            deletion = nil
+            message = nil
+            refreshID = UUID()
+            return
+        }
+        #endif
+        session.nickname = ""
     }
 
     var body: some View {
-        TabView(selection: $page) {
-            Tab("今日", systemImage: "sun.max.fill", value: .today) {
-                NavigationStack {
-                    TodayView(sets: today.flatMap { interval in
-                        records?.filter { interval.start <= $0.draft.finishedAt && $0.draft.finishedAt < interval.end }
-                    }, start: start, remove: { deletion = $0 })
-                    .navigationDestination(for: HistoryRoute.self) { _ in
-                        HistoryView(records: records, remove: { deletion = $0 })
-                    }
-                }
-            }
-            Tab("训练", systemImage: "dumbbell.fill", value: .training) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            SquatCard(start: start)
-                            Text("动作要点").font(.title2.bold())
-                            Label("双脚站稳，屈髋屈膝向下蹲。", systemImage: "1.circle")
-                            Label("回到站立位，完成一次。", systemImage: "2.circle")
-                            Label("完成一组后手记实际次数。", systemImage: "3.circle")
-                            if let watchLink {
-                                WatchLinkSummaryCard(
-                                    snapshot: linkSnapshot,
-                                    watchLink: watchLink,
-                                    reviewedSegmentIDs: effectiveReviewedSegmentIDs,
-                                    onReviewSegment: reviewCandidateSegment
-                                )
-                            }
-                        }.padding(20)
-                    }.navigationTitle("训练").background(Palette.canvas)
-                }
-            }
-            Tab("伙伴", systemImage: "person.2.fill", value: .partners) {
-                NavigationStack {
-                    ContentUnavailableView("尚未开放小队", systemImage: "person.2",
-                        description: Text("你的训练记录只保存在本机。"))
-                        .navigationTitle("伙伴")
-                }
-            }
-            Tab("饮食", systemImage: "fork.knife", value: .meals) {
-                NavigationStack {
-                    ContentUnavailableView("尚未开放记餐", systemImage: "fork.knife",
-                        description: Text("当前版本支持在训练页手记深蹲。"))
-                        .navigationTitle("饮食")
-                }
-            }
-        }
-        .tint(colors == .dark ? Palette.sun : Palette.amber)
-        .sheet(item: $draft, onDismiss: {
-            draftIsWristCandidate = false
-            pendingReviewedSegmentID = nil
-        }) { current in
-            ReviewSheet(draft: current, journal: journal, isWristCandidate: draftIsWristCandidate) { saved in
-                if let reviewedID = pendingReviewedSegmentID {
-                    reviewedSegmentIDs.insert(reviewedID)
-                }
+        tabs
+        .sheet(item: $review) { current in
+            ReviewSheet(request: current, journal: journal) { saved in
+                if current.isWristCandidate { reviewedSegmentIDs.insert(saved.draft.setID) }
                 lastSave = saved
-                page = .today
+                homePath = []
+                page = .home
                 refreshID = UUID()
                 if let watchLink,
                    let sessionID = saved.draft.sessionID,
@@ -107,7 +153,8 @@ struct PhoneRoot: View {
                 }
             }
         }
-        .task {
+        .task(id: ObjectIdentifier(session)) {
+            linkSnapshot = .initial
             guard let watchLink else { return }
             let stream = await watchLink.stateStream()
             for await snapshot in stream {
@@ -116,7 +163,8 @@ struct PhoneRoot: View {
             }
         }
         .task(id: refreshID) {
-            today = Calendar.current.dateInterval(of: .day, for: .now)
+            let now = Date.now
+            today = now
             let range = DateInterval(start: .distantPast, end: .distantFuture)
             do {
                 let values = try await journal.sets(in: range)
@@ -130,8 +178,8 @@ struct PhoneRoot: View {
         }
         .safeAreaInset(edge: .top) {
             if let lastSave {
-                Label("已保存 · \(ExerciseDisplayName.label(for: lastSave.draft.exerciseID)) \(lastSave.confirmedReps) 次",
-                      systemImage: "checkmark.circle.fill")
+                Label("已保存", systemImage: "checkmark.circle.fill")
+                    .accessibilityIdentifier("savedSet")
                     .font(.callout.bold()).foregroundStyle(Palette.success)
                     .padding(.vertical, 8)
                     .task(id: lastSave.draft.setID) {
@@ -152,7 +200,7 @@ struct PhoneRoot: View {
                presenting: deletion) { item in
             Button("删除", role: .destructive) {
                 let elapsedMs = max(0, linkSnapshot.watchMirror?.elapsedMs ?? 0)
-                Task {
+                Task { [journal, watchLink] in
                     do {
                         lastSave = nil
                         try await journal.delete(setID: item.draft.setID, expectedRevision: item.revision)
@@ -178,7 +226,47 @@ struct PhoneRoot: View {
             }
             Button("取消", role: .cancel) {}
         } message: { item in
-            Text("将从本机日记中删除\(ExerciseDisplayName.label(for: item.draft.exerciseID)) \(item.confirmedReps) 次。Apple 健康不受影响。")
+            Text("将从本机日记中删除\(Exercise.recordTitle(for: item.draft.exerciseID)) \(item.confirmedReps) 次。Apple 健康不受影响。")
+        }
+    }
+
+    private func stack<Root: View>(_ path: Binding<[PhoneRoute]>, @ViewBuilder root: () -> Root) -> some View {
+        NavigationStack(path: path) {
+            root()
+                .navigationDestination(for: PhoneRoute.self) { route in
+                    destination(route).toolbar(.visible, for: .navigationBar)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar(route.isSettingsPage || path.wrappedValue.contains(.settings)
+                                 || route == .badges || route == .space || route.hidesSportTabs
+                                 ? .hidden : .automatic, for: .tabBar)
+                }
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
+        switch route {
+        case .history: HistoryView(records: $records, remove: { deletion = $0 })
+        case .week: WeeklyPlanView(day: today, records: $records)
+        case .goals: TrainingGoalsView(goals: session.goals, current: progress?.focus)
+        case .todayPlan:
+            List(session.plan(for: today, focus: progress?.focus)) { entry in
+                NavigationLink(value: PhoneRoute.preparation(entry)) {
+                    ExerciseLabel(exercise: entry.exercise, detail: "\(entry.sets) 组 × \(entry.reps) 次")
+                }
+            }.navigationTitle("今日计划")
+        case .library: ExerciseLibrary()
+        case .sportCalendar(let date):
+            SportCalendarView(date: date, today: today, records: records, focus: progress?.focus)
+        case .cart: CartView()
+        case .preparation(let entry):
+            PreparationView(entry: entry, start: start, front: session.preferences.frontCamera)
+        case .meals: NutritionView(inProfile: true)
+        case .wardrobe: OutfitPreview()
+        case .privacy: SettingsDetail(category: .privacy)
+        case .settings: PreferencesView()
+        case .preference(let category): SettingsDetail(category: category)
+        case .badges: BadgeLibrary()
+        case .space: ProfileSpaceView()
         }
     }
 
@@ -192,70 +280,59 @@ struct PhoneRoot: View {
         return ids
     }
 
-    private func start() {
-        guard !loadingDraft, draft == nil else { return }
+    private func reviewCandidateSegment(_ segment: MotionSegmentSummary) {
+        guard !loadingDraft, review == nil, !effectiveReviewedSegmentIDs.contains(segment.eventID),
+              let local = journal as? LocalJournal, watchLink != nil,
+              let candidate = SupportedWatchCandidateExercise(rawValue: segment.exerciseID) else { return }
+        let exercise: Exercise = switch candidate {
+        case .single_arm_dumbbell_row: .row
+        case .dumbbell_lateral_raise: .raise
+        case .dumbbell_bench_press: .press
+        case .dumbbell_bicep_curl: .curl
+        }
+        let linked = linkSnapshot.linkedSessionID == segment.sessionID ? segment.sessionID : nil
         loadingDraft = true
-        let linkedSessionID = linkSnapshot.linkedSessionID
-        Task {
+        Task { [session] in
             defer { loadingDraft = false }
             do {
-                draftIsWristCandidate = false
-                pendingReviewedSegmentID = nil
-                if let linkedSessionID, let local = journal as? LocalJournal {
-                    draft = try await local.linkedDraft(
-                        exerciseID: "bodyweight-squat",
-                        sessionID: linkedSessionID,
-                        detectedReps: nil
-                    )
-                } else {
-                    draft = try await journal.manualDraft(exerciseID: "bodyweight-squat")
-                }
+                let draft = try await local.linkedDraft(
+                    setID: segment.eventID, exerciseID: segment.exerciseID, sessionID: linked,
+                    detectedReps: segment.candidateReps > 0 ? segment.candidateReps : nil,
+                    finishedAt: segment.recordedAtUTC)
+                guard session === self.session else { return }
+                review = ReviewRequest(exercise: exercise, draft: draft, isWristCandidate: true)
             } catch {
-                message = "未能开始手记，请重试。"
+                if session === self.session { message = "未能打开候选核对，请重试。" }
             }
         }
     }
 
-    private func reviewCandidateSegment(_ segment: MotionSegmentSummary) {
-        guard !loadingDraft, draft == nil, !effectiveReviewedSegmentIDs.contains(segment.eventID) else { return }
+    private func start(_ exercise: Exercise) {
+        guard !loadingDraft, review == nil else { return }
+        guard let id = exercise.journalID else {
+            review = ReviewRequest(exercise: exercise)
+            return
+        }
         loadingDraft = true
-        // 仅当该片段隶属当前显式关联的同一次手表会话时才附加 sessionID，避免历史独练片段错归到新会话。
-        let matchingLinkedSessionID: UUID? = (linkSnapshot.linkedSessionID == segment.sessionID)
-            ? linkSnapshot.linkedSessionID
-            : nil
-        let detected = segment.candidateReps > 0 ? segment.candidateReps : nil
-        Task {
+        Task { [journal, session] in
             defer { loadingDraft = false }
             do {
-                draftIsWristCandidate = true
-                pendingReviewedSegmentID = segment.eventID
-                if let local = journal as? LocalJournal {
-                    draft = try await local.linkedDraft(
-                        setID: segment.eventID,
-                        exerciseID: segment.exerciseID,
-                        sessionID: matchingLinkedSessionID,
-                        detectedReps: detected,
-                        finishedAt: segment.recordedAtUTC
-                    )
+                let draft: SetDraft
+                if watchLink != nil, let linked = linkSnapshot.linkedSessionID, let local = journal as? LocalJournal {
+                    draft = try await local.linkedDraft(exerciseID: id, sessionID: linked, detectedReps: nil)
                 } else {
-                    draft = SetDraft(
-                        setID: segment.eventID,
-                        sessionID: matchingLinkedSessionID,
-                        exerciseID: segment.exerciseID,
-                        exerciseVersion: 1,
-                        finishedAt: segment.recordedAtUTC,
-                        detectedReps: detected
-                    )
+                    draft = try await journal.manualDraft(exerciseID: id)
                 }
+                guard session === self.session else { return }
+                review = ReviewRequest(exercise: exercise, draft: draft)
             } catch {
-                draftIsWristCandidate = false
-                pendingReviewedSegmentID = nil
-                message = "未能打开候选核对，请重试。"
+                guard session === self.session else { return }
+                message = "未能开始手记，请重试。"
             }
         }
     }
 }
 
 #if DEBUG
-#Preview("今日 · 合成数据") { PhoneRoot(journal: JournalStub()) }
+#Preview("今日 · 合成数据") { PhoneRoot(journal: JournalStub(), previewContent: true) }
 #endif

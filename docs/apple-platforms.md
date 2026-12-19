@@ -25,6 +25,8 @@
 
 ## 权限与降级
 
+- 仅 iPhone 的[首页水杯](specs/pf-home-water-level.md)使用 [Core Motion 的实时重力方向](https://developer.apple.com/documentation/coremotion/cmdevicemotion/gravity)。手机的 `Phone-Info.plist` 声明 `NSMotionUsageDescription`。离开首页、滑出可视范围、切至后台或开启减弱动态效果时停止。数据不可用时按原水位水平绘制，无需位置、计步、健康或手表授权。
+
 - [计步与配速](https://developer.apple.com/documentation/coremotion/cmpedometer)按可用性选择并声明运动用途。请求静息心率、[心率变异性 SDNN](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)与[睡眠](https://developer.apple.com/documentation/healthkit/hkcategorytypeidentifier/sleepanalysis)时逐项说明本机用途。读不到就省略相关趋势。
 - [Vision 3D](https://developer.apple.com/documentation/vision/identifying-3d-human-body-poses-in-images) 提供 17 个关节点，不能单独承担多人排除。前后摄逐种核对深度格式、方向与时间，不能只根据机型断定深度可用。
 - [WatchKit 触感](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:))会干扰心率采集，采心率时不主动播放。手机通过[音频会话](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/duckothers)短时压低其他声音，拒绝或中断时保留文字。

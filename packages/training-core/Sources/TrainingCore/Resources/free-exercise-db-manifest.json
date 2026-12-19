@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "upstreamRepo": "https://github.com/yuhonas/free-exercise-db",
+  "upstreamCommit": "1970b4a8326c2e2f65d289aca7f9b7420fddf48e",
+  "upstreamSourceFile": "dist/exercises.json",
+  "license": "The Unlicense (JSON metadata only; images stripped and excluded)",
+  "importedDate": "2026-12-19",
+  "acceptedCount": 887,
+  "rejectedCount": 0,
+  "missingInstructionsCount": 5,
+  "equipmentCounts": {
+    "bands": 20,
+    "barbell": 170,
+    "body only": 186,
+    "cable": 81,
+    "dumbbell": 123,
+    "e-z curl bar": 9,
+    "exercise ball": 12,
+    "foam roll": 11,
+    "kettlebells": 56,
+    "machine": 68,
+    "medicine ball": 17,
+    "other": 134
+  },
+  "sha256": "474f84d43ebb2fde3824445934c4d4381badbf8d7cfb3b6913767d413e000fa2"
+}

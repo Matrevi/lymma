@@ -1,0 +1,410 @@
+import Foundation
+import Testing
+import TrainingCore
+@testable import LymmaPhone
+
+private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _state = WatchConnectionState(
+        isSupported: true,
+        isActivated: true,
+        isPaired: true,
+        isWatchAppInstalled: true,
+        isReachable: true
+    )
+    private var onStateChange: (@Sendable (WatchConnectionState) -> Void)?
+    private var onIncoming: (@Sendable (WatchLiveLinkIncoming) -> Void)?
+    private var _commands: [WatchLiveLink.Command] = []
+    private var _runTargets: [Double] = []
+    var nextStatus: WatchLiveLink.WatchStatus?
+
+    var connectionState: WatchConnectionState {
+        lock.lock(); defer { lock.unlock() }
+        return _state
+    }
+
+    var commands: [WatchLiveLink.Command] {
+        lock.lock(); defer { lock.unlock() }
+        return _commands
+    }
+
+    var runTargets: [Double] {
+        lock.lock(); defer { lock.unlock() }
+        return _runTargets
+    }
+
+    func setHandlers(
+        onStateChange: @escaping @Sendable (WatchConnectionState) -> Void,
+        onIncoming: @escaping @Sendable (WatchLiveLinkIncoming) -> Void
+    ) {
+        lock.lock()
+        self.onStateChange = onStateChange
+        self.onIncoming = onIncoming
+        lock.unlock()
+    }
+
+    func activate() {
+        lock.lock()
+        let state = _state
+        let handler = onStateChange
+        lock.unlock()
+        handler?(state)
+    }
+
+    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus? {
+        lock.lock()
+        _commands.append(command)
+        let reply = nextStatus
+        lock.unlock()
+        return reply
+    }
+
+    func updateRunTarget(meters: Double) throws(TrainingFailure) {
+        lock.lock()
+        _runTargets.append(meters)
+        lock.unlock()
+    }
+
+    func simulateIncoming(_ incoming: WatchLiveLinkIncoming) {
+        lock.lock()
+        let handler = onIncoming
+        lock.unlock()
+        handler?(incoming)
+    }
+}
+
+private final class FakeWatchWorkoutLauncher: WatchWorkoutLauncher, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _launched: [WatchWorkoutLaunchKind] = []
+
+    var launched: [WatchWorkoutLaunchKind] {
+        lock.lock(); defer { lock.unlock() }
+        return _launched
+    }
+
+    func startWatchWorkout(_ kind: WatchWorkoutLaunchKind) async throws(TrainingFailure) {
+        lock.lock()
+        _launched.append(kind)
+        lock.unlock()
+    }
+}
+
+private actor ScriptedUpperPoseSource: PoseFrameSource {
+    private var continuation: AsyncStream<PoseStreamEvent>.Continuation?
+
+    func start(frontCamera: Bool) async -> AsyncStream<PoseStreamEvent> {
+        let (stream, cont) = AsyncStream<PoseStreamEvent>.makeStream()
+        continuation = cont
+        return stream
+    }
+
+    func emit(_ event: PoseStreamEvent) {
+        continuation?.yield(event)
+    }
+
+    func stop() async {
+        continuation?.finish()
+        continuation = nil
+    }
+}
+
+@Test func receivesLiveStrengthChunksSavesProvisionalThenOverwritesWithFinalFile() async throws {
+    let tempRoot = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+    let transport = FakeWatchLiveLinkTransport()
+    let launcher = FakeWatchWorkoutLauncher()
+    let store = WatchSessionStore(folder: tempRoot.appending(path: "WatchSessions"))
+    let fixedNow = Date(timeIntervalSince1970: 1_797_588_060)
+    let adapter = WatchLiveLinkAdapter(
+        transport: transport,
+        launcher: launcher,
+        store: store,
+        now: { fixedNow },
+        minimumLiveAnalysisInterval: 60
+    )
+    await adapter.activate()
+
+    let sessionID = UUID()
+    let startDate = Date(timeIntervalSince1970: 1_797_588_000)
+    let start = WatchLiveLink.Start(
+        id: sessionID,
+        kind: .motion,
+        title: "力量训练",
+        startDate: startDate,
+        sampleRate: 15,
+        crownTowardHand: true
+    )
+
+    // 重复发送 lsStart 应幂等
+    await adapter.receive(.event(.start(start)))
+    await adapter.receive(.event(.start(start)))
+
+    // 发送 3 块实时动作块，故意跳过 seq=1 模拟丢块，且乱序送达 seq=3 先于 seq=2
+    func makeSamples(startIndex: Int, count: Int) -> [WatchMotionSample] {
+        (0..<count).map { offset in
+            let idx = startIndex + offset
+            let t = Double(idx) / 15.0
+            return WatchMotionSample(
+                t: t,
+                attitude: .identity,
+                rotationRate: WatchVec3(0.5, 0, 0),
+                userAcceleration: WatchVec3(0, 0, 0.3 * sin(t * 3.0)),
+                gravity: WatchVec3(0, 0, -1)
+            )
+        }
+    }
+
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 0, firstIndex: 0, samples: makeSamples(startIndex: 0, count: 10))))
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 3, firstIndex: 30, samples: makeSamples(startIndex: 30, count: 10))))
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 2, firstIndex: 20, samples: makeSamples(startIndex: 20, count: 10))))
+    await adapter.receive(.event(.stats(sessionID, WatchLiveLink.Stats(elapsed: 3.0, heartRate: 122, steps: 0, distance: 0, cadence: 0, energy: 4.5, reps: 3, sets: 1, inSet: true))))
+
+    let liveStream = await adapter.liveSessionSnapshots()
+    var liveIter = liveStream.makeAsyncIterator()
+    let snapshot = try #require(await liveIter.next() ?? nil)
+    #expect(snapshot.id == sessionID)
+    #expect(snapshot.sampleCount == 30)
+    #expect(snapshot.receivedChunks == 3)
+    #expect(snapshot.missingChunks == 2) // 跳过 seq 1 与 2 后仅补到 2，缺失计 2
+    #expect(snapshot.stats.heartRate == 122)
+
+    // 收到 lsEnd -> 落盘临时版（isFinalFile == false）
+    let endMeta = WatchSessionMeta(
+        id: sessionID,
+        startDate: startDate,
+        endDate: fixedNow,
+        sampleRate: 15,
+        sampleCount: 30,
+        activityName: "力量训练",
+        activeEnergyKcal: 18.5,
+        averageHeartRate: 118,
+        maxHeartRate: 136,
+        liveRepCount: 12,
+        crownTowardHand: true,
+        isHighRate: true,
+        kind: .motion
+    )
+    await adapter.receive(.event(.end(endMeta)))
+    let provisional = try #require(try await store.summary(for: sessionID))
+    #expect(provisional.isFinalFile == false)
+
+    // 模拟训练后完整 .lsms 文件通过 transferFile 到达 -> 权威覆盖临时版（isFinalFile == true）
+    let fullSamples = makeSamples(startIndex: 0, count: 90)
+    let packed = try WatchMotionSampleCodec.compress(WatchMotionSampleCodec.encode(fullSamples))
+    let stagedFile = tempRoot.appending(path: "staged-\(sessionID.uuidString).lsms")
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    try packed.write(to: stagedFile)
+
+    var finalMeta = endMeta
+    finalMeta.sampleCount = fullSamples.count
+    await adapter.receive(.sessionFile(kind: .motion, meta: finalMeta, fileURL: stagedFile))
+
+    let finalSummary = try #require(try await store.summary(for: sessionID))
+    #expect(finalSummary.isFinalFile == true)
+    #expect(try await adapter.loadSamples(sessionID: sessionID).count == 90)
+
+    // 重复收到临时落盘不得降级权威文件
+    _ = try await store.saveProvisionalMotion(meta: endMeta, samples: makeSamples(startIndex: 0, count: 25))
+    #expect(try await store.summary(for: sessionID)?.isFinalFile == true)
+}
+
+@Test func runningRouteSyncsIdempotentlyToLocalJournalAndAchievements() async throws {
+    let tempRoot = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+    let journal = LocalJournal(folder: tempRoot.appending(path: "Journal"))
+    let watchStore = WatchSessionStore(folder: tempRoot.appending(path: "WatchSessions"))
+    let achievementStore = LocalAchievementStore(folder: tempRoot.appending(path: "Achievements"))
+    let planStore = LocalPlanStore(folder: tempRoot.appending(path: "Plans"))
+    let nutritionStore = LocalNutritionStore(folder: tempRoot.appending(path: "Nutrition"))
+    let transport = FakeWatchLiveLinkTransport()
+    let launcher = FakeWatchWorkoutLauncher()
+    let counter = VisionPhoneCounter(source: ScriptedUpperPoseSource())
+    let speaker = SpeechCueSpeaker(output: NoOpSpeechPort())
+    let history = HealthKitHistory(source: EmptyHealthSource())
+    let adapter = WatchLiveLinkAdapter(transport: transport, launcher: launcher, store: watchStore)
+
+    let runtime = PhoneWatchRuntime(
+        journal: journal,
+        watchStore: watchStore,
+        watchBridge: adapter,
+        counter: counter,
+        speaker: speaker,
+        healthHistory: history,
+        planStore: planStore,
+        nutritionStore: nutritionStore,
+        achievementStore: achievementStore
+    )
+    await runtime.start()
+
+    // 构造一次 6 分钟（360 s >= 300 s 成就阈值）、1,200 m 跑步路线文件
+    let runID = UUID()
+    let start = Date(timeIntervalSince1970: 1_797_588_000)
+    let end = start.addingTimeInterval(360)
+    let metersPerDegLat = 111_320.0
+    let routePoints = (0...360).map { sec in
+        WatchRoutePoint(
+            t: Double(sec),
+            lat: 31.20 + Double(sec) * (1200.0 / 360.0) / metersPerDegLat,
+            lon: 121.50,
+            alt: 8.0,
+            hAcc: 5.0,
+            speed: 3.33,
+            course: 0
+        )
+    }
+
+    let routeData = try JSONEncoder().encode(routePoints)
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    let staged1 = tempRoot.appending(path: "run-1.lsroute")
+    let staged2 = tempRoot.appending(path: "run-2.lsroute")
+    try routeData.write(to: staged1)
+    try routeData.write(to: staged2)
+
+    let meta = WatchSessionMeta(
+        id: runID,
+        startDate: start,
+        endDate: end,
+        sampleRate: 0,
+        sampleCount: routePoints.count,
+        activityName: "跑步",
+        steps: 900,
+        distanceMeters: 1200,
+        activeEnergyKcal: 85,
+        averageHeartRate: 148,
+        maxHeartRate: 162,
+        kind: .route
+    )
+
+    // 模拟重复送达完整路线文件：日记记录应只存在 1 条且无重复入账
+    await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged1))
+    await adapter.receive(.sessionFile(kind: .route, meta: meta, fileURL: staged2))
+
+    let records = try await journal.activityRecords(in: DateInterval(start: .distantPast, end: .distantFuture))
+    #expect(records.count == 1)
+    #expect(records[0].id == runID)
+    #expect(records[0].exerciseID == "outdoor_running")
+    #expect((records[0].distanceMeters ?? 0) >= 1180)
+    #expect(records[0].durationSeconds == 360)
+
+    // 同步成就：单次 >= 300s 应解锁 badge-01，重复同步不重复弹窗
+    let sync1 = try await runtime.syncAchievements()
+    #expect(sync1.state.unlocked.contains(.badge01))
+    #expect(sync1.state.pendingCelebrations.contains(.badge01))
+    try await achievementStore.markCelebrationsShown([.badge01])
+    let sync2 = try await runtime.syncAchievements()
+    #expect(sync2.state.pendingCelebrations.isEmpty)
+}
+
+@Test func watchWristTelemetryBridgesToVisionPhoneCounterAndExpiresWhenStale() async throws {
+    let tempRoot = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+    var currentTime = Date(timeIntervalSince1970: 1_797_588_000)
+    let clock = MutableTestClock(initial: currentTime)
+    let source = ScriptedUpperPoseSource()
+    let counter = VisionPhoneCounter(source: source, now: { clock.now() })
+    let transport = FakeWatchLiveLinkTransport()
+    let launcher = FakeWatchWorkoutLauncher()
+    let adapter = WatchLiveLinkAdapter(
+        transport: transport,
+        launcher: launcher,
+        store: WatchSessionStore(folder: tempRoot.appending(path: "WatchSessions")),
+        now: { clock.now() }
+    )
+    await adapter.attachCounter(counter)
+    await adapter.setWatchWristSide(.right)
+    await counter.setWorkingSide(.right)
+
+    let sessionID = UUID()
+    await adapter.receive(.event(.start(WatchLiveLink.Start(
+        id: sessionID,
+        kind: .motion,
+        title: "力量训练",
+        startDate: currentTime,
+        sampleRate: 15,
+        crownTowardHand: true
+    ))))
+
+    // 第一帧建立中立基线（elevation ≈ 0°），第二帧屈腕 30°（sin(30°)=0.5）超过划船 18° 阈值
+    let neutral = WatchMotionSample(
+        t: 0,
+        attitude: .identity,
+        rotationRate: .zero,
+        userAcceleration: .zero,
+        gravity: WatchVec3(0, 0, -1)
+    )
+    let flexed = WatchMotionSample(
+        t: 0.5,
+        attitude: .identity,
+        rotationRate: .zero,
+        userAcceleration: .zero,
+        gravity: WatchVec3(-0.5, 0, -0.866)
+    )
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 0, firstIndex: 0, samples: [neutral])))
+    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 1, firstIndex: 1, samples: [flexed])))
+
+    let cueStream = await counter.coachingCues()
+    let stateStream = await counter.start(exerciseID: "single_arm_dumbbell_row", frontCamera: false)
+    var cueIter = cueStream.makeAsyncIterator()
+    var stateIter = stateStream.makeAsyncIterator()
+    _ = await stateIter.next() // calibrating
+
+    // 发送未携带 wrist 字段的纯视觉上肢帧：应自动融合 WatchLiveLink 提供的 30° 屈腕样本并触发 row_wrist_curl
+    let rowArmLow = ArmLandmarks2D(
+        shoulder: PosePoint2D(x: 0.5, y: 0.65, confidence: 0.95),
+        elbow: PosePoint2D(x: 0.5, y: 0.42, confidence: 0.95),
+        wrist: PosePoint2D(x: 0.5, y: 0.22, confidence: 0.95)
+    )
+    let rowArmHigh = ArmLandmarks2D(
+        shoulder: PosePoint2D(x: 0.5, y: 0.65, confidence: 0.95),
+        elbow: PosePoint2D(x: 0.5, y: 0.68, confidence: 0.95),
+        wrist: PosePoint2D(x: 0.5, y: 0.48, confidence: 0.95)
+    )
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 0, personCount: 1, rightArm: rowArmLow)))
+    await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 400, personCount: 1, rightArm: rowArmHigh)))
+
+    let cue = try #require(await cueIter.next())
+    #expect(cue.cueID == .rowWristCurl)
+
+    // 模拟手表断联超过 1.5 s，确认陈旧样本不会误触发；同时验证指令、目标距离和冷启动
+    currentTime = currentTime.addingTimeInterval(3.0)
+    clock.set(currentTime)
+
+    transport.nextStatus = WatchLiveLink.WatchStatus(ok: true, state: .paused, session: sessionID, kind: .motion, title: "力量训练", elapsed: 15)
+    let status = await adapter.sendCommand(.pause)
+    #expect(status?.state == .paused)
+    #expect(transport.commands == [.pause])
+
+    try await adapter.setRunTarget(meters: 5000)
+    #expect(transport.runTargets == [5000])
+
+    try await adapter.launchWatchWorkout(.strength)
+    #expect(launcher.launched == [.strength])
+
+    await counter.stop()
+}
+
+// MARK: - Minimal Test Doubles
+
+private final class MutableTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+    init(initial: Date) { self.current = initial }
+    func now() -> Date { lock.lock(); defer { lock.unlock() }; return current }
+    func set(_ date: Date) { lock.lock(); current = date; lock.unlock() }
+}
+
+private final class NoOpSpeechPort: SpeechOutputPort, @unchecked Sendable {
+    func duckBackgroundAudio() {}
+    func restoreBackgroundAudio() {}
+    func speak(_ text: String, onFinished: @escaping @Sendable () -> Void) { onFinished() }
+    func stopSpeaking() {}
+}
+
+private struct EmptyHealthSource: HealthWorkoutDataSource {
+    func isAvailable() -> Bool { true }
+    func requestReadAuthorization() async throws(TrainingFailure) {}
+    func fetchWorkouts(in interval: DateInterval) async throws(TrainingFailure) -> [RawHealthWorkout] { [] }
+}

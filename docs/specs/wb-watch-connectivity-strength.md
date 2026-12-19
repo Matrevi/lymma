@@ -7,7 +7,7 @@
 WB 与 PB 协同维护本规格，WF 与 PF 复核。在[双端训练接口 v1](training-interfaces-v1.md)、[力量与腕部信号](../modules/recording.md)、[端侧提交与恢复](../production/client.md)与[Apple 平台能力](../apple-platforms.md)基础上，定义 Lymma 的 **双平面 Watch ↔ iPhone 通信协议** 及 **Apple Watch 力量训练系统会话**，覆盖以下内容：
 
 1. **共享纯规则层（`packages/training-core`）**：仅依赖 Swift 标准库与 `Foundation`，严格遵循 Swift 6 并发安全（`Sendable` 零警告），提供可靠控制面编解码（`SyncEnvelope`）、双端确定性状态机（`WatchSyncLedger`、`PhoneSyncOutbox`）、即时控制与上下文快照模型（`SessionLinkControl`），以及 `50 Hz` 腕部遥测 `576 B` 定长小端二进制编解码与有界环形缓冲（`WristTelemetryPacket`、`WristTelemetryRingBuffer`）。
-2. **冻结应用契约（`apps`）**：在既有 [WatchTraining](../../apps/watchos/Contracts/WatchTraining.swift) 与 [PhoneTraining](../../apps/ios/Contracts/PhoneTraining.swift) 之上以增量扩展方式冻结 [WatchStrengthSession](../../apps/watchos/Contracts/WatchStrengthSession.swift) 与 [PhoneConnectivity](../../apps/ios/Contracts/PhoneConnectivity.swift)，供后续表端适配器、表端界面与手机端适配层并行实现。
+2. **冻结应用契约（`apps`）**：在既有 [WatchTraining](../../apps/watchos/Legacy/Contracts/WatchTraining.swift) 与 [PhoneTraining](../../apps/ios/Contracts/PhoneTraining.swift) 之上以增量扩展方式冻结 [WatchStrengthSession](../../apps/watchos/Legacy/Contracts/WatchStrengthSession.swift) 与 [PhoneConnectivity](../../apps/ios/Contracts/PhoneConnectivity.swift)，供后续表端适配器、表端界面与手机端适配层并行实现。
 3. **Apple Watch 力量训练运行时行为边界**：`HKWorkoutSession` + `HKLiveWorkoutBuilder`（`.traditionalStrengthTraining`）、原子持久化 `training/receipt.json` 防重复写入崩溃恢复、`50 Hz` `CMMotionManager` 暂停停采、以及心率采集期间零主动触感约束。
 
 **不包含的工作**：私有云备份、社区同步、动作标准度判定、步行/跑步 GPS 路线、无手机配对时的自动时间相近认领，以及改动既有 `TrainingEvent`、`WatchTraining`、`PhoneTraining` 或 [set-confirmed-v1.json](../../packages/training-core/Tests/Fixtures/Sync/set-confirmed-v1.json) 的破坏性变更。免费 Apple Account（Personal Team）路径下不引入 APNs、App Groups 或 CloudKit。
@@ -73,7 +73,7 @@ WB 与 PB 协同维护本规格，WF 与 PF 复核。在[双端训练接口 v1](
 
 ### 冻结应用契约
 
-- 表端扩展契约见 [WatchStrengthSession.swift](../../apps/watchos/Contracts/WatchStrengthSession.swift)，定义 `WatchLinkState`、`WatchWorkoutExtras`（含 `.empty`）与 `WatchStrengthControlling: WatchTraining`（`extrasSnapshots()`、`acceptLinkProposal(_:)`、`declineLinkProposal(_:)`、`skipRest()`、`extendRest(by:)`、`dismissTerminalState()`、`recoverIfNeeded()`）。
+- 表端扩展契约见 [WatchStrengthSession.swift](../../apps/watchos/Legacy/Contracts/WatchStrengthSession.swift)，定义 `WatchLinkState`、`WatchWorkoutExtras`（含 `.empty`）与 `WatchStrengthControlling: WatchTraining`（`extrasSnapshots()`、`acceptLinkProposal(_:)`、`declineLinkProposal(_:)`、`skipRest()`、`extendRest(by:)`、`dismissTerminalState()`、`recoverIfNeeded()`）。
 - 手机端连接契约见 [PhoneConnectivity.swift](../../apps/ios/Contracts/PhoneConnectivity.swift)，定义 `PhoneLinkSnapshot`（含 `.initial`）与 `PhoneWatchConnectivity`（`activate()`、`stateStream()`、`telemetryStream()`、`setForegroundActive(_:)`、`launchWatchStrengthWorkout()`、`proposeSessionLink(_:)`、`confirmWatchProposal(_:)`、`unlinkSession()`、`enqueueSetConfirmed(_:sessionID:elapsedMs:)`、`enqueueSetDeleted(setID:revision:sessionID:elapsedMs:)`、`sendWatchCommand(_:timeoutSeconds:)`）。
 
 ## 验收条件
