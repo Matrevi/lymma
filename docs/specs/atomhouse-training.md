@@ -41,3 +41,24 @@
 - xcodebuild -showdestinations 确认两个实际目标，分别以独立构建目录运行。iPhone 17 Pro Max（iOS 27.3）175 项 Swift Testing 和 5 项 XCTest 通过，云访问用例按设计留待发布后。Apple Watch Series 10（watchOS 26.6）24 项单测与首页 UI 检查通过。第一次只读联测手表已配对但不可达，等待 45 秒超时，前台重开后收到 status 成功回复，合成请求已提取。
 - 预发布构建再加入成对设备状态用例。仅在显式开启时运行，实际复测通过。手机 UI 定向执行 testCameraUsesSelectedExercise 与 testFailedSaveRetainsCorrection 两项均通过。本轮没有重跑完整 UI 套件。
 - make check BASE=origin/main 通过 62 项，make plan BASE=origin/main 为 ABCEFG，make overlap BASE=origin/main 重叠 0。python3 -B -m tools.atomhouse.release 模拟通过，预期首发增加训练表。未安装 Docker，未运行容器 G；本机仅真机测试，未运行模拟器 CI。
+
+### 2026-12-20 发布、回读与恢复
+
+- 将已验收的代码提交 `2b916b6e54799aed2fb54fecfb3bc4690a12feb0` 推至远端 main。核对远端指针后，从同一工作树执行 `python3 -B -m tools.atomhouse.release --apply`。专用应用 lymmacoretest 新增 training_log，member、processor、selfcheck、training 均为 `5bb049c67298dd9744c3`。lymmastage 的 knowledge 仍为 `5c6976c19c7f98b71703`，共 12 张卡，跳过重复发布。发布后与演练后分别执行 `python3 -B -m tools.atomhouse.release --verify`，运行版本和访问检查均通过。
+- `python3 -B -m tools.atomhouse.core_smoke --run` 验证了合成社区的审核、点赞重放、屏蔽与解除、撤回及关闭。测试结束回读空表。
+- 两次执行 `python3 -B -m tools.atomhouse.training_smoke --run --phone-log "$PHONE_LOG"`，分别使用发布前和发布后的手机合成请求。未同意时拒绝，允许后写入一次。重放返回已处理，同号异内容和错误版本均被拒绝，正确版本可以修改。删除后无法重建，撤销后拒绝旧世代请求。
+- 两轮均检查了同版本 live、backup 和 fence，核对私有对象权限与下载字节。移除本轮最新 live 行后仍能读回同版内容并标记降级。用下载文件恢复该行后内容一致，降级标记消失。演练只删除本轮匹配的行及对象。最后独立回读 requests、results、journal 和 training_log，行数均为 0，`lymma-qa/` 下无遗留文件。
+
+### 发布后双端核验
+
+| 检查 | 结果 | 解释 |
+| --- | --- | --- |
+| iPhone 17 Pro Max | 常规 180 通过，0 失败，2 跳过 | 跳过项为需显式开启的网络和配对测试，已单独执行。队列覆盖重启、换号、撤销、错误停发和有限退避 |
+| Apple Watch Series 10 | 25 通过，0 失败 | 含 24 项单测和首页 UI。唤醒联测时另跑一次首页 UI 通过 |
+| 手机访问云端 | 两次收到 HTTPS 401 | 预发布函数拒绝未登录请求。手机没有平台运维凭据。授权写入由 Mac 通过官方 CLI 提交手机产生的固定合成请求 |
+| 配对状态查询 | 首轮联测 2 项通过、1 项失败，调整前台顺序后 3 项全部通过 | 首轮等待可达性约 46 秒超时。先开始手机会话，再启动手表前台 UI，手机只读状态用例耗时 17.906 秒并收到成功回复。耗时包含等待手表可达的时间 |
+
+**仍需验证的场景**
+
+- 发布前后都出现过手表已配对且已安装但短时不可达。仅确认前台只读往返，未证明后台送达或完整训练同步。下一轮分别测冷启动、锁屏、切后台和断线重连，单独记录可达等待、请求往返、重复与丢失。不得用删除应用或重配设备掩盖超时。
+- 本地 FastAPI 的两个合成身份与云端 CLI 验收分开计数。平台原生登录和撤销、两名独立低权限用户的跨账号验证、手机自动发送和独立定时灾备均未放行。健康权限与云备份同意分开，本轮没有开始真实训练或上传健康记录。未开通付费服务。
