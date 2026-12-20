@@ -289,6 +289,14 @@ struct MochiChatWindow: View {
                 PlateauAnalysisResult(trace: trace)
                     .padding(.trailing, 48)
             }
+            if let receipt = item.calendarReceipt() {
+                Label(receipt, systemImage: "calendar.badge.checkmark")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("mochi.calendarReceipt")
+            }
             HStack(alignment: .bottom, spacing: 6) {
                 if item.mine { Spacer(minLength: 24) }
                 Text(item.displayText)

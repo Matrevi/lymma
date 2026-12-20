@@ -19,6 +19,21 @@ struct MochiMessage: Codable, Equatable, Identifiable, Sendable {
         return toolTrace
     }
 
+    func calendarReceipt(on today: Date = .now) -> String? {
+        guard kind == .answer, let trace = toolTrace, trace.name == "read_training_calendar",
+              trace.invokedBy == "server", !trace.callId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let day = trace.localDate, CalendarDayPlan.isValidLocalDateKey(day) else { return nil }
+        let result: String
+        switch trace.status {
+        case "empty": result = "暂无安排"
+        case "rest": result = "休息日"
+        case "training": result = "有训练安排"
+        default: return nil
+        }
+        let title = day == SportDates.key(today) ? "已查看今日日历" : "已查看 \(day) 日历"
+        return title + " · " + result
+    }
+
     var displayText: String {
         let legacy = "规则回复 · "
         guard kind == .answer, sourceMode == nil, text.hasPrefix(legacy) else { return text }

@@ -19,7 +19,9 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
+from services.inference import agent_service
 from services.inference.agent_guardrail import (
     STATIC_SYSTEM_PROMPT,
     AgentProblem,
@@ -45,11 +47,12 @@ def _llm_json_bytes(obj: dict[str, Any]) -> bytes:
 class PersonalAgentP4Tests(unittest.TestCase):
     load_sets = dict(mat_chest=9, mat_shoulders=6, mat_back=4, mat_legs=10, mat_abs=2, mat_arms=5)
 
-    def _load_turn(self, message, *, output=None, **changes):
+    def _load_turn(self, message, *, output=None, key=None, input_kind='text', session_id=None, **changes):
         context = dict(localDate='2026-12-20', daysPerWeek=3, muscleLoadSource='reference',
                        muscleLoadLevels={'mat_chest': 'red', 'mat_shoulders': 'orange', 'mat_back': 'yellow',
                                          'mat_legs': 'red', 'mat_abs': 'green', 'mat_arms': 'yellow'})
         context.update(changes)
+        self.messages = []
         def respond(_url, _headers, body, _timeout):
             self.messages = json.loads(body)['messages']
             if isinstance(output, ProviderError):
@@ -58,8 +61,170 @@ class PersonalAgentP4Tests(unittest.TestCase):
         provider = OpenAICompatibleProvider(base_url='https://example.invalid/v1',
                                             api_key='fixture' if output else '', http_executor=respond)
         service = PersonalAgentService(store=self.store, provider=provider, paired=True)
-        return service.handle_turn('muscles', dict(userMessage=message, clientContext=context, allowExternalModel=True),
-                                   device='isolated', idempotency_key='load-' + str(time.time_ns()))
+        payload = dict(userMessage=message, inputKind=input_kind, clientContext=context, allowExternalModel=True)
+        if session_id:
+            payload['sessionId'] = session_id
+        return service.handle_turn('muscles', payload, device='isolated',
+                                   idempotency_key=key or 'load-' + str(time.time_ns()))
+
+    def _today_turn(self, message, *, date='2026-12-20', status='empty', exercises=(), **changes):
+        snapshot = dict(localDate=date, status=status, exerciseIDs=list(exercises))
+        context = dict(localDate=date, todayCalendar=snapshot, muscleLoadSets=self.load_sets, calendarScheduleRevision=4)
+        return self._load_turn(message, **(context | changes))
+
+    def test_today_calendar_advice_and_voice_followup(self):
+        with patch.object(agent_service, 'read_training_calendar', wraps=agent_service.read_training_calendar) as read:
+            first = self._today_turn('我今天见什么部位呢', input_kind='voice_transcript', output=dict(reply='今天练腿。'))
+            self.assertEqual(read.call_count, 1)
+            followup = dict(key='retry', session_id=first['sessionId'], output=dict(reply='我没有权限调用日历。'))
+            second = self._today_turn('你怎么没有调日历？', **followup)
+            self.assertEqual(read.call_count, 2)
+            replay = self._today_turn('你怎么没有调日历？', **followup)
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(first['sessionId'], second['sessionId'])
+        self.assertIn('日历', first['reply'])
+        self.assertIn('17%', first['reply'])
+        self.assertIn('卷腹', first['reply'])
+        self.assertEqual(first['cards'], [])
+        self.assertNotRegex(second['reply'], '没有权限|没权限|无权|缺少权限')
+        self.assertRegex(second['reply'], '刚才.*查.*日历.*还没写入')
+        self.assertNotRegex(second['reply'], '卷腹|17%')
+        self.assertIn('确认', second['reply'])
+        card, = second['cards']
+        self.assertEqual(card['rationale'], '卷腹 2 组，每组 10 次。')
+        self.assertEqual(card['kind'], 'calendar_plan')
+        self.assertEqual(card['expectedCalendarRevision'], 4)
+        self.assertEqual(card['status'], 'pending')
+        day, = card['calendarPlans']
+        self.assertEqual(day['localDate'], '2026-12-20')
+        self.assertEqual(day['items'][0]['exerciseId'], 'crunch')
+        self.assertTrue(replay['replayed'])
+        self.assertEqual(replay['cards'], [card])
+        self.assertEqual(replay['run']['toolTrace'], second['run']['toolTrace'])
+        traces = [t['toolTrace'] for t in self.store.history('muscles')['turns']]
+        self.assertEqual(traces, [first['run']['toolTrace'], second['run']['toolTrace']])
+        self.assertNotEqual(traces[0]['callId'], traces[1]['callId'])
+        for trace in traces:
+            self.assertTrue(trace['callId'])
+            self.assertEqual(trace['name'], 'read_training_calendar')
+            self.assertEqual(trace['invokedBy'], 'server')
+            self.assertEqual(trace['localDate'], day['localDate'])
+            self.assertEqual(trace['status'], 'empty')
+            for field in ('plateauStatus', 'calorieBalanceBand', 'recommendation'):
+                self.assertEqual(trace[field], '')
+
+    def test_today_calendar_respects_existing_plan_and_rest_on_recheck(self):
+        for status, exercises, hint in [('training', ['push_up'], '胸|俯卧撑'),
+                                         ('training', [], '训练'), ('rest', [], '休息')]:
+            with self.subTest(status=status, exercises=exercises):
+                first = self._today_turn('我今天练什么部位呢', status=status, exercises=exercises)
+                self.assertRegex(first['reply'], hint)
+                self.assertEqual(first['cards'], [])
+                self._today_turn('今天练什么？')
+                second = self._today_turn('你怎么没有调日历？', status=status, exercises=exercises,
+                                          calendarScheduleRevision=5)
+                self.assertRegex(second['reply'], hint)
+                self.assertNotIn('卷腹', second['reply'])
+                self.assertEqual(second['cards'], [])
+                self.assertEqual(second['run']['toolTrace']['status'], status)
+
+    def test_today_calendar_followup_after_nonempty_or_unavailable_day_is_read_only(self):
+        for previous, current in [('training', 'training'), ('training', 'empty'), ('rest', 'rest'),
+                                  ('rest', 'empty'), (None, 'empty')]:
+            with self.subTest(previous=previous, current=current):
+                first = self._today_turn('今天练什么？', status=previous) if previous else self._load_turn('今天练什么？')
+                second = self._today_turn('你怎么没有调日历？', session_id=first['sessionId'], status=current)
+                self.assertEqual(second['cards'], [])
+                self.assertEqual(second['run']['toolTrace']['status'], current)
+
+    def test_today_calendar_explicit_request_only_proposes_today(self):
+        context = dict(calendarScheduleRevision=0, avoidZones=['mat_abs'], highLoadZones48h=['mat_back'])
+        direct = self._today_turn('今天练什么部位，顺便排进日历', **context)
+        self.assertNotIn('刚才', direct['reply'])
+        self.assertIn('确认', direct['reply'])
+        advice = self._today_turn('今天练什么？', **context)
+        self.assertIn('手臂', advice['reply'])
+        followup = self._today_turn('那就把刚才的建议排进日历', **context)
+        for result in (direct, followup):
+            card, = result['cards']
+            self.assertNotIn('哑铃弯举', result['reply'])
+            self.assertEqual(card['rationale'], '哑铃弯举 2 组，每组 10 次。')
+            self.assertEqual(card['status'], 'pending')
+            self.assertEqual(card['expectedCalendarRevision'], 0)
+            day, = card['calendarPlans']
+            self.assertEqual(day['localDate'], '2026-12-20')
+            self.assertIn('手臂', result['reply'])
+            self.assertEqual(day['items'][0]['exerciseId'], 'dumbbell_bicep_curl')
+            self.assertEqual(result['run']['toolTrace']['status'], 'empty')
+
+    def test_today_calendar_equipment_context_keeps_explicit_scheduling(self):
+        for request, date in [('帮我安排明天的训练计划', '2026-12-21'),
+                              ('帮我安排 20 分钟训练计划并排进日历', '2026-12-20')]:
+            result = self._today_turn('今天在家只有一对哑铃，' + request)
+            card, = result['cards']
+            self.assertEqual(card['kind'], 'calendar_plan', request)
+            self.assertEqual([day['localDate'] for day in card['calendarPlans']], [date], request)
+
+    def test_today_calendar_missing_or_invalid_snapshot_is_not_empty(self):
+        reply = '上次主要练了哪些部位？'
+        legacy = self._load_turn('今天练什么？', muscleLoadSource=None, muscleLoadLevels={}, output=dict(reply=reply))
+        self.assertEqual(legacy['reply'], reply)
+        self.assertNotIn('toolTrace', legacy['run'])
+        self.assertEqual(legacy['cards'], [])
+        for snapshot in [None, dict(localDate='2026-02-30', status='empty', exerciseIDs=[]),
+                         dict(localDate='2026-12-19', status='empty', exerciseIDs=[]),
+                         dict(localDate='2026-12-20', status='empty', exerciseIDs=['push_up']),
+                         dict(localDate='2026-12-20', status='wrong', exerciseIDs=[])]:
+            with self.subTest(snapshot=snapshot):
+                changes = dict(calendarScheduleRevision=4, muscleLoadSets=self.load_sets)
+                if snapshot is not None:
+                    changes['todayCalendar'] = snapshot
+                advice = self._load_turn('今天练什么？', **changes)
+                followup = self._load_turn('你怎么没有调日历？', **changes)
+                for result in (advice, followup):
+                    self.assertNotEqual(result['run'].get('toolTrace', {}).get('status'), 'empty')
+                    self.assertEqual(result['cards'], [])
+
+    def test_today_calendar_no_draft_without_revision_or_suitable_action(self):
+        cases = [dict(calendarScheduleRevision=v) for v in (None, -1, True)]
+        cases += [dict(localDate=None), dict(avoidZones=list(self.load_sets)),
+                  dict(muscleLoadSource=None, muscleLoadSets=None, muscleLoadLevels={}),
+                  dict(highLoadZones48h=['mat_abs'], equipmentEnvironment='bodyweight',
+                       avoidZones=['mat_chest', 'mat_legs'])]
+        for changes in cases:
+            with self.subTest(changes=changes):
+                self._today_turn('今天练什么部位？', **changes)
+                result = self._today_turn('你怎么没有调日历？', **changes)
+                self.assertEqual(result['cards'], [])
+
+    def test_today_calendar_respects_read_only_intent_across_turns(self):
+        for text in ['帮我调一下今天的日历', '帮我查看今天的训练日历', '今天安排了什么训练？',
+                     '今日训练计划', '今晚休息吗', '查看我的训练日历',
+                     '只查今天练什么，不要排进日历', '今天练什么部位，需要排进日历吗？',
+                     '今天练什么部位，怎么写进日历？']:
+            with self.subTest(text=text):
+                result = self._today_turn(text)
+                self.assertEqual(result['run']['toolTrace']['status'], 'empty')
+                self.assertEqual(result['cards'], [])
+                self.assertEqual(self._today_turn('你怎么没有调日历？')['cards'], [])
+
+    def test_today_calendar_no_implicit_schedule_or_unrelated_lookup(self):
+        self.assertEqual(self._today_turn('你怎么没有调日历？')['cards'], [])
+        self._today_turn('今天练什么？', date='2026-12-19')
+        self.assertEqual(self._today_turn('你怎么没有调日历？')['cards'], [])
+        advice = self._today_turn('看看今天日历，我练什么部位呢？')
+        self.assertIn('卷腹', advice['reply'])
+        self.assertEqual(advice['cards'], [])
+        self._today_turn('谢谢')
+        self.assertEqual(self._today_turn('你怎么没有调日历？')['cards'], [])
+
+    def test_today_calendar_unrelated_questions_do_not_expose_the_schedule(self):
+        for text in ['别查日历，今天练什么？', '日历在哪看？', '今天见什么客户？', '帮我安排今天的会议',
+                     '今天训练需要热身吗？', '今天的训练度怎么看？', '谢谢']:
+            result = self._today_turn(text, status='training', exercises=['push_up'], output=dict(reply='合成回复'))
+            self.assertNotIn('toolTrace', result['run'], text)
+            self.assertEqual(result['cards'], [], text)
+            self.assertNotIn('todayCalendar', str(self.messages))
 
     def test_muscle_load_corrects_incompatible_model_without_moving_days(self):
         output = dict(reply='先练胸腿', cardKind='calendar_plan', cardTitle='胸腿力量',

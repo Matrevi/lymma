@@ -1,10 +1,62 @@
 import Foundation
+import SwiftUI
 import Testing
 import TrainingCore
 @testable import LymmaPhone
 
 @Suite @MainActor struct MochiConversationTests {
     private let calendar = Calendar(identifier: .gregorian)
+
+    @Test func calendarToolReceipt() async throws {
+        let now = Date.now
+        let today = SportDates.key(now)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
+        func trace(_ status: String = "empty", date: String? = nil, id: String = "first",
+                   origin: String = "server") -> AgentToolTrace {
+            AgentToolTrace(name: "read_training_calendar", callId: id, invokedBy: origin, plateauStatus: "",
+                           calorieBalanceBand: "", recommendation: "", localDate: date ?? today, status: status)
+        }
+        for invalid in [nil, trace("unknown"), trace(date: "2026-02-30"), trace(id: " "), trace(origin: "model")] {
+            let message = MochiMessage(kind: .answer, text: "已查看今日日历", toolTrace: invalid)
+            #expect(message.calendarReceipt(on: now) == nil)
+        }
+        #expect(MochiMessage(kind: .typed, text: "日历", toolTrace: trace()).calendarReceipt(on: now) == nil)
+        for (status, label) in [("empty", "暂无安排"), ("rest", "休息日"), ("training", "有训练安排")] {
+            let answer = MochiMessage(kind: .answer, text: "正文", toolTrace: trace(status))
+            #expect(answer.calendarReceipt(on: now) == "已查看今日日历 · " + label)
+            #expect(answer.calendarReceipt(on: tomorrow)?.contains(today) == true)
+            #expect(answer.plateauResult == nil && answer.displayText == "正文")
+        }
+
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalAgentStore(folder: folder, accountKey: "synthetic", sessionOnly: true)
+        let agent = CloudAgentAdapter(accountKey: "synthetic", journal: LocalJournal(folder: folder),
+            planStore: LocalPlanStore(folder: folder), nutritionStore: LocalNutritionStore(folder: folder), store: store)
+        let item = PlanExerciseItem(exerciseID: "crunch", targetSets: 2, targetRepsMin: 8, targetRepsMax: 10)
+        let card = AgentDecisionCard(accountKey: "synthetic", runID: "second", kind: .calendarPlan,
+            sourceMode: .localTier1, title: "今日训练", rationale: "卷腹 2 组，每组 8–10 次。",
+            actionLabel: "确认写入日历", expectedCalendarRevision: 0,
+            calendarPlans: [CalendarDayPlan(localDate: today, title: "腹部训练", items: [item])])
+        try await store.upsertCard(card)
+        let chat = MochiConversation(agent: agent)
+        for _ in 0..<100 where chat.pendingCards.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        chat.mergeCloudHistory(.init(revision: 2, turns: [
+            .init(runId: "first", messageID: UUID(), at: now, inputKind: "voice_transcript",
+                  question: "我今天见什么部位呢", reply: "今天还没有安排。建议练腹部，做 2 组卷腹，每组 8–10 次。",
+                  sourceMode: .localTier1, toolTrace: trace()),
+            .init(runId: "second", messageID: UUID(), at: now, inputKind: "text",
+                  question: "你怎么没有调日历？", reply: "刚才只查了日历。我又核对了一次，今天还是空的。确认后就能把卷腹加到今天。",
+                  sourceMode: .localTier1, toolTrace: trace(id: "second"))
+        ]))
+        try #require(chat.messages.count == 4)
+        #expect(chat.messages[1].toolTrace == trace() && chat.cards(for: chat.messages[1]).isEmpty)
+        #expect(chat.messages[3].calendarReceipt(on: now) != nil && chat.cards(for: chat.messages[3]).map(\.id) == [card.id])
+        let view = MochiChatWindow(chat: chat, voice: MochiVoice(), composing: false, startWorkout: { _ in false })
+        try await IsolatedPhoneLayout.capture(view, "TodayCalendar", height: 940, waitForComposition: true)
+        try await IsolatedPhoneLayout.capture(view.environment(\.colorScheme, .dark).environment(\.dynamicTypeSize, .xxLarge),
+                                              "TodayCalendar-Dark", height: 940, waitForComposition: true)
+    }
 
     @Test func scheduleMatchesTodayOnlyAndSkipsDuplicates() throws {
         let chat = MochiConversation()

@@ -106,6 +106,65 @@ struct P4PersonalAgentTests {
         return dir
     }
 
+    @Test func todayCalendarIntent() {
+        for text in ["我今天见什么部位呢", "我今天练什么部位呢", "今天练什么？", "今日训练计划",
+                     "今晚休息吗", "查看我的训练日历", "你怎么没有调日历？", "为什么没查训练日历", "查一下日历",
+                     "把刚才的建议放入日历", "我今天应该训练哪个部位？", "今天安排了什么训练？", "今天应该练哪里",
+                     "看看今天运动安排", "我今天有什么运动？", "帮我看一下今天的健身计划", "帮我看看今天的日历，我练什么部位",
+                     "今日健身课表", "今天有运动吗", "今晚有哪些课？", "我今天的计划",
+                     "今天练什么部位，顺便排进日历", "那就把刚才的建议排进日历", "只查今天练什么，不要排进日历"] {
+            #expect(AgentContextProjector.needsTodayCalendar(text), "\(text)")
+        }
+        for text in ["你好", "今天见什么客户？", "帮我安排今天的会议", "日历在哪看？", "明天练什么",
+                     "今天怎么安排晚餐", "看一下系统日历", "今天的减脂计划", "今天练什么，别查日历", "如何查看日历",
+                     "不要看训练日历，今天练哪个部位", "帮我排下周的训练日历", "今天腿疼怎么练",
+                     "今天运动后吃什么", "帮我看看明天运动安排", "今天去健身房要带什么",
+                     "不需要参考日历，今天练什么", "今天要安排什么工作", "我今天的旅行计划"] {
+            #expect(!AgentContextProjector.needsTodayCalendar(text), "\(text)")
+        }
+    }
+
+    @Test func todayCalendarProjection() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let plans = LocalPlanStore(folder: dir.appending(path: "Plans"))
+        let journal = LocalJournal(folder: dir.appending(path: "Journal"))
+        let meals = LocalNutritionStore(folder: dir.appending(path: "Nutrition"))
+        let instant = try #require(ISO8601DateFormatter().date(from: "2026-12-19T16:15:00Z"))
+        let zone = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+        let today = "2026-12-20"
+        let prompt = "我今天见什么部位呢"
+        let projector = AgentContextProjector(journal: journal, planStore: plans, nutritionStore: meals, now: { instant })
+        let withGoals = AgentContextProjector(journal: journal, planStore: plans, nutritionStore: meals,
+                                               trainingGoals: { TrainingGoals() }, now: { instant })
+        let empty = try await projector.project(timeZone: zone, prompt: prompt)
+        #expect(empty.todayCalendar?.status == "empty" && empty.todayCalendar?.localDate == today)
+        let cycle = try await withGoals.project(timeZone: zone, prompt: prompt)
+        #expect(cycle.todayCalendar?.exerciseIDs == TrainingFocus.legs.exercises.map(\.canonicalExerciseID))
+        _ = try await plans.saveCalendarPlans([.restDay(localDate: today, note: "私有备注")])
+        let rest = try await withGoals.project(timeZone: zone, prompt: "你怎么没有调日历？")
+        #expect(rest.todayCalendar?.status == "rest" && rest.todayCalendar?.exerciseIDs == [])
+        let titled = CalendarDayPlan(localDate: today, title: "私有标题")
+        _ = try await plans.saveCalendarPlans([titled])
+        let training = try await projector.project(timeZone: zone, prompt: prompt)
+        #expect(training.todayCalendar?.status == "training" && training.todayCalendar?.exerciseIDs == [])
+
+        var day = titled
+        day.note = "私有备注"
+        day.items = ExerciseCatalog.all.prefix(10).map {
+            PlanExerciseItem(exerciseID: $0.id, targetSets: 2, targetRepsMin: 8, targetRepsMax: 10)
+        }
+        let book = try await plans.saveCalendarPlans([day, .restDay(localDate: "2026-12-21")])
+        let context = try await projector.project(timeZone: zone, prompt: prompt)
+        #expect(context.calendarScheduleRevision == book.revision)
+        #expect(context.todayCalendar?.exerciseIDs == day.items.prefix(8).map(\.exerciseID))
+        let json = String(decoding: try JSONEncoder().encode(context), as: UTF8.self)
+        #expect(json.contains("todayCalendar") && !json.contains("私有") && !json.contains("2026-12-21"))
+        let unrelated = try await projector.project(timeZone: zone, prompt: "晚餐吃什么")
+        #expect(!String(decoding: try JSONEncoder().encode(unrelated), as: UTF8.self).contains("todayCalendar"))
+        #expect(try await plans.calendarSchedule() == book)
+    }
+
     @Test("AgentContextProjector 隐私防火墙绝不序列化体重、身高、年龄或心率等敏感字段")
     func testContextProjectorPrivacyFirewall() async throws {
         let dir = try makeTempDir()

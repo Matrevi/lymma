@@ -594,6 +594,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         planStore: any PhonePlanStore,
         nutritionStore: any PhoneNutritionStore,
         bodyMetricsStore: (any PhoneBodyMetricsStore)? = nil,
+        trainingGoals: @escaping @MainActor @Sendable () -> TrainingGoals? = { nil },
         store: LocalAgentStore,
         transport: any AgentRemoteTransport = OfflineAgentTransport(),
         timeoutSeconds: TimeInterval = CloudAgentAdapter.defaultTimeoutSeconds,
@@ -609,6 +610,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             planStore: planStore,
             nutritionStore: nutritionStore,
             bodyMetricsStore: bodyMetricsStore,
+            trainingGoals: trainingGoals,
             now: now
         )
         self.executor = DecisionCardExecutor(
@@ -890,7 +892,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         _ = try? await store.appendMessage(userMsg)
 
         continuation.yield(.phase(code: "projecting_context"))
-        guard let context = try? await projector.project() else {
+        guard let context = try? await projector.project(prompt: prompt) else {
             let fallback = AgentSessionMessage(
                 idempotencyKey: "assistant:err:\(idempotencyKey)",
                 role: .assistant,

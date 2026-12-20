@@ -53,6 +53,7 @@ PRIORITY_LIVE_TURN = 0
 PRIORITY_PROACTIVE = 1
 PRIORITY_BACKGROUND = 2
 PLATEAU_TOOL = 'analyze_fat_loss_plateau'
+CALENDAR_TOOL = 'read_training_calendar'
 
 VALID_SCENES: frozenset[str] = frozenset({'general', 'plan_coach', 'post_workout', 'nutrition', 'weekly_review'})
 VALID_CARD_DECISIONS: frozenset[str] = frozenset({'applied', 'rejected', 'conflict_dropped'})
@@ -712,9 +713,21 @@ class PersonalAgentService:
             remaining_timeout = timeout_sec - elapsed
 
             nutrition = self.paired and (scene == 'nutrition' or _requests_meals(user_message))
-            training = None if nutrition else _training_request(user_message, recent_history)
             load = muscle_load_context(client_context) if not nutrition else {}
             plateau = asks_about_plateau(user_message)
+            today = None if nutrition or plateau or _requests_meals(user_message) else _today_calendar_request(user_message)
+            if today == 'advice' and 'todayCalendar' not in client_context and not load:
+                # 旧客户端没有日历或训练度时沿用普通答疑，不推断当日状态。
+                today = None
+            if today in ('followup', 'schedule_previous'):
+                # 本机只看紧邻一轮，不能从外发授权筛选过的历史跳过中间的问答。
+                prior = self.store.recent_messages(subject_id, session_id, limit=3)[:-1]
+                previous_intent = _today_calendar_request(prior[0]['content']) if len(prior) == 2 else None
+                if previous_intent == 'advice' and self._can_schedule_today(subject_id, prior, local_date):
+                    today = 'followup_draft' if today == 'followup' else 'draft'
+                else:
+                    today = 'check' if today == 'followup' or previous_intent else None
+            training = None if nutrition or today else _training_request(user_message, recent_history)
             meal_request = _meal_request(user_message) if nutrition or (plateau and _requests_meals(user_message)) else None
             plateau_question = plateau and not training and not meal_request
             meal_date = _relative_date(user_message, local_date) if meal_request == 'daily' else None
@@ -724,6 +737,15 @@ class PersonalAgentService:
                 # 未投影候选和筛选后为空都不能放开到整个目录。
                 safe_recipe_ids = (safe_recipe_ids or frozenset()).intersection(CURATED_RECIPE_CATALOG)
             finding = tool_trace = native_id = None
+            today_plans = []
+            if today:
+                schedule = read_training_calendar(client_context)
+                if schedule:
+                    # 旧版手机按平台期结构解码所有回执。保留三个空字段，不填充虚构的分析结果。
+                    tool_trace = dict(name=CALENDAR_TOOL, callId='calendar_' + uuid.uuid4().hex,
+                                      invokedBy='server', localDate=schedule['localDate'], status=schedule['status'],
+                                      plateauStatus='', calorieBalanceBand='', recommendation='')
+                reply_text, today_plans = _today_calendar_reply(today, schedule, load, client_context)
             if plateau_question:
                 if allowed and self.provider.is_configured and remaining_timeout > 0.8:
                     try:
@@ -740,7 +762,7 @@ class PersonalAgentService:
                                   **{k: v for k, v in finding.items() if k != 'summary'})
                 remaining_timeout = timeout_sec - (time.monotonic() - started_at)
             parsed = None
-            if allowed and self.provider.is_configured and remaining_timeout > 0.25:
+            if not today and allowed and self.provider.is_configured and remaining_timeout > 0.25:
                 try:
                     context = client_context
                     if mode == 'meal':
@@ -800,6 +822,16 @@ class PersonalAgentService:
                     self.store.index_conversation_chunk(subject_id=subject_id, local_date=local_date,
                         source_ref=f'msg:{message["messageId"]}', content=user_message[:600])
                     self._sync_profile_from_context(subject_id, client_context)
+                if today_plans:
+                    item = today_plans[0]['items'][0]
+                    movement = _CALENDAR_EXERCISES[item['exerciseId']]
+                    proposed_cards.append(self._persist_card(
+                        subject_id=subject_id, run_id=run_id, idem=f'{idem}:card:today',
+                        kind='calendar_plan', title='今日训练草案',
+                        rationale=f"{movement} {item['targetSets']} 组，每组 {item['targetRepsMax']} 次。",
+                        operations=[], calendar_plans=today_plans, client_context=client_context,
+                        source_mode=source_mode,
+                    ))
                 if parsed is not None:
                     if not isinstance(parsed.get('reply'), str) or not parsed['reply'].strip():
                         logging.getLogger('lymma.agent').info('fallback=missing_reply')
@@ -1029,6 +1061,16 @@ class PersonalAgentService:
                     'cards': proposed_cards,
                     'replayed': False,
                 }
+
+    def _can_schedule_today(self, subject_id: str, prior: list[dict[str, Any]], local_date: str) -> bool:
+        if prior[0]['role'] != 'user' or prior[1]['role'] != 'assistant' or prior[1]['cardIds']:
+            return False
+        run = self.store.get_run_by_idempotency(subject_id, prior[0]['idempotencyKey'].removeprefix('user:'))
+        if not run or run['status'] not in ('completed', 'degraded'):
+            return False
+        trace = run.get('toolTrace', {})
+        # 缺少回执、跨日或上轮已有安排时，只重新查看，不补排。
+        return trace.get('name') == CALENDAR_TOOL and trace.get('localDate') == local_date and trace.get('status') == 'empty'
 
     def _persist_card(
         self,
@@ -1494,6 +1536,12 @@ _EXERCISE_ZONES.update(dumbbell_romanian_deadlift='mat_legs', dumbbell_shoulder_
                        plank='mat_abs', jumping_jack='mat_legs', high_knees='mat_legs', jump_rope='mat_legs')
 
 
+def _training_date_text(text: str) -> str:
+    """“今天在家只有哑铃”限定可用器械。排课日期以随后的训练委托为准。"""
+    return re.sub(r'^我?今天[^，,。]{0,8}(?:只有|仅有|只能用|只带了)[^，,。]{0,6}'
+                  r'(?:哑铃|杠铃|弹力带|器械)[，,。]', '', text)
+
+
 def _fit_load_calendar(text: str, local_date: str, context: dict[str, Any],
                        days: list[dict[str, Any]], weekdays: dict[int, str]) -> bool:
     """补齐明确委托的整周，保留模型在目标周期内给出的有效日期和休息日。"""
@@ -1511,7 +1559,10 @@ def _fit_load_calendar(text: str, local_date: str, context: dict[str, Any],
         if '下周' not in text and set(weekdays) <= {datetime.fromisoformat(d['localDate']).isoweekday() for d in days}:
             return False
     else:
+        # 明确排进日历但未重复日期时保留“今天”。尾句另有指定日期时采用尾句。
         explicit = re.findall(r'\d{4}-\d{2}-\d{2}|今天|明天|后天', text)
+        if len(explicit) > 1 and _training_date_text(text) != text:
+            explicit = explicit[1:]
         if len(explicit) != 1:
             return False
         day = explicit[0]
@@ -1795,6 +1846,117 @@ def _complete_day(meals: list[dict[str, Any]], day: str) -> list[dict[str, Any]]
     return [by_slot[slot] for slot in _MAIN_MEALS]
 
 
+# 同步手机 ExerciseCatalog.all 的显示名。只从此表取文案，不复述用户的日历标题或私人备注。
+_CALENDAR_EXERCISES = {
+    'bodyweight-squat': '徒手深蹲', 'single_arm_dumbbell_row': '单臂哑铃划船',
+    'dumbbell_lateral_raise': '哑铃侧平举', 'dumbbell_bench_press': '哑铃卧推',
+    'dumbbell_bicep_curl': '哑铃弯举', 'plank': '平板支撑', 'dumbbell_squat': '哑铃深蹲',
+    'dumbbell_romanian_deadlift': '哑铃罗马尼亚硬拉', 'dumbbell_overhead_tricep_extension': '站姿哑铃颈后臂屈伸',
+    'jumping_jack': '开合跳', 'dumbbell_shoulder_press': '哑铃肩上推举', 'jump_rope': '跳绳',
+    'outdoor_running': '跑步', 'burpee': '波比跳', 'crunch': '卷腹', 'push_up': '俯卧撑',
+    'standing_calf_raise': '站姿提踵', 'high_knees': '高抬腿',
+}
+
+
+def read_training_calendar(context: dict[str, Any]) -> dict[str, Any] | None:
+    """只读手机当地今天的排课。缺失、过期或相互矛盾的数据不能作为空白日的证据。"""
+    day = context.get('localDate')
+    raw = context.get('todayCalendar')
+    if (not is_valid_local_date(day) or day.strip() != day or not isinstance(raw, dict)
+            or raw.get('localDate') != day or raw.get('status') not in ('training', 'rest', 'empty')):
+        return None
+    ids = raw.get('exerciseIDs')
+    if not isinstance(ids, list) or (raw['status'] != 'training' and ids):
+        return None
+    exercises = dict.fromkeys(eid for eid in ids[:8] if isinstance(eid, str) and eid in _CALENDAR_EXERCISES)
+    return dict(localDate=day, status=raw['status'], exerciseIDs=list(exercises))
+
+
+def _today_calendar_request(text: str) -> str | None:
+    """识别当天训练建议、只读查看和补排。限制语音同音字的范围，避免把会面当成运动。"""
+    text = re.sub(r'\s+', '', text)
+    negative = r'(?:别|不要|不用|无需|不想|不许|先不|不必|不需要|不准|禁止|不(?=查|看|读|调))'
+    if re.search(negative + r'.{0,6}(?:查|看|调|读|访问|参考).{0,8}日历'
+                 r'|会议|客户|行程|系统日历|苹果日历|明天|明日|后天|昨天|昨日|这周|下周|本周|一周|星期|周[一二三四五六日天]'
+                 r'|疼|痛|不适|受伤|伤病|日历.{0,4}(?:入口|在哪|哪里|打开)|(?:怎么|如何)(?:查看|打开|看).{0,6}日历', text):
+        return None
+    readonly = re.search(r'只(?:想|要|需|是)?(?:查|看|问|了解|知道|咨询|建议|给建议)'
+                         r'|' + negative + r'.{0,10}(?:排|写|改|加|保存|生成)', text)
+    if re.search(r'(?:怎么|为什么|为何|咋).{0,5}没(?:有)?.{0,5}(?:调|查|看|读|排|写).{0,8}日历', text):
+        return 'check' if readonly else 'followup'
+    write = re.search(r'(?:排|写|放|加|记|补|同步)(?:进|入|到|上|至).{0,8}日历', text)
+    if write and re.search(r'怎么|为什么|为何|如何|是否|需要|能否|要不要|吗|已经|(?:写|排)进了', text):
+        readonly = True
+    if write and not readonly and re.search(r'刚才|上面|刚刚|这个|之前|照你说的', text):
+        return 'schedule_previous'
+    today = re.search(r'今天|今日|今晚', text)
+    asks_focus = re.search(
+        r'(?:练|锻炼)(?:点|些)?(?:什么|啥|哪(?:一?[个块]|些|里|儿)?)(?:部位|肌群|肌肉|动作|项目|好|合适|比较好|呢|呀|啊|吧|[，。！？,!?]|$)'
+        r'|见(?:什么|哪[个块]?)(?:部位|肌群|肌肉)', text)
+    if today and asks_focus:
+        if readonly:
+            return 'readonly'
+        return 'draft' if write else 'advice'
+    if write or _edits_training(text):
+        return None
+    if re.search(r'(?:看|查|调|读|参考).{0,8}日历', text):
+        return 'check'
+    if today and re.search(
+        r'(?:看|查|读).{0,8}(?:训练|运动|健身)(?:安排|计划|课表)'
+        r'|(?:日历|训练计划|训练安排|运动安排|课表|训练日|休息日?).{0,4}(?:什么|啥|吗|有没|呢|如何|哪些)'
+        r'|(?:什么|哪些|啥|有没[有]?|有)(?:训练|运动|课)(?:吗|呢|[？?。]|$)'
+        r'|^(?:我的?)?(?:今天|今日|今晚)的?(?:训练|运动|健身)?(?:日历|安排|计划|课表)[？?。]?$', text):
+        return 'check'
+    return None
+
+
+def _today_calendar_reply(intent: str, schedule: dict[str, Any] | None, load: dict[str, Any],
+                          context: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    if not schedule:
+        status = '这次没读到 Lymma 今天的训练日历，暂时无法确认原安排。'
+    elif schedule['status'] == 'rest':
+        return 'Lymma 训练日历显示今天是休息日，按原计划休息就好。', []
+    elif schedule['status'] == 'training':
+        names = '、'.join(_CALENDAR_EXERCISES[eid] for eid in schedule['exerciseIDs'])
+        if not names:
+            return 'Lymma 训练日历显示今天已有训练，具体动作请在健康页的日历中查看。', []
+        zones = dict.fromkeys(_EXERCISE_ZONES[eid] for eid in schedule['exerciseIDs'] if eid in _EXERCISE_ZONES)
+        focus = '，主要练' + '、'.join(MUSCLE_ZONE_LABELS[z] for z in zones) if zones else ''
+        return f'Lymma 训练日历显示今天安排了{names}{focus}。', []
+    else:
+        status = '我查了 Lymma 的训练日历，今天还没有安排。'
+    if intent == 'check':
+        return status, []
+    if not load:
+        return status + '目前没有可用的部位训练度。你上次练了哪些部位？', []
+
+    bodyweight = context.get('equipmentEnvironment') in ('bodyweight', 'bodyweight_only')
+    for zone in load['muscleLoadPriority']:
+        if zone in load['highLoadZones48h'] or load['muscleLoadLevels'][zone] not in ('green', 'yellow'):
+            continue
+        exercise = next((eid for eid, _, _ in MUSCLE_FOCUS_SPECS[zone[4:]][1]
+                         if not (bodyweight and 'dumbbell' in eid)), None)
+        if not exercise:
+            continue
+        label = MUSCLE_ZONE_LABELS[zone]
+        value = load.get('muscleLoadPercentages', {}).get(zone)
+        level = f'为 {value}%' if value is not None else '相对较低'
+        reply = f'{status}{label}训练度{level}，建议今天练{label}，做{_CALENDAR_EXERCISES[exercise]} 2 组，每组 10 次。'
+        if intent not in ('draft', 'followup_draft') or not schedule:
+            return reply, []
+        revision = context.get('calendarScheduleRevision')
+        if type(revision) is not int or revision < 0:
+            return reply + '日历版本尚未同步，请刷新后再试。', []
+        plans, _ = validate_calendar_plans([dict(
+            localDate=schedule['localDate'], title=label + '训练', isRestDay=False,
+            items=[dict(exerciseId=exercise, targetSets=2, targetReps=10)],
+        )], CURATED_EXERCISE_IDS)
+        if intent == 'followup_draft':
+            return f'刚才我查了日历，还没写入。今天仍是空的，我把{label}训练整理成了草案，确认后就会加到今天。', plans
+        return f'今天还没有安排。我拟了一份{label}训练草案，确认后就能写入日历。', plans
+    return status + '结合当前训练度、近期负荷和可用器械，今天建议先休息。', []
+
+
 def _training_request(text: str, history: list[dict[str, Any]]) -> str | None:
     """限制可提议的动作。话题、旧请求和单纯的星期描述均不能单独开启排表。"""
     text = re.sub(r'\s+', '', text.lower())
@@ -1823,7 +1985,8 @@ def _training_request(text: str, history: list[dict[str, Any]]) -> str | None:
         return None
     if re.search(r'会议|旅行|行程|工作计划|学习计划', text) and not workout:
         return None
-    dated = re.search(r'本周|这周|下周|一周|七天|7天|周[一二三四五六日天]|schedule|今天|明天|后天|\d{4}-\d{2}-\d{2}', text)
+    dated = re.search(r'本周|这周|下周|一周|七天|7天|周[一二三四五六日天]|schedule|今天|明天|后天|\d{4}-\d{2}-\d{2}',
+                      _training_date_text(text))
     verb = r'安排|排进|排到|排入|排上|写入|写进|加到|加入|放入|放进|生成|制定|定制|编排|设计|创建|优化|更新|调整|修改|添加|加练|规划|排个|排一|排下|排表|排课|(?:做|列|写|拟)(?:一|份)'
     requested = re.search(
         rf'^(?:{verb}|schedule|planmy|create|build|make|add)'

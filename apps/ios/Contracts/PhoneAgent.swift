@@ -49,6 +49,8 @@ struct AgentToolTrace: Codable, Equatable, Sendable {
     var trackedBodyDaysLast28: Int?
     var activeTrainingDaysLast14: Int?
     var trackedIntakeDaysLast7: Int?
+    var localDate: String?
+    var status: String?
 
     var isPlateauAnalysis: Bool {
         name == "analyze_fat_loss_plateau" && !callId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -395,6 +397,13 @@ struct PendingCardFeedback: Identifiable, Sendable, Codable, Equatable {
     }
 }
 
+/// 今日训练查询的最小投影。私人标题、备注和训练明细不出端。
+struct AgentTodayCalendar: Sendable, Codable, Equatable {
+    let localDate: String
+    let status: String
+    let exerciseIDs: [String]
+}
+
 /// 白名单脱敏上下文快照：唯一允许发往云端 Personal Agent 的端侧业务投影。
 /// 严格不包含心率、精确体重、体脂、HealthKit UUID、照片原图、原始腕部波形与私人备注。
 struct DesensitizedAgentContext: Sendable, Codable, Equatable {
@@ -419,6 +428,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
     let activeTrainingDaysLast7: Int
     let weeklyPlanRevision: Int
     let calendarScheduleRevision: Int
+    let todayCalendar: AgentTodayCalendar?
     let allowedExerciseIDs: [String]
     let safeCandidateRecipeIDs: [String]
     let excludedAllergens: [String]
@@ -447,6 +457,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         activeTrainingDaysLast7: Int,
         weeklyPlanRevision: Int,
         calendarScheduleRevision: Int = 0,
+        todayCalendar: AgentTodayCalendar? = nil,
         allowedExerciseIDs: [String],
         safeCandidateRecipeIDs: [String],
         excludedAllergens: [String],
@@ -474,6 +485,7 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         self.activeTrainingDaysLast7 = activeTrainingDaysLast7
         self.weeklyPlanRevision = weeklyPlanRevision
         self.calendarScheduleRevision = calendarScheduleRevision
+        self.todayCalendar = todayCalendar
         self.allowedExerciseIDs = allowedExerciseIDs
         self.safeCandidateRecipeIDs = safeCandidateRecipeIDs
         self.excludedAllergens = excludedAllergens

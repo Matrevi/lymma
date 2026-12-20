@@ -19,9 +19,10 @@ import Observation
     }
 
     static func configured(account: UUID, runtime: PhoneWatchRuntime,
+                           frontend: FrontendSession? = nil,
                            file: URL = LANConnection.deployment) -> MochiService? {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        return MochiService {
+        return MochiService { [weak frontend] in
             let link = try await LANConnection.automatic(account: account, file: file)
             do {
                 let health = try await link.health()
@@ -35,6 +36,10 @@ import Observation
                 let agent = CloudAgentAdapter(accountKey: member, journal: runtime.journal,
                     planStore: runtime.planStore, nutritionStore: runtime.nutritionStore,
                     bodyMetricsStore: runtime.bodyMetricsStore,
+                    trainingGoals: { [weak frontend] in
+                        guard let frontend, frontend.hasGoals else { return nil }
+                        return frontend.goals
+                    },
                     store: LocalAgentStore(folder: folder, accountKey: member, sessionOnly: true),
                     transport: transport, timeoutSeconds: 10, requiresCloud: true)
                 return Session(link: link, agent: agent, vision: health.vision)

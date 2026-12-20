@@ -233,6 +233,85 @@ struct LANConnectionTests {
         }
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["LYMMA_API_DEVICE_CHECK"] == "1" &&
+                      ProcessInfo.processInfo.environment["LYMMA_CALENDAR_CHECK"] == "1"))
+    @MainActor func todayCalendarRoundTrip() async throws {
+        let staged = URL.cachesDirectory.appending(path: "lymma-api-probe.json")
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "test-api.json")
+        try await LANConnection.importDeployment(staged: staged, destination: file)
+        let runtime = PhoneWatchRuntime.live(folder: folder, issued: .now)
+        let service = try #require(MochiService.configured(account: UUID(), runtime: runtime, file: file))
+        let chat = MochiConversation(folder: folder, agent: runtime.personalAgent)
+        chat.service = service
+        await chat.prepareService()
+        defer { chat.endService() }
+        let active = try #require(service.active)
+        let today = SportDates.key(.now)
+        let original = try await runtime.planStore.calendarSchedule()
+        try #require(original.plans.isEmpty && chat.isCloud && chat.messages.isEmpty)
+        var calls = Set<String>()
+        func ask(_ question: String, status: String, spoken: Bool = false) async throws -> MochiMessage {
+            let count = chat.messages.count
+            chat.send(question, spoken: spoken)
+            for _ in 0..<260 {
+                if !chat.busy && !chat.syncing && chat.messages.count >= count + 2 { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(chat.messages.count == count + 2 && chat.error == nil)
+            let answer = try #require(chat.messages.last)
+            let receipt = try #require(answer.toolTrace)
+            #expect(receipt.name == "read_training_calendar" && receipt.invokedBy == "server")
+            #expect(receipt.localDate == today && receipt.status == status)
+            let unique = calls.insert(receipt.callId).inserted
+            #expect(!receipt.callId.isEmpty && unique)
+            #expect(!answer.text.isEmpty && !answer.text.contains("没有权限") && !answer.text.contains("没有直接修改"))
+            let history = try await active.link.history()
+            let turn = try #require(history.turns.last)
+            #expect(turn.question == question && turn.toolTrace == receipt && turn.reply == answer.text)
+            #expect(turn.inputKind == (spoken ? "voice_transcript" : "text"))
+            #expect(chat.cards(for: answer).allSatisfy { $0.runID == turn.runId })
+            return answer
+        }
+        do {
+            let first = try await ask("我今天见什么部位呢", status: "empty", spoken: true)
+            #expect(first.text.contains("腹") && chat.cards(for: first).isEmpty)
+            let followUp = try await ask("你怎么没有调日历？", status: "empty")
+            let cards = chat.cards(for: followUp)
+            try #require(cards.count == 1 && chat.pendingCards.count == 1)
+            let card = cards[0]
+            try #require(card.status == .pending && card.kind == .calendarPlan)
+            try #require(card.expectedCalendarRevision == original.revision)
+            try #require(card.calendarPlans.map(\.localDate) == [today])
+            let plan = card.calendarPlans[0]
+            #expect(plan.items.contains { FreeExerciseCatalog.primaryZone(for: $0.exerciseID) == .abs })
+            try #require(try await runtime.planStore.calendarSchedule() == original)
+            let window = MochiChatWindow(chat: chat, voice: MochiVoice(), composing: false, startWorkout: { _ in false })
+            try await IsolatedPhoneLayout.capture(window, "CalendarLAN", height: 940, waitForComposition: true)
+            chat.applyCard(card)
+            for _ in 0..<160 {
+                if chat.cardNotice != nil || chat.error != nil { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(chat.cardNotice != nil && chat.error == nil && chat.pendingCards.isEmpty)
+            let saved = try await runtime.planStore.calendarSchedule()
+            try #require(saved.plans.count == 1 && saved.plans[today]?.items == plan.items)
+            let scheduled = try await ask("我今天练什么部位呢", status: "training")
+            #expect(scheduled.text.contains("腹") && chat.cards(for: scheduled).isEmpty)
+            let rest = try await runtime.planStore.saveCalendarPlans([.restDay(localDate: today)])
+            let last = try await ask("今天练什么？", status: "rest")
+            #expect(last.text.contains("休息") && chat.cards(for: last).isEmpty)
+            #expect(try await runtime.planStore.calendarSchedule() == rest)
+            try await chat.syncCloud(clear: true)
+            #expect(chat.messages.isEmpty)
+        } catch {
+            _ = try? await active.link.history(clear: true)
+            throw error
+        }
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LYMMA_MEAL_CHECK"] == "1"))
     @MainActor func mealPlanRoundTrip() async throws {
         let staged = URL.cachesDirectory.appending(path: "lymma-api-probe.json")

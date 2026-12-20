@@ -153,7 +153,8 @@ enum PhoneData {
                                            planStore: runtime.planStore,
                                            nutritionStore: runtime.nutritionStore)
             if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-                frontend.conversation.service = MochiService.configured(account: session.accountID, runtime: runtime)
+                frontend.conversation.service = MochiService.configured(account: session.accountID, runtime: runtime,
+                                                                        frontend: frontend)
             }
             #if DEBUG
             if session.identity.isBuiltIn {

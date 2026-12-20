@@ -4,6 +4,19 @@
 
 > 2026-12-20，M0–M4 已进入实施和验收。当前版本使用[登录后自动会话](#登录后自动使用服务2026-12-20-修订)。参见[实施计划](../superpowers/plans/2026-12-20-mac-lan-backend.md)、[操作手册](../production/mac-lan.md)和[实施结果](#实施结果)。
 
+## 2026-12-20 今日训练日历联测
+
+按[对话日历规格](pb-p4-agent-calendar-sync.md)，只测试 Lymma 应用内日历。用 `LYMMA_API_DEVICE_CHECK=1` 和一次性测试授权在真机上生成独立账号、临时日历和对话。从空白日以语音转写文本「我今天见什么部位呢」提问，第一轮要有当天查询回执和建议，日历不变。紧接追问「你怎么没有调日历？」，必须收到新的真实查询回执及仅含今天的待确认卡。检查卡片与本轮回复绑定，核对服务器历史和本机日历版本。只在合成账号确认卡片，验证日历确实落盘，再问今日训练部位时应读回已安排的训练且不再发卡。最后将该日改为合成休息日再问，不能把休息日改写成训练。联测结束清理该临时会话。此流程不访问用户账号、麦克风、系统日历或 Apple 健康。
+
+### 联测结果
+
+- 2026-12-20，按 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -showdestinations` 核对 iPhone 17 Pro Max（iOS 27.3），执行 `build-for-testing`，为测试授权配置 `tools.lan.pair.configure(..., probe_only=True)`，在生成的 `.xctestrun` 副本中仅增加上述两项开关。真机 `xcodebuild test-without-building` 限定 7 项相关测试，全部通过。未使用模拟器。
+- `PhoneTests/LANConnectionTests/todayCalendarRoundTrip()` 通过 Mac HTTPS 实际执行 4 轮，耗时 2.396 秒。转写首问和追问分别收到空白日历回执，前者给建议、后者生成单日待确认卡。确认前本地日历为空，测试代码调用同一个确认操作后只新增当天训练。再次查询返回训练，保存休息后查询返回休息，4 轮调用编号不同，历史与即时结果一致。测试使用语音转写文本，未使用麦克风或个人日历。
+- 另 6 项检查覆盖当日意图、隐私投影、卡片所属轮次、平台期回执兼容、仅按要求排期、确认写入及版本冲突。核对 `Layout-TodayCalendar`、`Layout-TodayCalendar-Dark` 和隔离账号的 `Layout-CalendarLAN`。双端对同一组 24 个应查询问法和 19 个不查询问法的判断一致。未验证手动点按及 VoiceOver 朗读。
+
+- 首次更新时旧登录任务尚未退出，服务启动未成功。等原端口释放后重新启动，通过 HTTPS 探活。最终比对运行目录中的 `agent_service.py`、`agent_guardrail.py` 与工作区一致。真机首轮截图发现草案说明复述了答复，调整服务端措辞后用独立合成账号通过部署后的 `/v1/agent/turns` 再发这两句，查询编号不同，回复解释此前只查未写，单日卡片只列卷腹 2 组、每组 10 次。该次改文案后单独复核了 HTTPS 返回，未再次截图。测试对话已清除。
+- 2026-12-20 12:03，`lymma` 常规 Debug 包和嵌入手表包签名校验通过，已确认不含测试插件。通过 `xcrun devicectl device install app` 覆盖安装至同一 iPhone，`xcrun devicectl device process launch` 启动并核对服务配置，`make lan-status` 在线。`make check BASE=origin/main` 48 项通过。
+
 ## 需求与边界
 
 当前这台 Mac 是团队联测期间唯一的 Lymma 后端。同一局域网的多部 iPhone 连接它，其他开发 Mac 负责编译、签名和安装，不各自维护共享数据。墨驰优先，随后迁移社区、推理和合成训练回放。停止以 AtomHouse 为产品依赖，不再新增对应站点、函数、表、账号绑定或发布流程。

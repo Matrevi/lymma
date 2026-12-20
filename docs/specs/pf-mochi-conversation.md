@@ -277,3 +277,26 @@
 - 保存和历史刷新保留真实字段；工具结果仅用于显示，不改变回答正文、朗读、待确认卡或日历。分析时不展示校验计划草案的提示。合成测试覆盖实时消息与历史回读、普通回答、缺字段、错误工具名或无调用 ID，以及只读结果视图。
 
 - 2026-12-20，iPhone 17 Pro Max（iOS 27.3）以 `xcodebuild test -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO` 定向运行 `PhoneTests/IntakeHistoryTests/analysisEvidenceRequiresAToolResult()` 与 `PhoneTests/P4PersonalAgentTests/plateauToolTraceSurvivesTurnWithoutValidatingACard()`，两项随首批 14 项通过。合成历史、空调用 ID、未返回工具、用户消息、旧会话与编码恢复均按回执呈现。核对 `Layout-Mochi-PlateauResult` 独立渲染，疑似平台期、摄入接近目标、28 天体征、14 天内 6 个训练日、7 天摄入及核对份量建议均可见。第二轮同机 16 项通过，其中包含上述两项与 `quickAnalysisDoesNotSchedulePlansOrMeals()`。真实服务与模型发起情况以[联测](pb-p4-meal-plateau-muscles.md)为准。
+
+## 墨驰查看今日训练日历
+
+### 需求与边界
+
+“我今天练什么部位呢”、语音误转“我今天见什么部位呢”和紧接的“你怎么没有调日历？”共用[今日训练查询](pb-p4-agent-calendar-sync.md#今日训练建议与日历追问)。只读当前账号在 Lymma 的训练安排，不接入系统日历，不请求新权限。日历查询和确认写入是两个独立操作。
+
+### 行为与异常
+
+- 询问今天的训练、查今日安排或追问是否调用日历时，iPhone 为该轮提供 `todayCalendar`。拒绝读取、查询日历入口、其他日期、非训练行程、饮食及闲聊不提供快照。只传本地公历日期、状态和至多八个精选动作标识。标题、备注、目标参数、训练明细和其他日期不进入该字段。
+- 和健康页一致，优先采用本轮日历版本中的当日训练或休息。没有当日安排且已设置训练目标时，按同一账号的训练日循环取今日分化。仅有标题仍为训练，未设置目标时不使用默认周模板。真实账号只注入当下的目标，测试会话默认无目标。日历读取失败不报告空白。查看、建议、待确认草案均不写日历，用户确认后沿用动作和版本校验，下一轮重新读取。
+- 仅当墨驰回复带有服务端实际执行的 `read_training_calendar` 回执、非空调用编号、有效日期和已知状态时，在对应气泡上方显示“已查看今日日历”及“暂无安排”“休息日”或“有训练安排”。跨日回看使用查询时的公历日期。无回执、格式错误、旧版历史和其他工具不能凭正文显示此提示。平台期结果沿用原有展示。状态行可随动态字体换行，读屏能读到日期和结果，不改变首页摘要和朗读正文。
+
+### 验收条件
+
+1. 以隔离日历验证日期、三种状态、标题型日程、动作白名单与数量上限、显式休息优先于目标分化、目标缺省、无关提问和拒绝读取时不传。检查编码无标题、备注和其他日期。
+2. 以合成服务回执验证即时消息和历史刷新、跨日、异常格式与平台期兼容。在隔离窗口生成浅色和深色合成截图。不得截取本人聊天或读取真实训练数据。
+3. 真机合成对话核对错字首问、追问时的待确认卡和确认后的同日回读，结果与服务端及日历版本一致。
+
+### 今日训练日历验证记录
+
+- 2026-12-20，`xcrun swiftc -frontend -parse` 检查涉及的 iPhone 代码和测试，`git diff --check -- apps/ios docs/specs/pf-mochi-conversation.md` 均通过。对照 `WorkoutSchedule.day` 和 `WeekProgress` 核实当日训练、休息和训练分化的优先顺序。
+- 真机分别用 `P4PersonalAgentTests/todayCalendarIntent()`、`P4PersonalAgentTests/todayCalendarProjection()` 检查问题范围和最小投影，用 `MochiConversationTests/calendarToolReceipt()` 检查状态行、卡片归属并生成 `Layout-TodayCalendar` 和 `Layout-TodayCalendar-Dark` 两份合成附件。在线查询、确认和回读使用独立账号的 `LANConnectionTests/todayCalendarRoundTrip()`。具体运行结果见[日历联测](pb-p4-agent-calendar-sync.md#今日训练建议与日历追问)。未采集真实语音，未验证 VoiceOver 朗读和界面点按。
