@@ -83,3 +83,39 @@ iPhone 17 Pro Max（iOS 27.3）上运行 `xcodebuild test -project apps/lymma.xc
 - 10:31，`xcodebuild build-for-testing -project apps/lymma.xcodeproj -scheme lymma-watch -destination 'generic/platform=watchOS'` 复测通过。手机与手表相关 Swift 文件的 `xcrun swiftc -parse` 及相应路径的 `git diff --check` 均通过。
 - Apple Watch Series 10（watchOS 26.6）直接连接因蓝牙隧道超时（1034）受阻。手机查询 WCSession 显示已配对，但当时未检测到手表应用安装或可达，无法据此确认实际安装状态。本轮未在手表真机执行用例或真实运动，未验证硬件计步、定位、系统训练最终统计和离线补传。
 - iPhone 再次定向执行 `FitnessAnalysisTests/watchEstimatesAndRouteMetricsReflectActualWorkouts()` 和 `FitnessAnalysisTests/captureEstimatedStrengthAndMixedRouteMetrics()` 均通过。复核两张 430 点宽的合成截图，「手表估计」下的「3组 · 24次」在同一行。场次显示「11:40 开始」，与有效时长 8 分 40 秒区分。10:33 指定 Apple Watch 真机 `-destination` 再次尝试 `build-for-testing` 仍超时。
+
+### 2026-12-20 手表估计按同一场次的组次来源配对
+
+本节更新健康首页和健身基础信息的自动组次显示规则。两处共用 `FitnessReport`，只读已有摘要，不改写手表文件、日记、确认次数、训练部位或奖励。
+
+- 每场力量训练优先使用手表的 `liveRepCount` 和 `setCount`。实时次数无有效值时，优先用手机离线分析的 `totalReps` 和 `totalSets`。两边次数不同，不将一边的组数与另一边的次数拼接。两边次数相同时，另一边可信的组数可补缺失或异常分组。兼容旧摘要中一边只有次数、另一边只有组数的情况。
+- 有效分组须有正组数，每组至少一次。若整场平均每组超过 100 次，视为自动分组可能遗漏。100 取自[计划每组目标次数范围](pb-p0-v3-contract-alignment.md)，仅用作展示时识别异常的经验值，不限制用户确认的训练量，也不据此拆组、推算组数或截断次数。
+- 摘要的 `hasUncertainGrouping` 统一判断自动分组是否需要核对。缺少组数时以大于 100 次作为复核条件，不能据此补成一组。对已有的异常记录，按[接收端规格](pb-watch-livelink-receiver.md)在读取时复核[腕部动作幅度](watch-motion-count-quality.md)。缺失报告时仍保留累计次数。
+- 逐场排除跑步、空记录和已由手机确认的场次。剩余场次全部有可信分组时保留「3组 · 24次」格式。任一场分组不明时，仅显示「累计 350 次」这样的总数，保留「手表估计」标题和读屏单位。整日没有估计次数时隐藏此项。
+
+#### 验收条件
+
+- 合成手表累计 350 次、无组数，手机离线 1 组 8 次，结果为「累计 350 次」。实时或离线只提供 1 组 350 次时同样保留累计。若实时分组异常、离线有 14 组且同为 350 次，则显示 14 组 350 次。
+- 覆盖实时、离线、旧摘要互补、组数超过次数、每组平均值 100 和刚超过 100 的边界。正常的多组大总量保留组数。多场中只要一场无可信组数，调换顺序均只报累计。已确认的 350 次跳绳照常计入原组，同场手表估计不重复出现。
+- 用合成数据在窄屏布局核对健康首页和详情的累计次数、常规组次、来源与单位。实际 VoiceOver 朗读及传感器分组准确率单独验证。
+
+#### 验证结果
+
+- 使用 `xcrun swift -` 原样加载 `FitnessReport` 的自动组次计算方法，以最小摘要替身检查 15 个单场输入和两种多场排列下的汇总及排重，共 19 项。修复前 11 项失败，复现「1组 · 350次」及与另一场叠加后的「4组 · 374次」。修复后 19 项全部通过，分别为「累计 350 次」和「累计 374 次」。本项只验证计算。
+- `xcrun swiftc -frontend -parse apps/ios/Features/Health/FitnessReport.swift apps/ios/Tests/Features/FitnessAnalysisTests.swift` 和相关路径的 `git diff --check` 通过。未使用个人训练数据，未实测传感器分组与 VoiceOver。
+
+### 全天累计与逐场核对
+
+旧版在组数缺失时拼接了横线和「组」，在中文界面上容易读成「一组」。首页与详情统一显示「累计 N 次」。健身基础信息下方的场次列表用「手表估计」列出每场参与汇总的次数，能配对时同时显示组数，分组未知时只写次数。保留开始时间。用户能从每日合计直接核对分场来源。手表自动估计无需生成已确认动作。
+
+- 每行和全天共用相同的来源选择、场次去重与已确认排除条件。跑步、无次数及已覆盖的场次保留时间行，不显示自动次数。相同 UUID 重传优先完整记录，不能因开始时间在同一分钟就合并不同 UUID。手表恢复的动作文件仍按原 UUID 处理。
+- 时间与动作名沿用现有字号，窄屏或辅助大字可上下排列，读屏将一次训练的名称、时间和次数合并。沿用原生颜色与背景，不新增动画和透明层。
+- 验收使用合成的恢复记录加有组数和无组数的力量记录、重复包及跑步记录。缺组时全天「累计 364 次」，逐场估计数相加应与全天相等，不显示「—组」。确认覆盖其中某场后，列表与汇总同步扣除。另检查同一分钟不同 UUID 未被误合并、窄屏及宽 430 点浅深两种外观。
+
+#### 逐场核对验证
+
+- 2026-12-20，使用 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -showdestinations` 选取 iPhone 17 Pro Max（iOS 27.3）。手机短时离线时尝试独立编译测试发现接收端缓存的 Swift 6 隔离错误，移除缓存后重新编译。指定该真机执行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' build` 通过。普通版和内嵌手表签名均通过 `codesign --verify --deep --strict`，普通版不含测试插件。本轮只更改手机上的分析、接收和展示，不改变手表实时计数。
+- 完整工作区 `make check BASE=origin/main` 因另有未跟踪的根目录文件 `0` 缺少 repo 范围的规格而停止。保留原文件和本机 Xcode 设置，使用基于相同主线的临时副本只纳入本次改动。执行 `make overlap BASE=origin/main` 路径重叠 0，`make plan BASE=origin/main` 输出 ABCEF，`make check BASE=origin/main` 的 48 项通过。`git diff --check` 与 `cmp AGENTS.md CLAUDE.md` 通过。
+- 首次指定手机运行 `xcodebuild test` 时设备不在线。重新连接后测试包构建通过，安装时 Xcode 报告测试进程启动前失去连接。使用同一包重试 `test-without-building`。合成回归和原始文件不变性分别见[腕部样本](watch-motion-count-quality.md)和[接收端](pb-watch-livelink-receiver.md)。
+- 13:05，重试成功。相同真机运行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test-without-building`，使用 `-only-testing:PhoneTests/<名称>` 选择 18 项，全部通过。接收及历史存储 10 项见[接收端验证](pb-watch-livelink-receiver.md)。`FitnessAnalysisTests` 的 8 项为 `watchCountsExcludeOnlyCoveredStrengthSessions`、`watchCountsRespectOvernightConfirmations`、`watchEstimatesAndRouteMetricsReflectActualWorkouts`、`watchEstimatesPairCountsFromTheSameSource`、`watchEstimatesPreserveTotalsWhenGroupingIsUncertain`、`watchMetricsUseActiveTimeRouteDistanceAndLabelledWatchCounts`、`captureNarrowWatchEstimates` 及 `captureDailyAndPerSessionWatchEstimates`。
+- 通过 `xcrun xcresulttool export attachments` 导出并检查 6 张合成截图。430 点浅、深色详情均显示「累计 364 次」，两场估计分别为「3组 · 24次」与「340 次」，无次数的恢复场次只显示名称与时间。375 点的首页和详情均完整显示「累计 350 次」及「3组 · 24次」。没有读取个人训练明细。未验证真实佩戴、实际断联、VoiceOver、辅助大字及用户记录的精确次数。

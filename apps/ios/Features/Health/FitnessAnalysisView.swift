@@ -508,11 +508,26 @@ private struct FitnessMetrics: View {
             if !report.watches.isEmpty {
                 ForEach(report.watches) { workout in
                     Divider()
-                    HStack {
-                        Label(workout.meta.activityName, systemImage: workout.meta.resolvedKind == .route ? "figure.run" : "dumbbell")
-                        Spacer()
-                        Text("\(workout.meta.startDate, style: .time) 开始").monospacedDigit()
-                    }.font(.subheadline)
+                    let layout = size.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    layout {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(workout.meta.activityName)
+                                if let value = report.watchEstimate(for: workout) {
+                                    Text("手表估计 \(value)")
+                                        .font(.footnote).foregroundStyle(Palette.muted).monospacedDigit()
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: workout.meta.resolvedKind == .route ? "figure.run" : "dumbbell")
+                        }
+                        if !size.isAccessibilitySize { Spacer(minLength: 4) }
+                        Text("\(workout.meta.startDate, style: .time) 开始").monospacedDigit().layoutPriority(1)
+                    }
+                    .font(.subheadline)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }

@@ -31,13 +31,15 @@ import TrainingCore
 
     private func workout(ending end: Date, seconds: Double = 60, active: Double? = nil,
                          sets: Int? = 2, reps: Int = 10, bpm: Double? = nil,
-                         kind: WatchSessionKind = .motion, meters: Double = 0) -> WatchStoredSessionSummary {
-        let meta = WatchSessionMeta(id: UUID(), startDate: end.addingTimeInterval(-seconds), endDate: end,
-                                    sampleRate: 15, sampleCount: 30, activityName: "合成训练",
+                         kind: WatchSessionKind = .motion, meters: Double = 0,
+                         analysedSets: Int = 0, analysedReps: Int = 0,
+                         name: String = "合成训练", id: UUID = UUID(), final: Bool = true) -> WatchStoredSessionSummary {
+        let meta = WatchSessionMeta(id: id, startDate: end.addingTimeInterval(-seconds), endDate: end,
+                                    sampleRate: 15, sampleCount: 30, activityName: name,
                                     distanceMeters: meters, averageHeartRate: bpm, liveRepCount: reps,
                                     kind: kind, activeDuration: active, setCount: sets)
-        return .init(id: meta.id, meta: meta, totalSets: 0, totalReps: 0, totalHandTravelMeters: 0,
-                     peakExplosiveness: 0, routeSummary: nil, isFinalFile: true, storedAt: end)
+        return .init(id: meta.id, meta: meta, totalSets: analysedSets, totalReps: analysedReps, totalHandTravelMeters: 0,
+                     peakExplosiveness: 0, routeSummary: nil, isFinalFile: final, storedAt: end)
     }
 
     @Test func muscleProgressUsesSevenLocalDaysAndCurrentRevisions() throws {
@@ -309,6 +311,48 @@ import TrainingCore
         #expect(FitnessReport(date: now, sets: [], watches: []).duration == nil)
     }
 
+    @Test func watchEstimatesPairCountsFromTheSameSource() {
+        func estimate(sets: Int?, reps: Int, analysedSets: Int, analysedReps: Int) -> String? {
+            let watch = workout(ending: now, sets: sets, reps: reps, analysedSets: analysedSets, analysedReps: analysedReps)
+            return FitnessReport(date: now, sets: [], watches: [watch]).watchEstimate
+        }
+        #expect(estimate(sets: nil, reps: 350, analysedSets: 1, analysedReps: 8) == "累计 350 次")
+        #expect(estimate(sets: nil, reps: 24, analysedSets: 1, analysedReps: 8) == "累计 24 次")
+        #expect(estimate(sets: 3, reps: 24, analysedSets: 1, analysedReps: 8) == "3组 · 24次")
+        #expect(estimate(sets: 1, reps: 0, analysedSets: 3, analysedReps: 24) == "3组 · 24次")
+        #expect(estimate(sets: nil, reps: 24, analysedSets: 3, analysedReps: 24) == "3组 · 24次")
+        #expect(estimate(sets: 1, reps: 350, analysedSets: 14, analysedReps: 350) == "14组 · 350次")
+        #expect(estimate(sets: 1, reps: 350, analysedSets: 14, analysedReps: 340) == "累计 350 次")
+        #expect(estimate(sets: nil, reps: 24, analysedSets: 3, analysedReps: 0) == "3组 · 24次")
+        #expect(estimate(sets: 3, reps: 0, analysedSets: 0, analysedReps: 24) == "3组 · 24次")
+        #expect(estimate(sets: nil, reps: 0, analysedSets: 1, analysedReps: 350) == "累计 350 次")
+    }
+
+    @Test func watchEstimatesPreserveTotalsWhenGroupingIsUncertain() {
+        func estimate(_ sets: Int, _ reps: Int) -> String? {
+            let watch = workout(ending: now, sets: sets, reps: reps)
+            return FitnessReport(date: now, sets: [], watches: [watch]).watchEstimate
+        }
+        #expect(estimate(1, 350) == "累计 350 次")
+        #expect(estimate(2, 200) == "2组 · 200次")
+        #expect(estimate(2, 201) == "累计 201 次")
+        #expect(estimate(3, 2) == "累计 2 次")
+        #expect(estimate(14, 350) == "14组 · 350次")
+        let unknown = workout(ending: now, sets: 1, reps: 350)
+        let normal = workout(ending: now.addingTimeInterval(-120), sets: 3, reps: 24)
+        for order in [[unknown, normal], [normal, unknown]] {
+            let report = FitnessReport(date: now, sets: [], watches: order)
+            #expect(report.watchCount?.sets == nil && report.watchEstimate == "累计 374 次")
+            #expect(report.sets.isEmpty && report.reps == 0 && report.regions.isEmpty)
+        }
+        let draft = SetDraft(setID: UUID(), sessionID: unknown.id, exerciseID: "jump_rope", exerciseVersion: 1,
+                             finishedAt: now, detectedReps: nil)
+        let rope = SavedSet(draft: draft, confirmedReps: 350, revision: 1, restUntil: nil)
+        let confirmed = FitnessReport(date: now, sets: [rope], watches: [unknown, normal])
+        #expect(confirmed.movements.first?.reps == 350 && confirmed.sets.count == 1)
+        #expect(confirmed.watchEstimate == "3组 · 24次")
+    }
+
     @Test func watchMetricsUseActiveTimeRouteDistanceAndLabelledWatchCounts() {
         func summary(_ kind: WatchSessionKind, seconds: Double, active: Double? = nil, steps: Int = 0,
                      meters: Double = 0, route: Double? = nil, reps: Int = 0, sets: Int? = nil,
@@ -410,6 +454,60 @@ import TrainingCore
         }
     }
 
+    @Test func captureNarrowWatchEstimates() async throws {
+        for (name, sets, reps, value) in [("WatchTotal", 1, 350, "累计 350 次"), ("WatchGroups", 3, 24, "3组 · 24次")] {
+            let session = FrontendSession()
+            session.healthWorkouts = [workout(ending: now, seconds: 900, active: 520, sets: sets, reps: reps)]
+            let report = HealthDiary(today: now, session: session, records: []).report(now)
+            #expect(report.watchEstimate == value)
+            let dashboard = NavigationStack {
+                HealthDashboard(today: now, records: [], focus: nil, expanded: .constant(false))
+                    .navigationDestination(for: PhoneRoute.self) { _ in EmptyView() }
+            }.environment(session)
+            try await capture(dashboard, name + "Dashboard", width: 375, height: 1_660)
+            try await capture(FitnessAnalysisView(report: report, journalAvailable: true), name + "Details",
+                              width: 375, height: 1_660)
+        }
+    }
+
+    @Test func captureDailyAndPerSessionWatchEstimates() async throws {
+        let noon = try #require(SportDates.calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 12)))
+        // 11:00 和 11:00:30 开始的两场保留各自的 UUID，后到的临时包不能取代完整记录。
+        let recovered = workout(ending: noon.addingTimeInterval(-3_585), seconds: 15, sets: nil, reps: 0,
+                                name: "训练（已恢复）")
+        let grouped = workout(ending: noon.addingTimeInterval(-3_000), seconds: 570, active: 520, sets: 3, reps: 24,
+                              bpm: 112, name: "力量训练")
+        let provisional = workout(ending: noon.addingTimeInterval(-2_990), seconds: 580, sets: 1, reps: 8,
+                                  name: "力量训练", id: grouped.id, final: false)
+        let ungrouped = workout(ending: noon, seconds: 2_400, active: 2_100, sets: nil, reps: 340,
+                                bpm: 120, name: "力量训练")
+        let session = FrontendSession()
+        session.healthWorkouts = [grouped, ungrouped, recovered, provisional, ungrouped]
+        let report = HealthDiary(today: noon, session: session, records: []).report(noon)
+        #expect(report.watches == [recovered, grouped, ungrouped])
+        #expect(report.watchCount?.sets == nil && report.watchEstimate == "累计 364 次")
+        #expect(report.watchEstimate(for: recovered) == nil)
+        #expect(report.watchEstimate(for: grouped) == "3组 · 24次")
+        #expect(report.watchEstimate(for: ungrouped) == "340 次")
+        #expect(report.sets.isEmpty && report.reps == 0)
+        for scheme in [ColorScheme.light, .dark] {
+            let view = FitnessAnalysisView(report: report, journalAvailable: true).environment(\.colorScheme, scheme)
+            try await capture(view, scheme == .dark ? "WatchSessionsDark" : "WatchSessionsLight",
+                              width: 430, height: 1_660)
+        }
+
+        let run = workout(ending: noon.addingTimeInterval(-4_000), sets: 1, reps: 50, kind: .route,
+                          meters: 650, name: "户外跑步")
+        session.healthWorkouts.append(run)
+        let confirmed = group("bodyweight-squat", secondsAgo: now.timeIntervalSince(grouped.meta.endDate),
+                              sessionID: grouped.id)
+        let mixed = HealthDiary(today: noon, session: session, records: [confirmed]).report(noon)
+        #expect(mixed.watches.count == 4 && mixed.meters == 650)
+        #expect(mixed.watchEstimate(for: run) == nil && mixed.watchEstimate(for: grouped) == nil)
+        #expect(mixed.watchEstimate(for: ungrouped) == "340 次" && mixed.watchEstimate == "累计 340 次")
+        #expect(mixed.sets.count == 1 && mixed.reps == 8)
+    }
+
     @Test func captureCombinedEnergyAndAdditionalEditor() async throws {
         let session = FrontendSession()
         session.healthWorkouts = [watch(seconds: 1_200, kcal: 218)]
@@ -453,12 +551,13 @@ import TrainingCore
         window.rootViewController = parent
         window.windowLevel = .normal - 1
         window.isUserInteractionEnabled = false
-        window.overrideUserInterfaceStyle = name == "Dark" ? .dark : .light
+        let dark = name.hasSuffix("Dark")
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.isHidden = false
         defer { window.isHidden = true }
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
         let controller = UIHostingController(rootView: view.frame(width: width, height: height)
-            .environment(\.locale, Locale(identifier: "zh_CN")).tint(name == "Dark" ? Palette.sun : Palette.amber))
+            .environment(\.locale, Locale(identifier: "zh_CN")).tint(dark ? Palette.sun : Palette.amber))
         controller.safeAreaRegions = []
         parent.addChild(controller)
         parent.view.addSubview(controller.view)
