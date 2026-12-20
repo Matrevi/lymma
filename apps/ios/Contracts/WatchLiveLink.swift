@@ -71,6 +71,11 @@ struct WatchStoredSessionSummary: Codable, Sendable, Equatable, Identifiable {
 }
 
 extension WatchStoredSessionSummary {
+    /// 超过常规每组目标时需要复核自动分组。缺少分组也能筛出大数，不据此补组。
+    static func hasUncertainGrouping(reps: Int, sets: Int?) -> Bool {
+        reps > 0 && (reps - 1) / CalendarDayPlan.maxRepsPerSet >= max(1, sets ?? 0)
+    }
+
     /// 跑步 / 步行距离：元数据距离优先（新版手表已按来源优先级取值），缺失时用轨迹距离。
     var preferredDistance: Double {
         if meta.distanceMeters.isFinite, meta.distanceMeters > 0 { return meta.distanceMeters }

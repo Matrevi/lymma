@@ -84,3 +84,33 @@ iPhone 17 Pro Max（iOS 27.3）上运行 `xcodebuild test -project apps/lymma.xc
 - 2026-12-20 09:27，iPhone 17 Pro Max（iOS 27.3）运行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test`，逐项传入 `-only-testing:PhoneTests/<用例>`。接收端 5 项全部通过，共 6 个合成场景。运行项为 `watchEndSummarySurvivesMissingPacketsAndFinalFile()`、`watchLateEndPreservesDataAndDoesNotReplaceActiveWorkout()`、`unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount:)`（20、21 帧）、`receivesLiveStrengthChunksSavesProvisionalThenOverwritesWithFinalFile()`、`runningRouteSyncsIdempotentlyToLocalJournalAndAchievements()`。已核对无采样结束、首次保存失败后恢复、重复消息、延迟补发、删除后重启、最终文件覆盖、有效时长、跑步距离和日记去重。
 - 同批健康展示用例 `watchCountsExcludeOnlyCoveredStrengthSessions()` 首测失败，另按[指标修正规格](watch-fitness-metrics-fix.md)跟踪复验。上述接收端测试仅在手机使用独立目录和合成消息，未发起真实训练或采集传感器数据，不代表已验证配对手表的真实后台文件传输。
 - 使用同一台 iPhone 17 Pro Max 和上述真机测试命令，新增 `-only-testing:PhoneTests/watchEndCommandRequiresConfirmedSession` 通过。合成传输层收到一次不带 ID 的状态查询、一次含确认 ID 的结束命令，手机适配器阻止无 ID 的结束请求。跨端编解码和旧手机兼容验证见[双端接口](training-interfaces-v1.md#2026-12-20-结束指定运动验证)。
+
+## 断联收尾时的当前组
+
+调整 iPhone 在未收到 `lsEnd` 就切换场次时保存的临时记录。沿用 [LiveLink 组次口径](watch-fitness-metrics-fix.md#2026-12-20-按场次校准基础指标)，不改变手表、协议、实时快照、已确认组或原有文件。
+
+- 手表的 `lsStat.sets` 只含已完成组，`reps` 已含当前组。力量训练仍需超过 20 帧才能断联保存。取同场最后已接收的有效统计，只有 `inSet == true` 且 `0 <= sets < reps` 时，收尾组数才加一。原次数只取一次，不依照次数大小拆组。
+- 缺统计、零次数、负组数或组数超过次数时，临时组数留空。组数等于次数时保留原正组数，不再加一。忽略迟到的旧统计和无场次标识的调试包。跑步临时记录不保留力量组次。
+- 验收用合成数据覆盖第一组进行中、完成 1 组后第 2 组进行中且共计 350 次、休息、缺失值、矛盾计数、整数边界与跑步。检查实时快照仍只报已完成组数。迟到的同场 `lsEnd` 按自身组次更新，后续完整文件按 UUID 覆盖，重复摘要不能降级完整记录或影响新场次。
+
+### 2026-12-20 断联收尾验证
+
+- 在临时 macOS 包原样编译 `WatchLiveLinkAdapter.swift`、`WatchSessionStore.swift`、`WatchLiveLink.swift` 和本仓库 TrainingCore，日记、相机与旧同步使用未调用的替身。执行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test --package-path <临时包> --jobs 2`。修复前复现第一组和第二组进行中少计、矛盾组数落盘、跑步残留力量次数等问题。修复后 6 项全部通过，增加零次数和旧版结束摘要断言后复测仍全部通过。
+- 新增 `watchProvisionalMotionCountsOnlyStartedSets()` 和 `watchProvisionalMotionYieldsToLateEndAndFinalFile()`。在 350 次合成场景中，已完成 1 组且正在做下一组时保存 2 组，在休息时仍保存 1 组。两种情况都保留 350 次。另复验 20 / 21 帧门槛、跑步断联、旧场次补发和完整训练文件覆盖。
+- `xcrun swiftc -parse apps/ios/Adapters/Connectivity/WatchLiveLinkAdapter.swift apps/ios/Tests/Adapters/WatchLiveLinkAdapterTests.swift` 及相关路径 `git diff --check` 通过。以上为合成消息的本机验证，未验证真实配对设备断联后的系统传输与补发时序。
+
+## 手表异常高次数的只读复核
+
+健康页首次订阅和后续刷新手表训练列表时，使用 `WatchSessionStore.listDisplaySummaries()`。原始索引查询、单场报告、成就、训练日记和文件传输仍读取原记录。此复核不写回索引、报告、元数据或样本。
+
+- 只检查非演示的 `motion` 场次。手表 `liveRepCount <= 0` 时，离线组数与次数均为正，且按[健身指标规格](watch-fitness-metrics-fix.md)平均每组超过 100 次才读取对应的本地报告。手表按残留采样补出的「训练（已恢复）」缺少实时统计，若有样本和离线组次，即使分成多个小组也复核。不同场次按 UUID 分开处理，即使在同一分钟开始也不合并。手表次数为正时，仅对已有完整文件且手表分组异常的场次核对。只读该 UUID 的报告和已有索引，不读取腕部样本、GPS 或其他目录。
+- 核对场次标识、完整元数据、分析时间、组数、总次数、逐组次数合计、组次编号及原摘要中的手部路程和峰值。缺少报告、读取或解码失败、空组、版本未知、记录不一致时保留原值。版本 1、2 按 `WatchRepReport.hasMotionEvidence` 逐次统计，只计仍有有效动作的组。版本 3 直接使用[离线分析器](watch-motion-count-quality.md)的组次，原始候选数为保留次数加 `rejectedMotionCount`，缺失按未提供剔除证据处理。负数或相加溢出时放弃复核。
+- 手表次数为正时，只有报告确实剔除了微动、原始候选数不少于手表次数且保留次数少于手表次数，才在展示副本中清除 `meta.liveRepCount` 和 `meta.setCount`，改用复核后的离线结果。仅有离线计数时只替换展示副本的 `totalSets` 和 `totalReps`。完全没有有效动作时两项均为 0。保留原顺序和其他指标。每次刷新按筛选结果逐场读取一次，不缓存文件对象或腕部明细。报告被替换或删除后重新判断。
+- 用合成索引和报告验收旧版及版本 3 的实时 349 次、离线 350 次全为晃动，离线 8 次不能覆盖手表 350 次，混合有效动作、真实连续高次数、平均每组恰为 100 次及略超 100 次、临时文件、跑步、演示、缺失或损坏、记录不一致。检查首次订阅与刷新一致，原始文件字节、查询结果与奖励样本保持原样。
+
+### 2026-12-20 只读复核验证
+
+- 沿用断联收尾的隔离 macOS 包。首次编译发现 Swift 6 无法安全传递包含文件对象的缓存，移除缓存后编译通过。执行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test --package-path <临时包> --jobs 2`，接收与存储共 10 项通过。重复运行发现测试将多个场次的起点、保存时间都设成同一秒，索引重读时同排序键的记录顺序不固定。保留同一开始时间，按先后保存构造夹具后 10 项复测通过，追加 `--skip-build --filter WatchSessionStoreTests` 连续 8 轮每轮 4 项通过。
+- 合成场景中两条恢复记录各 180 次，另有一条 4 次的普通力量训练，均同一分钟开始。复核后分别保留 0、8、4 次，三个 UUID 仍在，首次订阅与刷新结果一致，文件字节、原始查询和奖励样本保持不变。合成结果不代表任何个人记录的实测次数。
+- `xcrun swiftc -parse apps/ios/Adapters/Connectivity/WatchSessionStore.swift apps/ios/Tests/Adapters/WatchLiveLinkAdapterTests.swift` 和相关路径 `git diff --check` 通过。本项未使用设备或个人数据，未覆盖真实手表意外中断和恢复过程。手机定向测试可选 `-only-testing:PhoneTests/WatchSessionStoreTests`。
+- 13:05，iPhone 17 Pro Max（iOS 27.3）用已签名测试包运行 `xcodebuild test-without-building -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO`，通过 `-only-testing:PhoneTests/<名称>` 指定 `WatchSessionStoreTests` 的 4 项以及 `watchProvisionalMotionCountsOnlyStartedSets`、`watchProvisionalMotionYieldsToLateEndAndFinalFile`、`watchProvisionalRouteKeepsStepsAndRejectsStaleTimestamps`、`receivesLiveStrengthChunksSavesProvisionalThenOverwritesWithFinalFile`、`watchEndSummarySurvivesMissingPacketsAndFinalFile`、`watchLateEndPreservesDataAndDoesNotReplaceActiveWorkout`，共 10 项全部通过。使用隔离目录和合成消息，未进行真实佩戴、配对断联或用户历史动作复测。展示验证见[健身指标](watch-fitness-metrics-fix.md)。

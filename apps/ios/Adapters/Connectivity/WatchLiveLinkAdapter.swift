@@ -261,7 +261,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         let token = UUID()
         let (stream, cont) = AsyncStream<[WatchStoredSessionSummary]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         storedContinuations[token] = cont
-        let items = (try? await store.listSummaries()) ?? []
+        let items = (try? await store.listDisplaySummaries()) ?? []
         cont.yield(items)
         cont.onTermination = { [weak self] _ in
             Task { await self?.removeStoredSubscriber(token) }
@@ -663,11 +663,16 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     }
 
     private func finalizeProvisionalIfNeeded() async {
-        guard let state = liveState else { return }
-        let meta = buildProvisionalMeta(from: state)
+        guard let state = liveState, !state.ended else { return }
+        var meta = buildProvisionalMeta(from: state)
         switch state.kind {
         case .motion:
             guard state.samples.count > 20 else { return }
+            // lsStat 的次数已含当前组，组数只含已完成组。仅在断联收尾时补这一组。
+            let completed = state.stats.sets
+            if state.stats.inSet, completed >= 0, completed < meta.liveRepCount {
+                meta.setCount = completed + 1
+            }
             _ = try? await store.saveProvisionalMotion(
                 meta: meta,
                 samples: state.samples,
@@ -693,6 +698,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         let lastData = max(state.startDate, state.lastDataAt ?? state.startDate)
         let distance = state.stats.distance.isFinite && state.stats.distance > 0
             ? state.stats.distance : state.routeSummary.distance
+        let reps = state.kind == .motion && state.hasStats ? max(0, state.stats.reps) : 0
         return WatchSessionMeta(
             id: state.id,
             startDate: state.startDate,
@@ -705,13 +711,13 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             activeEnergyKcal: state.stats.energy,
             averageHeartRate: state.stats.heartRate > 0 ? state.stats.heartRate : nil,
             maxHeartRate: state.stats.heartRate > 0 ? state.stats.heartRate : nil,
-            liveRepCount: state.stats.reps,
+            liveRepCount: reps,
             crownTowardHand: state.crownTowardHand,
             isHighRate: fs > 150,
             isDemo: false,
             kind: state.kind,
             activeDuration: state.hasStats ? state.stats.elapsed : nil,
-            setCount: state.kind == .motion && state.stats.sets > 0 ? state.stats.sets : nil
+            setCount: state.stats.sets > 0 && state.stats.sets <= reps ? state.stats.sets : nil
         )
     }
 
@@ -741,7 +747,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     }
 
     private func broadcastStoredSessions() async {
-        let items = (try? await store.listSummaries()) ?? []
+        let items = (try? await store.listDisplaySummaries()) ?? []
         for cont in storedContinuations.values {
             cont.yield(items)
         }

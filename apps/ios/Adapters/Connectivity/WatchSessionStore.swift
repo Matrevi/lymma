@@ -77,6 +77,66 @@ actor WatchSessionStore {
         }
     }
 
+    /// 订阅端使用的只读副本。只查看分组异常或恢复场次的报告，不加载原始腕部文件。
+    func listDisplaySummaries() throws(TrainingFailure) -> [WatchStoredSessionSummary] {
+        try listSummaries().map { item in
+            guard Self.needsDisplayReview(item), let report = try? loadReport(sessionID: item.id) else { return item }
+            return Self.reviewedSummary(item, report: report)
+        }
+    }
+
+    private static func needsDisplayReview(_ item: WatchStoredSessionSummary) -> Bool {
+        let meta = item.meta
+        guard !meta.isDemo, meta.resolvedKind == .motion else { return false }
+        if meta.liveRepCount > 0 {
+            return item.isFinalFile &&
+                WatchStoredSessionSummary.hasUncertainGrouping(reps: meta.liveRepCount, sets: meta.setCount)
+        }
+        guard item.totalSets > 0, item.totalReps > 0 else { return false }
+        if meta.activityName == "训练（已恢复）", meta.sampleCount > 0 { return true }
+        return WatchStoredSessionSummary.hasUncertainGrouping(reps: item.totalReps, sets: item.totalSets)
+    }
+
+    private static func reviewedSummary(_ item: WatchStoredSessionSummary,
+                                        report: WatchSessionReport) -> WatchStoredSessionSummary {
+        guard (1...3).contains(report.analyzerVersion), report.meta == item.meta,
+              report.analyzedAt == item.storedAt, report.totalHandTravel == item.totalHandTravelMeters,
+              report.peakExplosiveness == item.peakExplosiveness,
+              report.sets.count == item.totalSets, report.totalReps == item.totalReps else { return item }
+
+        let legacy = report.analyzerVersion < 3
+        var observed = 0
+        var sets = 0
+        var reps = 0
+        for (index, set) in report.sets.enumerated() {
+            guard set.index == index + 1, !set.reps.isEmpty else { return item }
+            let before = reps
+            for (offset, rep) in set.reps.enumerated() {
+                guard rep.index == offset + 1 else { return item }
+                observed += 1
+                if !legacy || rep.hasMotionEvidence { reps += 1 }
+            }
+            if reps > before { sets += 1 }
+        }
+        guard observed == item.totalReps else { return item }
+        var meta = item.meta
+        if meta.liveRepCount > 0 {
+            // 已有正的实时次数时，离线报告必须覆盖全部候选，且确实排除了弱动作。
+            let rejected = legacy ? observed - reps : report.rejectedMotionCount ?? 0
+            let (candidates, overflow) = reps.addingReportingOverflow(rejected)
+            guard rejected > 0, !overflow, candidates >= meta.liveRepCount, reps < meta.liveRepCount else { return item }
+            meta.liveRepCount = 0
+            meta.setCount = nil
+        } else if reps == observed {
+            return item
+        }
+        return WatchStoredSessionSummary(
+            id: item.id, meta: meta, totalSets: sets, totalReps: reps,
+            totalHandTravelMeters: item.totalHandTravelMeters, peakExplosiveness: item.peakExplosiveness,
+            routeSummary: item.routeSummary, isFinalFile: item.isFinalFile, storedAt: item.storedAt
+        )
+    }
+
     func summary(for sessionID: UUID) throws(TrainingFailure) -> WatchStoredSessionSummary? {
         try readIndex().sessions[sessionID]
     }

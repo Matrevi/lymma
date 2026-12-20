@@ -257,6 +257,7 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     await adapter.receive(.event(.end(endMeta)))
     let provisional = try #require(try await store.summary(for: sessionID))
     #expect(provisional.isFinalFile == false)
+    #expect(provisional.meta.setCount == nil && provisional.meta.liveRepCount == 12)
 
     // 模拟训练后完整 .lsms 文件通过 transferFile 到达 -> 权威覆盖临时版（isFinalFile == true）
     let fullSamples = makeSamples(startIndex: 0, count: 90)
@@ -604,6 +605,90 @@ func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount: Int) 
     #expect(saved.meta.trainingDuration == 80 && saved.meta.steps == 0 && saved.meta.distanceMeters == 0)
 }
 
+private func interruptMotion(_ adapter: WatchLiveLinkAdapter, at start: Date, stats: WatchLiveLink.Stats?) async throws -> UUID {
+    let id = UUID()
+    await adapter.receive(.event(.start(.init(id: id, kind: .motion, title: "力量训练", startDate: start,
+                                             sampleRate: 15, crownTowardHand: true))))
+    let samples = (0..<21).map {
+        WatchMotionSample(t: Double($0) / 15, attitude: .identity, rotationRate: .zero,
+                          userAcceleration: .zero, gravity: WatchVec3(0, 0, -1))
+    }
+    await adapter.receive(.motionChunk(.init(session: id, seq: 0, firstIndex: 0, samples: samples)))
+    if let stats {
+        await adapter.receive(.event(.stats(id, stats)))
+        await adapter.receive(.event(.stats(id, .init(elapsed: 1, reps: 4, sets: 1))))
+    }
+    await adapter.receive(.livePacket(.init(mode: "workout", reps: 99, sets: 9, inSet: true)))
+    var live = await adapter.liveSessionSnapshots().makeAsyncIterator()
+    let snapshot = try #require(await live.next() ?? nil)
+    #expect(snapshot.stats == (stats ?? WatchLiveLink.Stats()))
+    await adapter.receive(.event(.start(.init(id: UUID(), kind: .motion, title: "力量训练",
+                                             startDate: start.addingTimeInterval(900),
+                                             sampleRate: 15, crownTowardHand: true))))
+    return id
+}
+
+@Test func watchProvisionalMotionCountsOnlyStartedSets() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = WatchSessionStore(folder: root)
+    let start = Date(timeIntervalSince1970: 1_797_588_000)
+    let cases: [(stats: WatchLiveLink.Stats?, expectedSets: Int?)] = [
+        (nil, nil),
+        (.init(elapsed: 600, reps: 0, sets: 0, inSet: true), nil),
+        (.init(elapsed: 600, reps: 0, sets: 1, inSet: false), nil),
+        (.init(elapsed: 600, reps: 1, sets: 0, inSet: true), 1),
+        (.init(elapsed: 600, reps: 350, sets: 1, inSet: true), 2),
+        (.init(elapsed: 600, reps: 350, sets: 1, inSet: false), 1),
+        (.init(elapsed: 600, reps: 3, sets: 3, inSet: true), 3),
+        (.init(elapsed: 600, reps: 3, sets: -1, inSet: true), nil),
+        (.init(elapsed: 600, reps: 3, sets: .max, inSet: true), nil)
+    ]
+    for (stats, expectedSets) in cases {
+        let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                           store: store, now: { start.addingTimeInterval(600) })
+        let id = try await interruptMotion(adapter, at: start, stats: stats)
+        let saved = try #require(try await store.summary(for: id))
+        #expect(!saved.isFinalFile)
+        #expect(saved.meta.setCount == expectedSets)
+        #expect(saved.meta.liveRepCount == (stats?.reps ?? 0))
+    }
+}
+
+@Test func watchProvisionalMotionYieldsToLateEndAndFinalFile() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = WatchSessionStore(folder: root)
+    let start = Date(timeIntervalSince1970: 1_797_588_000)
+    let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                       store: store, now: { start.addingTimeInterval(600) })
+    let id = try await interruptMotion(adapter, at: start, stats: .init(elapsed: 600, reps: 11, sets: 1, inSet: true))
+    let provisional = try #require(try await store.summary(for: id))
+    #expect(provisional.meta.setCount == 2 && provisional.meta.liveRepCount == 11)
+
+    var end = provisional.meta
+    end.setCount = 3
+    end.liveRepCount = 24
+    await adapter.receive(.event(.end(end)))
+    let corrected = try #require(try await store.summary(for: id))
+    #expect(!corrected.isFinalFile && corrected.meta == end)
+
+    var final = end
+    final.setCount = 4
+    final.liveRepCount = 30
+    let samples = try await store.loadSamples(sessionID: id)
+    let file = root.appending(path: "final.lsms")
+    try WatchMotionSampleCodec.compress(WatchMotionSampleCodec.encode(samples)).write(to: file)
+    await adapter.receive(.sessionFile(kind: .motion, meta: final, fileURL: file))
+    await adapter.receive(.event(.end(end)))
+    let saved = try #require(try await store.summary(for: id))
+    #expect(saved.isFinalFile && saved.meta == final)
+    #expect(try await store.listSummaries().count == 1)
+    var live = await adapter.liveSessionSnapshots().makeAsyncIterator()
+    let current = try #require(await live.next() ?? nil)
+    #expect(current.id != id && !current.ended)
+}
+
 @Test func watchProvisionalRouteKeepsStepsAndRejectsStaleTimestamps() async throws {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -617,7 +702,7 @@ func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount: Int) 
     await adapter.receive(.event(.start(.init(id: run, kind: .route, title: "跑步", startDate: begin,
                                              sampleRate: 0, crownTowardHand: true))))
     clock.now = begin.addingTimeInterval(90)
-    let stats = WatchLiveLink.Stats(elapsed: 60, steps: 85)
+    let stats = WatchLiveLink.Stats(elapsed: 60, steps: 85, reps: 11, sets: 1, inSet: true)
     await adapter.receive(.event(.stats(run, stats)))
     clock.now = begin.addingTimeInterval(900)
     await adapter.receive(.event(.stats(run, stats)))
@@ -627,6 +712,7 @@ func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount: Int) 
                                              sampleRate: 15, crownTowardHand: true))))
     let short = try #require(try await store.summary(for: run))
     #expect(short.meta.steps == 85 && short.preferredDistance == 0)
+    #expect(short.meta.setCount == nil && short.meta.liveRepCount == 0)
     #expect(short.meta.endDate == begin.addingTimeInterval(90) && short.meta.trainingDuration == 60)
 }
 
@@ -746,4 +832,171 @@ func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount: Int) 
     invalid.isDemo = true
     await adapter.receive(.event(.end(invalid)))
     #expect(try await store.listSummaries().count == 1)
+}
+
+struct WatchSessionStoreTests {
+    private struct Index: Encodable {
+        let schema = 1
+        var sessions: [UUID: WatchStoredSessionSummary] = [:]
+    }
+
+    /// 旧报告保留全部候选，仅第一组的前 strong 次有明确行程。
+    private func report(_ sizes: [Int], strong: Int = 0, live: Int = 0, recovered: Bool = false) -> WatchSessionReport {
+        let start = Date(timeIntervalSince1970: 1_797_588_000)
+        let meta = WatchSessionMeta(startDate: start, endDate: start.addingTimeInterval(400),
+                                    sampleRate: 15, sampleCount: 6000,
+                                    activityName: recovered ? "训练（已恢复）" : "力量训练",
+                                    liveRepCount: live, setCount: live > 0 ? 1 : nil)
+        var sets: [WatchSetReport] = []
+        var time = 0.0
+        for size in sizes {
+            let begin = time
+            var reps: [WatchRepReport] = []
+            for i in 0..<size {
+                let travel = sets.isEmpty && i < strong ? 0.20 : 0.04
+                reps.append(WatchRepReport(index: i + 1, startTime: time, endTime: time + 1, rangeOfMotion: travel,
+                                           pathLength: 2 * travel, peakVelocity: 0.15, meanConcentricVelocity: 0.1,
+                                           peakAcceleration: 1, rateOfForce: 2, timeToPeakVelocity: 0.5,
+                                           peakAngularVelocity: 0, peakPowerPerKg: 1, elevationRange: 0, rollRange: 0,
+                                           explosiveness: 4, trajectory: [], velocityCurve: [], accelerationCurve: []))
+                time += 1
+            }
+            sets.append(WatchSetReport(index: sets.count + 1, startTime: begin, endTime: time, signalKind: .displacement,
+                                       period: 1, axis: WatchVec3(0, 0, 1), reps: reps, velocityLossPercent: 0,
+                                       averageRangeOfMotion: 0.04, averagePeakVelocity: 0.15, bestExplosiveness: 4))
+            time += 5
+        }
+        return WatchSessionReport(meta: meta, analyzerVersion: 2, analyzedAt: meta.endDate, sets: sets,
+                                  totalReps: sizes.reduce(0, +), totalHandTravel: 2, activeTime: 350,
+                                  peakExplosiveness: 4, waveform: WatchWaveformSeries())
+    }
+
+    private func write(_ reports: [WatchSessionReport], to root: URL, final: Bool = true) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var index = Index()
+        // 允许训练同时开始。保存时间各异，避免完全相同的排序键使索引重读顺序随机变化。
+        for (offset, original) in reports.enumerated() {
+            var report = original
+            report.analyzedAt.addTimeInterval(Double(offset))
+            index.sessions[report.id] = WatchStoredSessionSummary(
+                id: report.id, meta: report.meta, totalSets: report.sets.count, totalReps: report.totalReps,
+                totalHandTravelMeters: report.totalHandTravel, peakExplosiveness: report.peakExplosiveness,
+                routeSummary: nil, isFinalFile: final, storedAt: report.analyzedAt
+            )
+            try JSONEncoder.watchLiveLink.encode(report).write(to: root.appending(path: report.id.uuidString + ".report.json"))
+        }
+        try JSONEncoder.watchLiveLink.encode(index).write(to: root.appending(path: "sessions_index.json"))
+    }
+
+    @Test func restoredSessionsStaySeparateAndReviewIsReadOnly() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = report([90, 90], recovered: true)
+        let second = report([90, 90], strong: 8, recovered: true)
+        let normal = report([4], strong: 4, live: 4)
+        try write([first, second, normal], to: root)
+        let store = WatchSessionStore(folder: root)
+        let originals = try await store.listSummaries()
+        let rewards = try await store.achievementWorkoutSamples()
+        let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let bytes = try files.map { try Data(contentsOf: $0) }
+        let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                           store: store)
+        var stream = await adapter.storedSessions().makeAsyncIterator()
+        let initial = try #require(await stream.next())
+        #expect(initial.count == 3)
+        let weak = try #require(initial.first { $0.id == first.id })
+        let mixed = try #require(initial.first { $0.id == second.id })
+        #expect(weak.totalSets == 0 && weak.totalReps == 0)
+        #expect(mixed.totalSets == 1 && mixed.totalReps == 8)
+        #expect(mixed.meta == second.meta && mixed.totalHandTravelMeters == second.totalHandTravel)
+        #expect(initial.first { $0.id == normal.id }?.meta == normal.meta)
+        await adapter.activate()
+        let refreshed = try #require(await stream.next())
+        await adapter.shutdown()
+        #expect(Set(refreshed.map(\.id)) == Set(initial.map(\.id)))
+        #expect(refreshed.first { $0.id == second.id } == mixed)
+        #expect(try await store.listSummaries() == originals)
+        #expect(try await store.achievementWorkoutSamples() == rewards)
+        #expect(try await store.loadReport(sessionID: first.id) == first)
+        #expect(try files.map { try Data(contentsOf: $0) } == bytes)
+    }
+
+    @Test func completeReportsCanDisproveLargeLiveCounts() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacy = report([350], live: 349)
+        var current = report([], live: 349)
+        current.analyzerVersion = 3
+        current.rejectedMotionCount = 350
+        var partial = report([8], strong: 8, live: 350)
+        partial.analyzerVersion = 3
+        partial.rejectedMotionCount = 342
+        let offline = report([350])
+        let mixed = report([100, 101], strong: 10)
+        try write([legacy, current, partial, offline, mixed], to: root)
+        let store = WatchSessionStore(folder: root)
+        let display = try await store.listDisplaySummaries()
+        for (fixture, kept) in [(legacy, 0), (current, 0), (partial, 8), (offline, 0), (mixed, 10)] {
+            let item = try #require(display.first { $0.id == fixture.id })
+            #expect(item.totalReps == kept)
+            #expect(item.totalSets == (kept == 0 ? 0 : 1))
+            #expect(item.meta.liveRepCount == 0 && item.meta.setCount == nil)
+            #expect(try await store.summary(for: fixture.id)?.meta == fixture.meta)
+        }
+    }
+
+    @Test func uncertainOrIncompleteEvidencePreservesOriginalCounts() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = WatchSessionStore(folder: root)
+        var noSamples = report([20], recovered: true)
+        noSamples.meta.sampleCount = 0
+        var grouped = report([350], live: 350)
+        grouped.meta.setCount = 5
+        var route = report([350])
+        route.meta.kind = .route
+        var demo = report([350])
+        demo.meta.isDemo = true
+        var cases = [noSamples, grouped, route, demo, report([100, 100]), report([350], strong: 350),
+                     report([8], live: 350), report([350], strong: 350, live: 349)]
+        for rejected in [nil, -1, 0, 341, Int.max] {
+            var current = report([8], strong: 8, live: 350)
+            current.analyzerVersion = 3
+            current.rejectedMotionCount = rejected
+            cases.append(current)
+        }
+        try write(cases, to: root)
+        let original = try await store.listSummaries()
+        #expect(try await store.listDisplaySummaries() == original)
+        try write([report([350], live: 349)], to: root, final: false)
+        let provisional = try await store.listSummaries()
+        #expect(try await store.listDisplaySummaries() == provisional)
+    }
+
+    @Test func missingDamagedOrMismatchedReportsDoNotChangeDisplay() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = report([110])
+        try write([source], to: root)
+        let file = root.appending(path: source.id.uuidString + ".report.json")
+        let store = WatchSessionStore(folder: root)
+        let originals = try await store.listSummaries()
+        #expect(try await store.listDisplaySummaries().first?.totalReps == 0)
+        try FileManager.default.removeItem(at: file)
+        #expect(try await store.listDisplaySummaries() == originals)
+        try Data("!".utf8).write(to: file)
+        #expect(try await store.listDisplaySummaries() == originals)
+        let changes: [(inout WatchSessionReport) -> Void] = [
+            { $0.meta.id = UUID() }, { $0.meta.sampleCount += 1 }, { $0.analyzedAt.addTimeInterval(1) },
+            { $0.analyzerVersion = 4 }, { $0.sets.removeAll() }, { $0.totalReps += 1 },
+            { $0.sets[0].reps.removeLast() }, { $0.sets[0].reps[0].index = 2 }
+        ]
+        for change in changes {
+            var invalid = source
+            change(&invalid)
+            try JSONEncoder.watchLiveLink.encode(invalid).write(to: file)
+            #expect(try await store.listDisplaySummaries() == originals)
+        }
+    }
 }
