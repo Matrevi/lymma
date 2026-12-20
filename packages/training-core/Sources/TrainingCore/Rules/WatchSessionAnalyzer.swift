@@ -303,6 +303,17 @@ public struct WatchRepReport: Codable, Hashable, Sendable, Identifiable {
 
     public var duration: Double { endTime - startTime }
 
+    /// 周期性只说明重复。用原有轨迹和角度字段核对幅度，旧报告也能逐次复核。
+    public var hasMotionEvidence: Bool {
+        // 参照表端休息时的 0.22 m/s 抗晃阈值。1 Hz 与 2 Hz 正弦峰谷行程约为 7 cm 与 3.5 cm。
+        // 慢动作可单凭行程通过。旋转门槛由 0.06 g 活动起点和 0.5 秒最短周期折算。
+        let travel = rangeOfMotion.isFinite && rangeOfMotion >= 0.07
+        let shortTravel = rangeOfMotion.isFinite && rangeOfMotion >= 0.035
+            && peakVelocity.isFinite && peakVelocity >= 0.22
+        let rotation = (elevationRange.isFinite && elevationRange >= 15) || (rollRange.isFinite && rollRange >= 15)
+        return travel || shortTravel || rotation
+    }
+
     public init(
         index: Int,
         startTime: Double,
@@ -398,7 +409,7 @@ public struct WatchWaveformSeries: Codable, Hashable, Sendable {
 }
 
 public struct WatchSessionReport: Codable, Hashable, Sendable, Identifiable {
-    public static let analyzerVersion = 2
+    public static let analyzerVersion = 3
 
     public var id: UUID { meta.id }
     public var meta: WatchSessionMeta
@@ -410,6 +421,8 @@ public struct WatchSessionReport: Codable, Hashable, Sendable, Identifiable {
     public var activeTime: Double
     public var peakExplosiveness: Double
     public var waveform: WatchWaveformSeries
+    /// v3 起记录因运动幅度不足而排除的周期数。旧报告或没有候选周期时为空。
+    public var rejectedMotionCount: Int?
 
     public init(
         meta: WatchSessionMeta,
@@ -420,7 +433,8 @@ public struct WatchSessionReport: Codable, Hashable, Sendable, Identifiable {
         totalHandTravel: Double,
         activeTime: Double,
         peakExplosiveness: Double,
-        waveform: WatchWaveformSeries
+        waveform: WatchWaveformSeries,
+        rejectedMotionCount: Int? = nil
     ) {
         self.meta = meta
         self.analyzerVersion = analyzerVersion
@@ -431,12 +445,13 @@ public struct WatchSessionReport: Codable, Hashable, Sendable, Identifiable {
         self.activeTime = activeTime
         self.peakExplosiveness = peakExplosiveness
         self.waveform = waveform
+        self.rejectedMotionCount = rejectedMotionCount
     }
 }
 
 // MARK: - Session Analyzer
 
-/// 整段 Watch 动作数据离线/实时分析器（与 Watch `MotionKit.SessionAnalyzer` 算法逐项对齐）。
+/// 整段 Watch 动作数据离线/实时分析器。在 MotionKit 候选周期基础上核对运动幅度。
 public enum WatchSessionAnalyzer {
     public static func estimateSampleRate(_ samples: [WatchMotionSample], fallback: Double) -> Double {
         guard samples.count > 10, let a = samples.first?.t, let b = samples.last?.t, b > a else {
@@ -488,6 +503,7 @@ public enum WatchSessionAnalyzer {
 
         let segments = segmentSets(samples, sampleRate: fs)
         var sets: [WatchSetReport] = []
+        var candidateCount = 0
 
         for seg in segments {
             let range = seg.start..<seg.end
@@ -509,10 +525,11 @@ public enum WatchSessionAnalyzer {
                 continue
             }
 
+            candidateCount += detection.reps.count
             var reps: [WatchRepReport] = []
-            for (k, boundary) in detection.reps.enumerated() {
+            for boundary in detection.reps {
                 let rep = analyzeRep(
-                    index: k + 1,
+                    index: reps.count + 1,
                     range: boundary.start...boundary.end,
                     samples: samples,
                     aw8: aw8,
@@ -522,7 +539,7 @@ public enum WatchSessionAnalyzer {
                     gyroDeg: gyroDeg,
                     dt: dt
                 )
-                reps.append(rep)
+                if rep.hasMotionEvidence { reps.append(rep) }
             }
             guard !reps.isEmpty else { continue }
 
@@ -573,7 +590,8 @@ public enum WatchSessionAnalyzer {
             totalHandTravel: allReps.reduce(0) { $0 + $1.pathLength },
             activeTime: sets.reduce(0) { $0 + $1.duration },
             peakExplosiveness: allReps.map(\.explosiveness).max() ?? 0,
-            waveform: wf
+            waveform: wf,
+            rejectedMotionCount: candidateCount > 0 ? candidateCount - allReps.count : nil
         )
     }
 
