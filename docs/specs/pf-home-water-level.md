@@ -4,7 +4,7 @@
 
 ## 需求与边界
 
-首页水杯自动随手机倾斜调整蓝色液面的角度，杯身、数字和下次提醒留在原位。沿用[饮水计划](pf-nutrition-design.md#饮水计划与首页信息)的剩余量和[加水反馈](pf-iphone-motion.md)。只修改 iPhone 界面、手机用途说明及相应测试。饮食页和计划预览保持原样，手表、后端、日记和训练数据均不参与。
+首页水杯自动随手机倾斜调整蓝色液面的角度，杯身、数字和下次提醒留在原位。沿用[饮水计划](pf-nutrition-design.md#饮水计划与首页信息)的剩余量和[加水反馈](pf-iphone-motion.md)。只修改 iPhone 界面、手机用途说明及相应测试。健康首页、饮食页和计划预览的水杯按[分日饮水](pf-nutrition-design.md#饮水计划与首页信息)显示剩余量，核对起始 1250 mL 与快捷加水、撤销后的水位。各页沿用原有的静态或调平方式，不增加采样入口。手表、后端、日记和训练数据均不参与。
 
 ## 行为与异常
 
@@ -21,6 +21,8 @@
 4. 另用浅色、深色的同一水杯组件生成短片，输入从竖直转到左右各 32° 再回正的合成方向，固定已喝量 1250/2000 mL。核对停稳时的液面、杯口与裁切。素材说明区分演算和真机实录。
 
 ## 执行记录
+
+- 2026-12-20 的共享水位改动见[近 28 天饮水量验证](pf-nutrition-design.md#2026-12-20-近-28-天饮水量验证)。iPhone 17 Pro Max（iOS 27.3）定向运行 `PhoneTests/hydrationAdvancesOnlyWithTodaysDrinks`、`PhoneTests/hydrationSavesOnlyThePlan` 通过。未改变方向采样或追加传感器实测。
 
 2026-12-19，用 `xcrun swiftc -target arm64-apple-ios18.0 -swift-version 6 -strict-concurrency=complete -typecheck` 核对本机 SDK 的设备运动和滚动可视性接口。
 

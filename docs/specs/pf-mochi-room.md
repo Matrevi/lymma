@@ -190,3 +190,11 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 - 用可控的延迟准备替身验证取消、超时及迟到结果，复跑原房间与角色测试。实际音色和硬件音频中断仍按 R05 真机验收。
 - iPhone 18 Pro 模拟器 PhoneTests 复验通过 131 项。mochiSelectsVisibleFrontAndCancelsOnActivityChange 从本次首次 62.411 秒到复验 0.001 秒，音色冷热状态和系统负载不同。新增的 speechTimeoutCoversVoiceLookupAndDropsLateBuffers 测试通过，超时后新请求不会被旧回调结束。此结果不代表真实语音播放质量。
 - a718b6e 的 iPhone 18 Pro 模拟器复验，131 项单测及 2 项问候界面用例通过。分别检查离开首页停止问候、问候结束和侧面返回。没有使用个人录音。
+
+### 2026-12-20 墨驰的本机男声问候
+
+- 仅改首页小屋中面朝用户、在垫上轻点角色触发的问候。沿用挥手、再次点按停止、切页与中断停声，聊天朗读、麦克风录音、训练提示和音量偏好均独立。无录音素材，使用 Apple 本机普通话合成，不联网、不保存或打包系统音频，不使用个人语音、趣味音色或第三方引擎。
+- 先枚举系统可用的普通话音色，优先明确标为男声且音质较高的普通话音色，使用自然音高。缺少大陆男声时检查其他普通话男声，不用粤语替代。缺少可用男声时只使用本机普通话的较低音区作为降级，明确不保证等同于原生男声。没有可用的普通话合成或系统音频正忙时静默挥手，禁止打断其他声音。
+- 采用多条口语短句，在同一次使用过程中连续问候不重复。按语义自然断句，每次整句合成，避免固定的高音和夸张停顿。挥手时沿用原有发声时间，短句首尾平滑过渡，口型使用本句的实际播放时钟。最长 3 秒，过长、缺音、超时或中断时不截断补播。普通问候与 VoiceOver 宣读共用台词，读屏开启时不叠加播放器。
+- 定向验收覆盖系统普通话男声可用性、筛选与降级、台词轮换、口型与首尾、连续触发、预热超时和取消后丢弃。仅以固定短句和合成波形测试，可读取系统非个人音色的语言、性别与质量，不播放、不采集真实声音。音质、外放、蓝牙及系统打断留给真机听感验收。
+- 2026-12-20 验证通过。用 `xcrun --sdk iphoneos swiftc -swift-version 6 -typecheck -target arm64-apple-ios18.0 apps/ios/Features/DesignSystem/MochiSpeech.swift` 检查音频实现。用 `xcodebuild test` 选择 lymma 方案和 iPhone 17 Pro Max（iOS 27.3）真机，PhoneTests 的 `greetingSystemMandarinVoiceAvailability`、`greetingSynthesizesShortAudioWithoutPlaying`、`greetingRoundsRotateMandarinLinesWithoutRepeats`、`greetingPrefersSystemMaleAndExcludesPersonalOrNonMandarinVoices`、`greetingFadeProtectsSpeechAndPauses`、`speechTimeoutCoversVoiceLookupAndDropsLateBuffers`、`greetingUsesOneVoiceCueAndSettlesEvenIfFramesWereSkipped` 七项通过。此机可用一款 zh-CN 系统男声（quality=1）。静默合成测试只核对非空音频和时长，未试听，未联测耳机、蓝牙和系统打断。

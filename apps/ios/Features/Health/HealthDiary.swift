@@ -4,7 +4,13 @@ import Foundation
 struct HealthDiary {
     struct Day: Identifiable {
         let date: Date
-        let energy: Int?
+        let watchEnergy: Int?
+        let additionalEnergy: Int?
+        var energy: Int? {
+            guard let watchEnergy else { return additionalEnergy }
+            let (total, overflow) = watchEnergy.addingReportingOverflow(additionalEnergy ?? 0)
+            return overflow ? nil : total
+        }
         let intake: Int?
         let water: Int?
         let incomplete: Bool
@@ -24,54 +30,59 @@ struct HealthDiary {
 
     private let calendar = SportDates.calendar
     private let today: Date
-    private let meals: [Date: [MealEntry]]
+    private let now: Date
+    private let confirmedSets: [SavedSet]?
+    private let schedule: WorkoutSchedule
+    let intakeHistory: IntakeHistory
     private let training: [Date: [SavedSet]]
     private let watches: [Date: [WatchStoredSessionSummary]]
-    private let useWatch: Bool
-    private let hydration: HydrationLog
-    private let energy: EnergyReading
-    private let energyHistory: [Date: Int]
+    private let representedWatchIDs: Set<UUID>
+    private let additionalEnergyByDate: [String: Int]
     private let preview: Bool
 
     @MainActor init(today: Date, session: FrontendSession, records: [SavedSet]?) {
         let calendar = SportDates.calendar
+        now = today
         self.today = calendar.startOfDay(for: today)
+        schedule = session.schedule
         watches = FitnessReport.byDay(session.healthWorkouts, through: today)
-        useWatch = session.energySource == .watch
-        training = Dictionary(grouping: SportHistory.confirmedSets(records, through: today)) {
+        // 手表按开始日归档，手机组按完成日归档。跨午夜的同场记录仍需去重。
+        let confirmed = SportHistory.confirmedSets(records, through: today)
+        confirmedSets = records == nil ? nil : confirmed
+        representedWatchIDs = FitnessReport.representedSessions(sets: confirmed, watches: watches.values.flatMap { $0 })
+        training = Dictionary(grouping: confirmed) {
             calendar.startOfDay(for: $0.draft.finishedAt)
         }
-        meals = Dictionary(grouping: session.food.entries) { calendar.startOfDay(for: $0.recordedAt) }
-        hydration = session.food.hydration
-        energy = session.energy
-        energyHistory = session.energyHistory
+        intakeHistory = IntakeHistory(endingAt: today, food: session.food)
+        additionalEnergyByDate = session.additionalEnergyByDate
         preview = session.previewContent
     }
 
     func report(_ selection: Date) -> FitnessReport {
         let date = calendar.startOfDay(for: selection)
         let sets = training[date, default: []].sorted { $0.draft.finishedAt < $1.draft.finishedAt }
-        return FitnessReport(date: date, sets: sets, watches: watches[date, default: []])
+        let rest = schedule.day(date, today: today, focus: nil)?.isRest == true
+        let progress = FitnessReport.MuscleProgress(confirmed: confirmedSets, day: date, now: now,
+                                                     plannedRest: rest, allowReference: !schedule.unreadable)
+        return FitnessReport(date: date, sets: sets, watches: watches[date, default: []],
+                             representedWatchIDs: representedWatchIDs, muscleProgress: progress)
     }
 
     func day(_ selection: Date) -> Day {
         let date = calendar.startOfDay(for: selection)
         let current = date == today
-        let food = meals[date, default: []]
-        let water = hydration.amount(on: date, calendar: calendar)
-        let consumed = energy == .sample && !current ? nil : energy.value(on: date)
+        let food = intakeHistory.day(date)
         let sample = preview && date < today ? HealthSamples.reading(on: date, today: today) : nil
-        let kcal = MealDiary.intake(food).kcal.map { Int($0.rounded()) }
+        let kcal = food.total.kcal.map { Int($0.rounded()) }
         let workouts = watches[date, default: []]
         let watchEnergy = FitnessReport(date: date, sets: [], watches: workouts).watchEnergy
-        let reading = useWatch ? (watchEnergy ?? (preview ? (consumed ?? sample?.energy) : nil))
-            : (energy == .sample ? nil : consumed ?? energyHistory[date])
-        return Day(date: date, energy: reading,
-                   intake: current || !food.isEmpty ? kcal : sample?.intake,
-                   water: current || water > 0 ? water : sample?.water,
-                   incomplete: food.contains { $0.base.kcal == nil },
+        return Day(date: date, watchEnergy: watchEnergy ?? (preview && current ? 335 : sample?.energy),
+                   additionalEnergy: additionalEnergyByDate[SportDates.key(date, calendar: calendar)],
+                   intake: kcal,
+                   water: intakeHistory.water(on: date),
+                   incomplete: food.incomplete,
                    hasTraining: !workouts.isEmpty || training[date]?.isEmpty == false,
-                   hasMeal: !food.isEmpty)
+                   hasMeal: food.hasMeal)
     }
 
     func series(_ days: Int, ending date: Date) -> [Day] {

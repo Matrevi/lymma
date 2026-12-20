@@ -54,6 +54,36 @@
 - 上游模型输出触发医学诊断禁词（如“确诊”“处方”“必须停练”“肌腱炎”等）或非法动作 ID/超量参数时，服务端 Guardrail 自动拦截清洗或降级，不向客户端下发越界内容。
 - 端侧 `expectedPlanRevision` 与 `LocalPlanStore` 当前版本不一致时，抛出 `TrainingFailure.staleRevision`，保持原计划不变，提示用户刷新后重核。
 
+### 2026-12-20 · 平台期工具回执
+
+- 手机发出[减脂分析](pb-p4-meal-plateau-muscles.md)的原有状态和热量档位，以及可选的 `trackedBodyDaysLast28`、`activeTrainingDaysLast14`、`trackedIntakeDaysLast7`。只传分析窗口中的聚合天数，精确体征和摄入留在本机，不影响确认训练天数、个人奖励与日记。
+- `/turns` 的 `run.toolTrace` 和 `/history` 的 `turn.toolTrace` 使用相同可选结构，包含 `name`、`callId`、`invokedBy`、`plateauStatus`、`calorieBalanceBand`、`recommendation` 及可选聚合天数。工具已运行的依据是本轮服务返回的 `analyze_fat_loss_plateau`、非空调用标识和实际发起方 `model` 或 `server`。先随 `AgentSessionMessage` 返回，刷新后同一问答仍绑定同一调用。旧数据缺失回执或其他普通问答不得据话术假造工具调用。仅有实际候选草案且不属于分析问题时发送 `validating_card`。
+- 验收验证新旧消息兼容、在线分析回执与历史一致、普通回答无校验草案阶段、无卡片和日历副作用。独立空白账号的 `LANConnectionTests/plateauAnalysisRoundTrip()` 应匹配 `suspected_plateau`、`near_maintenance` 与 `review_portions`，核对 28、6、7 三项聚合天数。只记录工具名和模型或服务端发起，不输出调用标识。
+
+#### 工具回执验证
+
+- 11:16:50，iPhone 17 Pro Max（iOS 27.3）执行 `xcodebuild test-without-building -xctestrun build/mac-lan/Phone/Build/Products/hw17.xctestrun -destination "platform=iOS,id=$PHONE_DEVICE" -parallel-testing-enabled NO '-only-testing:PhoneTests/LANConnectionTests/plateauAnalysisRoundTrip()'`，3.636 秒通过。即时消息和刷新后的同一问答均收到 `analyze_fat_loss_plateau`，调用标识一致，发起方为 `model`，回复来源为 `cloud_personalized`。回执中的样本天数为 28、6、7，状态为 `suspected_plateau`、`near_maintenance`，建议为 `review_portions`。无卡片、无新增体征、日历和餐单均为空。
+- 11:16，iPhone 17 Pro Max（iOS 27.3）按[同批真机命令](pb-p4-meal-plateau-muscles.md)指定 `-only-testing:PhoneTests/P4PersonalAgentTests/plateauToolTraceSurvivesTurnWithoutValidatingACard()` 和 `IntakeHistoryTests/analysisEvidenceRequiresAToolResult()` 均通过。覆盖合成回执、普通回答、无校验草案阶段、保留原消息、旧格式无回执及错误工具名不显示结果。
+
+### 2026-12-20 · 肌群训练度上下文
+
+在 iPhone 现有 `clientContext` 白名单内，按[训练度规则](health-fitness-analysis.md)提供三个可选字段。旧版缺失全部字段或只提供档位和来源时仍可解码。
+
+- `muscleLoadLevels` 将 `mat_chest`、`mat_shoulders`、`mat_back`、`mat_legs`、`mat_abs`、`mat_arms` 映射至 `green`、`yellow`、`orange`、`red`。`muscleLoadSets` 按同一组键提供界面展示的六区组数，保留 0 和超过 12 组的值，百分比按 12 组刻度换算并封顶 100。不传动作明细、时间戳、场次 ID、手表记录或读数。
+- `muscleLoadSource` 为 `recorded` 时，档位和组数来自近 7 个本地自然日的已确认组。为 `reference` 时，使用与界面一致的独立导入分布，六区依次为 9、6、4、10、2、5 组，允许比较、分析和补强建议，不能表述成用户真实完成的训练。仅有跑步或手表估计不建立真实肌群档案。历史肌群组已过期且最近 7 天没有可归类训练、明确休息且无近 7 天记录、日记不可读时省略三个字段。
+- 独立分布不增加实际历史组数、活动天数、48 小时负荷或 30 天薄弱部位统计。只读投影不修改日记或计划。端侧验收使用隔离账号和合成记录，检查切换、过期、休息、不可读、旧 DTO 兼容与原始记录标识不外发。
+- 仅在 `LYMMA_API_DEVICE_CHECK=1`、`LYMMA_LAN_MODEL_CHECK=1` 下单独执行 `LANConnectionTests/musclePlanRoundTrip()`，使用 `lymma-api-probe.json`、临时账号和隔离目录发出「根据训练度帮我安排未来一周的训练计划」。初始日历为空，唯一的待确认日历草案须从本地今天开始连续 7 天，首个训练日含轻量腹部动作，确认前不写日历。清理隔离会话和临时目录。
+- 相同开关下独立执行 `LANConnectionTests/muscleAnalysisRoundTrip()`，换用另一临时账号询问「帮我看看最近哪些肌群比较薄弱，怎么补强？」。回复应指出腹部相对训练量低，给出具体动作与组次，不讨论配色，不出决策卡、不写日历。分别清理两次隔离会话和临时目录。
+- 在线链路与生成来源分别核验。HTTPS 服务历史必须恰有本次问答，有草案时其 `runID` 对应这一轮历史，消息和草案的 `sourceMode` 与历史一致。模型原案保留时记为 `cloudPersonalized`，服务端重排或补全时记为 `localTier1`。界面直接展示回答，去掉「规则回复」前缀，内部保留真实来源。日志记录历史和草案来源，不输出会话标识或凭据。只有本机草案、历史缺失或来源不符均不通过。
+
+#### 训练度投影验证
+
+- 11:05，iPhone 17 Pro Max（iOS 27.3）沿用本节 `musclePlanRoundTrip()` 的命令，更新展示组数和回复格式后复测，8.825 秒通过。HTTPS 历史与草案均标记为 `local_tier1`，服务端规则生成的回答无来源前缀。仅一张待确认卡，日期从今天起连续 7 天，首个训练日安排卷腹，未确认时日历仍为空。
+- 11:03，iPhone 17 Pro Max（iOS 27.3）执行 `xcodebuild test-without-building -xctestrun build/mac-lan/Phone/Build/Products/hw17.xctestrun -destination "platform=iOS,id=$PHONE_DEVICE" -parallel-testing-enabled NO '-only-testing:PhoneTests/LANConnectionTests/muscleAnalysisRoundTrip()'`，7.365 秒通过。HTTPS 历史与手机端同为 `cloud_personalized`，原问得到腹部训练度 17% 和补强动作组次，无配色声明、无前缀、无卡片，训练日历仍为空。
+- 11:01，iPhone 17 Pro Max（iOS 27.3）沿用下列定向测试命令重跑 `testMuscleLoadProjectionKeepsReferenceOutOfHistory()` 通过。导入的六区共 36 组只进入 `muscleLoadSets`，历史字段未改变。首次确认、删除修订、仅颜色的旧数据解码、不可读与休息日省略训练度均通过。
+- 10:43，iPhone 17 Pro Max（iOS 27.3）按[同批验证命令](health-fitness-analysis.md)指定 `-only-testing:PhoneTests/P4PersonalAgentTests/…` 运行 `testMuscleLoadProjectionKeepsReferenceOutOfHistory()`、`testContextProjectorPrivacyFirewall()`、`testContextProjectorDesensitizedPlateauWeakMusclesAndAllSlotRecipes()`，三项通过。空账号只投影参考来源和六区颜色，未增添组次、训练天或高负荷记录。三组卷腹为黄色，删除一组后为绿色。明确休息且无训练记录、日记不可读时均不发送两项新字段。旧 JSON、敏感字段排除、平台期、薄弱部位和过敏原过滤回归通过。
+- 10:46，同一台 iPhone 使用隔离账号执行 `xcodebuild test-without-building -xctestrun build/mac-lan/Phone/Build/Products/hw17.xctestrun -destination "platform=iOS,id=$PHONE_DEVICE" -parallel-testing-enabled NO '-only-testing:PhoneTests/LANConnectionTests/musclePlanRoundTrip()'`，8.897 秒通过。HTTPS 历史仅有本次问答，待确认草案与本轮绑定。两处来源均为 `local_tier1`，对话显示「规则回复」。从今天起连续 7 天，首个训练日安排卷腹（`crunch`），未确认时日历仍为空。此次验证了服务端规则处理的结果，未覆盖模型原案直接采用的路径。
+
 ## 验收条件
 
 1. **云端零泄露与探针基线**：`services/inference` 默认关闭状态下不产生 SQLite 文件，`services/runtime/test_http.py` 逻辑不受破坏；启用 `LYMMA_AGENT_API=1` 时独立创建 WAL + FTS5 数据库且与 `services/community` 零共享。
@@ -76,3 +106,15 @@
   - **未验证项（Windows 环境受限，需在 macOS + 配对真机补跑）**：
     - 在 macOS Xcode 中将 `PhoneAgent.swift`、`Adapters/Agent/*.swift`、`P4PersonalAgentTests.swift` 加入 `LymmaPhone` / `LymmaPhoneTests` target；
     - 运行 `swift test --package-path packages/training-core`、`xcodebuild test -project apps/lymma.xcodeproj -scheme LymmaPhone` 真机测试及 `services/runtime/test_http.py`（带 `fastapi`/`uvicorn` 容器或虚拟环境）。
+
+### 2026-12-20 自动登录的在线对话
+
+默认时间预算不变。已部署服务的墨驰在线回答按[自动会话规格](mac-lan-backend.md)单独使用 10 秒可取消客户端等待，服务端最多给模型 8 秒。已配置的墨驰由本人主动发送时直接携带 `allowExternalModel=true` 与对应请求预算，忽略旧在线开关。仅打开对话不会发送模型请求。其他入口的授权规则不变。失败时仍显示真实来源。
+
+2026-12-20，iPhone 17 Pro Max（iOS 27.3）执行 `xcodebuild test-without-building`，仅选 `automaticLoginAndRestore()` 和 `unavailableServiceKeepsQuestionForRetry()`，2 项通过。旧关闭偏好不影响直接在线提问，单次请求取得通义千问回复，连接失败保留草稿。未自动化点击界面。详见[默认在线验证记录](mac-lan-backend.md#默认在线验证记录)。
+
+### 2026-12-20 训练卡触发
+
+按[日历意图规格](pb-p4-agent-calendar-sync.md#2026-12-20-按对话意图触发训练草案)执行。场景标签不代表操作请求。对话允许纯文本回答，意图不明确不得以训练草案代答，模型失败也须遵守。端侧按原轮次展示卡片。
+
+2026-12-20 排表验证通过。服务端两组定向 pytest 各 7 项通过。iPhone 17 Pro Max（iOS 27.3）用 `xcodebuild test-without-building` 验证三轮对话只在明确委托的一轮出现训练卡，单独复测本机误触发也通过。未自动化点击界面。[命令和结果](pb-p4-agent-calendar-sync.md#本轮验证结果)。

@@ -126,6 +126,24 @@ private func makeTempDir(_ label: String) -> URL {
 
 @Suite("P3 V3 Inference Gateway & Client Tests")
 struct P3V3InferenceTests {
+    @Test("撤回授权后丢弃进行中的识图，墨驰授权不覆盖识图")
+    func revokeDuringUpload() async throws {
+        let dir = makeTempDir("revoke")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transport = StubInferenceTransport()
+        let client = InferenceClient(folder: dir, transport: transport, preprocessor: PassThroughPreprocessor())
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        await #expect(throws: InferenceFailure.consentRequired) {
+            _ = try await client.recognizeWeight(imageData: jpeg)
+        }
+        try await client.recordConsent()
+        await transport.setDelay(120_000_000)
+        let task = Task { try await client.recognizeWeight(imageData: jpeg) }
+        try await Task.sleep(nanoseconds: 25_000_000)
+        try await client.revokeConsent()
+        await #expect(throws: InferenceFailure.staleResponse) { _ = try await task.value }
+    }
+
     @Test("一次告知同意门禁与 prep-check 拒绝非主动帧")
     func consentGateAndUserInitiatedGuard() async throws {
         let dir = makeTempDir("consent")

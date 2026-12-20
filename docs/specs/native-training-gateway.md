@@ -1,5 +1,7 @@
 # Lymma 原生身份与 AtomHouse 训练存储
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](../production/mac-lan.md)。
+
 涉及范围 `apps`、`services/community`、`services/sync`、`repo`
 
 ## 需求与边界

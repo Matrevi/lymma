@@ -1199,6 +1199,11 @@ private func sendIncomingControlCommand(
     await #expect(throws: TrainingFailure.unavailable) {
         try await adapter.launchWatchWorkout(kind: .running)
     }
+    let missingApp = WatchConnectionState(isSupported: true, isActivated: true, isPaired: true,
+                                          isWatchAppInstalled: false, isReachable: false)
+    let guidance = await PhoneWorkoutMode.running.send(to: adapter, connection: missingApp)
+    #expect(guidance.contains("我的手表"))
+    #expect(guidance.contains("Lymma"))
     #expect(launcher.launchCount == 4)
 
     transport.configure { $0.isWatchAppInstalled = true }

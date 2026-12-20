@@ -190,6 +190,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
         var waterEntries: [UUID: WaterEntryRecord]
         var waterOrder: [UUID]
         var plannedMeals: [UUID: PlannedMealSlot]
+        var appliedMealCards: Set<UUID> = []
         var previousPlannedMeals: [UUID: PlannedMealSlot]?
         var checkedShoppingKeys: Set<String>
 
@@ -198,7 +199,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
             case dailyCalorieGoal, hydrationPlan
             case foodEntries, deletedFoodEntries
             case waterEntries, waterOrder
-            case plannedMeals, previousPlannedMeals, checkedShoppingKeys
+            case plannedMeals, previousPlannedMeals, checkedShoppingKeys, appliedMealCards
         }
 
         init(
@@ -244,6 +245,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
             waterEntries = try container.decodeIfPresent([UUID: WaterEntryRecord].self, forKey: .waterEntries) ?? [:]
             waterOrder = try container.decodeIfPresent([UUID].self, forKey: .waterOrder)
                 ?? waterEntries.values.sorted { $0.recordedAt < $1.recordedAt }.map(\.id)
+            appliedMealCards = try container.decodeIfPresent(Set<UUID>.self, forKey: .appliedMealCards) ?? []
             plannedMeals = try container.decodeIfPresent([UUID: PlannedMealSlot].self, forKey: .plannedMeals) ?? [:]
             previousPlannedMeals = try container.decodeIfPresent([UUID: PlannedMealSlot].self, forKey: .previousPlannedMeals)
             checkedShoppingKeys = try container.decodeIfPresent(Set<String>.self, forKey: .checkedShoppingKeys) ?? []
@@ -319,6 +321,11 @@ actor LocalNutritionStore: PhoneNutritionStore {
             .sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
+    func foodEntries(in dates: Set<String>) async throws(TrainingFailure) -> [FoodEntryRecord] {
+        try read().foodEntries.values.filter { dates.contains($0.localDate) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
     func confirmFoodEntry(
         id: UUID = UUID(),
         localDate: String,
@@ -370,11 +377,23 @@ actor LocalNutritionStore: PhoneNutritionStore {
         photoDataList: [Data] = [],
         expectedRevision: Int = 0
     ) throws(TrainingFailure) -> FoodEntryRecord {
+        try writeFlexibleFoodEntry(id: id, localDate: localDate, slot: slot, title: title, recipeID: recipeID,
+                                   grams: grams, baseWeightGrams: baseWeightGrams, macros: macros,
+                                   photoDataList: photoDataList, expectedRevision: expectedRevision)
+    }
+
+    /// nil 仅用于保留原记录的附件，空数组表示用户主动清空。
+    func writeFlexibleFoodEntry(
+        id: UUID, localDate: String, slot: TrainingCore.MealSlot, title: String, recipeID: String?,
+        grams: Int, baseWeightGrams: Int, macros: OptionalNutritionMacros,
+        photoDataList: [Data]?, expectedRevision: Int
+    ) throws(TrainingFailure) -> FoodEntryRecord {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard CalendarDayPlan.isValidLocalDateKey(localDate),
               (1...10_000).contains(grams),
               baseWeightGrams > 0,
-              photoDataList.count <= FoodEntryRecord.maxPhotoCount,
+              (photoDataList?.count ?? 0) <= FoodEntryRecord.maxPhotoCount,
+              photoDataList != nil || expectedRevision > 0,
               macros.isValid,
               expectedRevision >= 0 else {
             throw .invalidInput
@@ -382,7 +401,7 @@ actor LocalNutritionStore: PhoneNutritionStore {
         if recipeID != nil, macros.kcal == nil {
             throw .invalidInput
         }
-        guard recipeID != nil || !photoDataList.isEmpty || !trimmed.isEmpty else {
+        guard recipeID != nil || photoDataList?.isEmpty == false || !trimmed.isEmpty else {
             throw .invalidInput
         }
         let resolvedTitle = trimmed.isEmpty
@@ -438,6 +457,10 @@ actor LocalNutritionStore: PhoneNutritionStore {
     }
 
     // MARK: - 饮水记录与撤回
+
+    func waterEntries(in dates: Set<String>) throws(TrainingFailure) -> [WaterEntryRecord] {
+        try read().waterEntries.values.filter { dates.contains($0.localDate) }
+    }
 
     func waterEntries(for localDate: String) throws(TrainingFailure) -> [WaterEntryRecord] {
         let storage = try read()
@@ -574,6 +597,29 @@ actor LocalNutritionStore: PhoneNutritionStore {
         storage.checkedShoppingKeys.removeAll()
         try write(&storage)
         return item
+    }
+
+    /// 整张排餐卡与去重标记一次写入。后续撤销不会使旧卡重新生效。
+    func scheduleAgentMeals(_ drafts: [AgentMealSwapDraft], cardID: UUID) throws(TrainingFailure) -> [PlannedMealSlot] {
+        guard (1...21).contains(drafts.count) else { throw .invalidInput }
+        var storage = try read()
+        guard storage.appliedMealCards.insert(cardID).inserted else { throw .staleRevision }
+        storage.previousPlannedMeals = storage.plannedMeals
+        var items = [PlannedMealSlot]()
+        for draft in drafts {
+            guard CalendarDayPlan.isValidLocalDateKey(draft.localDate),
+                  draft.servings.isFinite, (0.5...Self.maxPlannedServings).contains(draft.servings),
+                  let recipe = RecipeSeedCatalog.recipe(for: draft.recipeID),
+                  recipe.allergens.isDisjoint(with: storage.preferences.excludedAllergens),
+                  !storage.preferences.isVeganOnly || recipe.isVegan else { throw .invalidInput }
+            let item = PlannedMealSlot(id: UUID(), localDate: draft.localDate, slot: draft.slot,
+                                       recipeID: draft.recipeID, servings: draft.servings)
+            storage.plannedMeals[item.id] = item
+            items.append(item)
+        }
+        storage.checkedShoppingKeys.removeAll()
+        try write(&storage)
+        return items
     }
 
     func removePlannedMeal(id: UUID) throws(TrainingFailure) {

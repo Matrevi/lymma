@@ -110,16 +110,6 @@ final class TrainingBackupTests: XCTestCase {
         XCTAssertTrue(reply?.ok == true)
     }
 
-    @MainActor func testStagingDevicePaths() async throws {
-        guard ProcessInfo.processInfo.environment["LYMMA_STAGING_DEVICE_CHECK"] == "1" else {
-            throw XCTSkip("显式指定预发布真机联测后执行")
-        }
-        let endpoint = try XCTUnwrap(URL(string: "https://atomhouse.cn/api/v1/workspaces/hbi2cm7g/apps/lymmacoretest/fn/training"))
-        let http = try await TrainingBackupHTTP().submit(.fixture(run: "qa-0123456789abcdef"), endpoint: endpoint)
-        XCTAssertTrue([401, 403].contains(http.code))
-        print("LYMMA_ANONYMOUS_HTTP=\(http.code)")
-    }
-
     func testStrictRehearsalEnvelopeAndReceipt() throws {
         let packet: [String: Any] = [
             "kind": "lymma.qa.recording.v1", "run": "qa-1234567890abcdef", "counts": [0, 4, 8],
@@ -129,39 +119,18 @@ final class TrainingBackupTests: XCTestCase {
         let data = try XCTUnwrap(PairedReplay.decode(packet))
         XCTAssertNil(PairedReplay.decode(packet.merging(["health": true], uniquingKeysWith: { _, b in b })))
         XCTAssertNil(PairedReplay.decode(packet.merging(["counts": [0, 4, 7]], uniquingKeysWith: { _, b in b })))
-        let challenge = UUID()
-        let url = try data.address(state: challenge)
-        XCTAssertEqual(url.host, "atomhouse.cn")
-        XCTAssertEqual(url.path, "/api/v1/site-auth")
-        let destination = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
-        XCTAssertEqual(URL(string: destination)?.host, "hbi2cm7g-lymmadevice.web.atomhouse.cn")
-        let result = try XCTUnwrap(URL(string: "lymma-qa://receipt?run=qa-1234567890abcdef&state=" + challenge.uuidString + "&version=5"))
-        let link = try data.address(state: challenge, site: .link)
-        let page = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
-        XCTAssertEqual(URL(string: page)?.host, "hbi2cm7g-lymmalink.web.atomhouse.cn")
-        let receipt = try XCTUnwrap(URL(string: result.absoluteString.replacingOccurrences(of: "version=5", with: "version=link1")))
-        XCTAssertTrue(data.accepts(receipt, state: challenge, site: .link))
-        XCTAssertFalse(data.accepts(receipt, state: UUID(), site: .link))
-        XCTAssertFalse(data.accepts(receipt, state: challenge))
-        XCTAssertFalse(data.accepts(result, state: challenge, site: .link))
-        XCTAssertTrue(data.accepts(result, state: challenge))
-        XCTAssertFalse(data.accepts(result, state: UUID()))
-        XCTAssertFalse(data.accepts(try XCTUnwrap(URL(string: result.absoluteString + "&version=5")), state: challenge))
+        XCTAssertTrue(data.valid)
     }
 
     @MainActor func testPairedReplay() async throws {
         let opts = ProcessInfo.processInfo.environment
         guard opts["LYMMA_STAGING_DEVICE_CHECK"] == "1" else { throw XCTSkip("仅指定双端合成联测") }
-        let client = PairedCloudRehearsal()
+        let client = PairedLANRehearsal()
         let root = try folder()
         let received = try await client.receive(folder: root)
         XCTAssertTrue(received.valid)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
         print("LYMMA_WATCH_REPLAY=" + received.run)
-        if opts["LYMMA_INTERACTIVE_CLOUD"] == "1" {
-            let sent = try await client.send()
-            XCTAssertEqual(sent, .sent)
-        }
         await client.close()
     }
 

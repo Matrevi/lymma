@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -28,6 +29,8 @@ async def _json_body(request: Request) -> dict[str, Any]:
 
 def _resolve_subject_id(request: Request) -> str:
     """仅从服务端鉴权头解析主体标识，彻底忽略客户端请求体中伪造的 subject_id。"""
+    if getattr(request.state, 'member', None):
+        return request.state.member
     gateway_subject = request.headers.get('x-lymma-subject-id', '').strip()
     if gateway_subject:
         return gateway_subject[:64]
@@ -65,9 +68,9 @@ def register_agent_routes(app: FastAPI, service: PersonalAgentService) -> None:
         idem = request.headers.get('idempotency-key')
         accept = request.headers.get('accept', '').lower()
 
-        if 'text/event-stream' in accept:
+        if 'text/event-stream' in accept and not service.paired:
             # 预先校验隐私字段与非空输入，避免流开始后才报错
-            events = list(service.stream_turn_events(subject_id, body, idempotency_key=idem))
+            events = await run_in_threadpool(lambda: list(service.stream_turn_events(subject_id, body, idempotency_key=idem)))
 
             def _gen():
                 for evt in events:
@@ -75,50 +78,52 @@ def register_agent_routes(app: FastAPI, service: PersonalAgentService) -> None:
 
             return StreamingResponse(_gen(), media_type='text/event-stream')
 
-        return service.handle_turn(subject_id, body, idempotency_key=idem)
+        return await run_in_threadpool(service.handle_turn, subject_id, body, idempotency_key=idem,
+                                       device=getattr(request.state, 'device', None))
 
     @app.get('/v1/agent/runs/{run_id}')
     async def get_agent_run(run_id: str, request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
-        return service.get_run(subject_id, run_id)
+        return await run_in_threadpool(service.get_run, subject_id, run_id, getattr(request.state, 'device', None))
 
     @app.delete('/v1/agent/runs/{run_id}')
     async def cancel_agent_run(run_id: str, request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
-        return service.cancel_run(subject_id, run_id)
+        return await run_in_threadpool(service.cancel_run, subject_id, run_id, getattr(request.state, 'device', None))
 
     @app.post('/v1/agent/cards/{card_id}/decide')
     async def decide_agent_card(card_id: str, request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
         body = await _json_body(request)
         idem = request.headers.get('idempotency-key')
-        return service.decide_card(subject_id, card_id, body, idempotency_key=idem)
+        return await run_in_threadpool(service.decide_card, subject_id, card_id, body, idempotency_key=idem,
+                                       device=getattr(request.state, 'device', None))
 
     @app.post('/v1/agent/proactive/evaluate')
     async def evaluate_proactive(request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
         body = await _json_body(request)
-        return service.evaluate_proactive(subject_id, body)
+        return await run_in_threadpool(service.evaluate_proactive, subject_id, body)
 
     @app.post('/v1/agent/dreaming/run')
     async def run_dreaming(request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
         body = await _json_body(request)
-        return service.run_dreaming(subject_id, body)
+        return await run_in_threadpool(service.run_dreaming, subject_id, body)
 
     @app.get('/v1/agent/memory')
     async def get_memory(request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
-        return service.get_memory(subject_id)
+        return await run_in_threadpool(service.get_memory, subject_id)
 
     @app.patch('/v1/agent/memory')
     async def patch_memory(request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
         body = await _json_body(request)
-        return service.patch_memory_profile(subject_id, body)
+        return await run_in_threadpool(service.patch_memory_profile, subject_id, body)
 
     @app.delete('/v1/agent/memory')
     async def delete_memory(request: Request) -> dict[str, Any]:
         subject_id = _resolve_subject_id(request)
         body = await _json_body(request)
-        return service.delete_memory(subject_id, body)
+        return await run_in_threadpool(service.delete_memory, subject_id, body)

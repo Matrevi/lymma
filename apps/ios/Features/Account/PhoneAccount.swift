@@ -87,6 +87,7 @@ final class PhoneAccount {
     private let defaults: UserDefaults
     private static let markerKey = "lymma.loginGeneration.v1"
     private var busy = false
+    @ObservationIgnored weak var currentConversation: MochiConversation?
     @ObservationIgnored private var watchRuntime: PhoneWatchRuntime?
 
     func startWatch(_ runtime: PhoneWatchRuntime, for sessionID: UUID) async {
@@ -161,6 +162,8 @@ final class PhoneAccount {
 
     private func clearSession() async {
         if let id = session?.accountID { MochiReminderLink.cancel(id) }
+        currentConversation?.endService()
+        currentConversation = nil
         defaults.removeObject(forKey: Self.markerKey)
         presenting = false
         state = .checking

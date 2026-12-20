@@ -9,7 +9,7 @@ final class LaunchTests: XCTestCase {
         history.tap()
     }
 
-    @MainActor private func openCameraReview(_ app: XCUIApplication) {
+    @MainActor private func openSyntheticCamera(_ app: XCUIApplication) {
         continueAfterFailure = false
         app.launchArguments += ["-test-synthetic-pose", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
@@ -20,7 +20,79 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(training.waitForExistence(timeout: 5))
         training.tap()
         XCTAssertTrue(app.staticTexts["徒手深蹲"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["1 次"].exists)
+        XCTAssertTrue(app.staticTexts["1 次"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testEndWorkoutReviewsLastSet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
+        openSyntheticCamera(app)
+        XCTAssertFalse(app.buttons["退出计次"].exists)
+        openWorkoutEndDialog(app)
+        let cancel = app.buttons["继续运动"].firstMatch
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 次"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["reviewCameraSet"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.textFields["reps"].exists)
+        openWorkoutEndDialog(app)
+        confirmWorkoutEnd(app)
+        let reps = app.textFields["reps"]
+        XCTAssertTrue(reps.waitForExistence(timeout: 5))
+        XCTAssertEqual(reps.value as? String, "1")
+        XCTAssertTrue(app.navigationBars["核对最后一组"].exists)
+        XCTAssertFalse(app.buttons["继续本组"].exists)
+        app.buttons["saveSet"].tap()
+        XCTAssertTrue(reps.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["endWorkout"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["startWorkout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    @MainActor func testEndWorkoutFromReviewKeepsEditedCount() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-journal", UUID().uuidString, "-test-signed-in"]
+        openSyntheticCamera(app)
+        app.buttons["reviewCameraSet"].tap()
+        let reps = app.textFields["reps"]
+        XCTAssertTrue(reps.waitForExistence(timeout: 5))
+        app.buttons["increment"].tap()
+        XCTAssertEqual(reps.value as? String, "2")
+        let end = app.navigationBars.buttons["endWorkout"]
+        XCTAssertTrue(end.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        end.tap()
+        confirmWorkoutEnd(app)
+        XCTAssertTrue(end.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["核对最后一组"].exists)
+        XCTAssertFalse(app.buttons["继续本组"].exists)
+        XCTAssertEqual(reps.value as? String, "2")
+        app.buttons["saveSet"].tap()
+        XCTAssertTrue(reps.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["startWorkout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    @MainActor private func openWorkoutEndDialog(_ app: XCUIApplication) {
+        let end = app.buttons["endWorkout"]
+        XCTAssertTrue(end.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(end.label, "结束运动")
+        XCTAssertGreaterThanOrEqual(end.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(end.frame.height, 44)
+        XCTAssertLessThan(end.frame.width, app.frame.width / 2)
+        end.tap()
+    }
+
+    @MainActor private func confirmWorkoutEnd(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["结束这次运动？"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["继续运动"].exists)
+        let action = app.buttons["confirmEndWorkout"]
+        let confirm = action.waitForExistence(timeout: 2) ? action : app.sheets.buttons["结束运动"].firstMatch
+        XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["finishCameraOnly"].exists)
+        confirm.tap()
+    }
+
+    @MainActor private func openCameraReview(_ app: XCUIApplication) {
+        openSyntheticCamera(app)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Lymma-AutomaticCamera"
         shot.lifetime = .keepAlways
@@ -31,9 +103,8 @@ final class LaunchTests: XCTestCase {
     }
 
     @MainActor private func closeCamera(_ app: XCUIApplication) {
-        let exit = app.buttons["退出计次"]
-        XCTAssertTrue(exit.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        exit.tap()
+        openWorkoutEndDialog(app)
+        confirmWorkoutEnd(app)
         XCTAssertTrue(app.buttons["startWorkout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 

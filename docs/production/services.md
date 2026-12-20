@@ -1,5 +1,7 @@
 # 可选云服务实现 · 账号隔离、社区与推理
 
+当前团队联测使用 [Mac 局域网后端](mac-lan.md)。已配置的手机在登录后自动建立账号会话，Watch 只与手机通信，外部推理分用途授权。以下通用设计及早期进度以对应版本为准。
+
 2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
 
 [路线图 G3](README.md) · [生产规格 R4–R5](../specs/production-readiness-v1.md) · [社区 v1](../../services/community/README.md) · [推理契约](../../services/inference/README.md) · [验证 PRD09–14](verification.md)

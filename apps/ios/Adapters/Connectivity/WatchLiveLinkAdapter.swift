@@ -27,7 +27,7 @@ protocol WatchLiveLinkTransport: Sendable {
         onIncoming: @escaping @Sendable (WatchLiveLinkIncoming) -> Void
     )
     func activate()
-    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus?
+    func sendCommand(_ command: WatchLiveLink.Command, session: UUID?) async -> WatchLiveLink.WatchStatus?
     func updateRunTarget(meters: Double) throws(TrainingFailure)
 }
 
@@ -53,9 +53,11 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         var startDate: Date
         var sampleRate: Double
         var crownTowardHand: Bool
+        var awaitingStart = false
         var ended: Bool = false
         var endMeta: WatchSessionMeta?
         var stats: WatchLiveLink.Stats = WatchLiveLink.Stats()
+        var hasStats = false
         var samples: [WatchMotionSample] = []
         var routePoints: [WatchRoutePoint] = []
         var routeSummary: WatchRouteSummary = WatchRouteSummary()
@@ -71,6 +73,23 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         var latestReport: WatchSessionReport?
         var latestDebugPacket: WatchLivePacket?
         var neutralWristPose: WatchWristPose?
+
+        mutating func finish(with meta: WatchSessionMeta) {
+            ended = true
+            endMeta = meta
+            kind = meta.resolvedKind
+            startDate = meta.startDate
+            title = meta.activityName
+            sampleRate = meta.sampleRate
+            crownTowardHand = meta.crownTowardHand
+            stats.elapsed = meta.trainingDuration
+            stats.steps = kind == .route ? max(0, meta.steps) : 0
+            stats.distance = kind == .route ? (meta.distanceMeters > 0 ? meta.distanceMeters : routeSummary.distance) : 0
+            stats.energy = meta.activeEnergyKcal
+            stats.reps = meta.liveRepCount
+            if let sets = meta.setCount { stats.sets = sets }
+            stats.inSet = false
+        }
     }
 
     private let transport: any WatchLiveLinkTransport
@@ -219,6 +238,14 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         return stream
     }
 
+    /// 用户手动检查时读系统实况，避免在激活或安装通知送达前沿用上一次的状态。
+    func refreshConnectionState() -> WatchConnectionState {
+        guard !closed else { return .disconnected }
+        let state = transport.connectionState
+        if state != currentConnectionState { handleConnectionState(state) }
+        return state
+    }
+
     func liveSessionSnapshots() async -> AsyncStream<WatchLiveSessionSnapshot?> {
         let token = UUID()
         let (stream, cont) = AsyncStream<WatchLiveSessionSnapshot?>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -257,8 +284,9 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         try await launcher.startWatchWorkout(kind)
     }
 
-    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus? {
-        await transport.sendCommand(command)
+    func sendCommand(_ command: WatchLiveLink.Command, session: UUID? = nil) async -> WatchLiveLink.WatchStatus? {
+        guard !closed, !Task.isCancelled, command != .end || session != nil else { return nil }
+        return await transport.sendCommand(command, session: session)
     }
 
     func setRunTarget(meters: Double) async throws(TrainingFailure) {
@@ -329,12 +357,13 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
                   (0...1000).contains(start.sampleRate) else { return }
             if var existing = liveState, existing.id == start.id {
                 // `lsStart` 可能因即时发送失败 + transferUserInfo 补发而到达两次，或晚于首个数据块到达：补全元数据即可
+                guard existing.awaitingStart && !existing.ended else { return }
+                existing.awaitingStart = false
                 existing.kind = start.kind
                 existing.title = start.title
                 existing.startDate = start.startDate
                 existing.sampleRate = start.sampleRate
                 existing.crownTowardHand = start.crownTowardHand
-                existing.lastDataAt = timestamp
                 liveState = existing
             } else {
                 if let active = liveState {
@@ -355,12 +384,14 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             broadcastLiveSnapshot()
 
         case .stats(let id, let stats):
-            guard !retiredSessions.contains(id) else { return }
+            guard !retiredSessions.contains(id), stats.elapsed.isFinite, stats.elapsed >= 0 else { return }
             if liveState?.id != id {
                 await beginImplicitSession(id: id, firstOffsetSeconds: stats.elapsed, kind: .motion, at: timestamp)
             }
-            guard var state = liveState, state.id == id, !state.ended else { return }
+            guard var state = liveState, state.id == id, !state.ended, stats.elapsed >= state.stats.elapsed,
+                  !state.hasStats || stats != state.stats else { return }
             state.stats = stats
+            state.hasStats = true
             state.lastDataAt = timestamp
             liveState = state
             broadcastLiveSnapshot()
@@ -371,11 +402,21 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
                 await beginImplicitSession(id: id, firstOffsetSeconds: points.first?.t ?? 0, kind: .route, at: timestamp)
             }
             guard var state = liveState, state.id == id, !state.ended else { return }
+            // lsStat 没有运动类型。首个路线包可以纠正隐式会话，无需等到补发 lsStart。
+            if state.awaitingStart && state.samples.isEmpty && state.kind == .motion {
+                state.kind = .route
+                state.title = "跑步"
+                state.sampleRate = 0
+            }
+            guard state.kind == .route else { return }
+            let lastOffset = state.routePoints.last?.t ?? -.infinity
             state.routePoints.append(contentsOf: points)
             state.routePoints = WatchRouteAnalyzer.deduplicatedValid(state.routePoints)
             state.routeSummary = WatchRouteAnalyzer.summarize(state.routePoints)
             state.currentPace = WatchRouteAnalyzer.recentPace(state.routePoints)
-            state.lastDataAt = timestamp
+            if let offset = state.routePoints.last?.t, offset > lastOffset {
+                state.lastDataAt = timestamp
+            }
             liveState = state
             broadcastLiveSnapshot()
 
@@ -388,21 +429,21 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
                 }
                 return
             }
-            if liveState?.id != meta.id {
-                // 只收到 lsEnd（例如中途才启动或离线），等待后续完整 transferFile 建档即可
-                return
+            guard meta.endDate >= meta.startDate, meta.sampleCount >= 0,
+                  (0...1000).contains(meta.sampleRate) else { return }
+            let matching = liveState?.id == meta.id ? liveState : nil
+            if var state = matching, !state.ended {
+                state.finish(with: meta)
+                state.lastDataAt = timestamp
+                liveState = state
+                broadcastLiveSnapshot()
             }
-            guard var state = liveState else { return }
-            if state.ended {
-                // 幂等忽略重复 lsEnd（例如即时消息 + transferUserInfo 双达）
-                return
+            // 结束摘要独立于实时流；旧场次补发只入自己的记录，不接管当前训练。
+            retire(meta.id)
+            if (try? await store.saveEndSummary(meta: meta, samples: matching?.samples ?? [],
+                                                points: matching?.routePoints ?? [], journal: attachedJournal)) != nil {
+                await broadcastStoredSessions()
             }
-            state.ended = true
-            state.endMeta = meta
-            state.lastDataAt = timestamp
-            liveState = state
-            broadcastLiveSnapshot()
-            await finalizeProvisionalIfNeeded()
         }
     }
 
@@ -424,9 +465,9 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         state.receivedChunks = state.receivedSequences.count
         // LiveLink 从 0 开始，先转成 Int 避免序号上限处溢出。
         state.missingChunks = Int(highest) + 1 - state.receivedChunks
-        state.lastDataAt = timestamp
-
-        let outOfOrder = (state.samples.last?.t ?? -Double.infinity) > (chunk.samples.first?.t ?? 0)
+        let lastOffset = state.samples.last?.t ?? -Double.infinity
+        if let offset = chunk.samples.last?.t, offset > lastOffset { state.lastDataAt = timestamp }
+        let outOfOrder = lastOffset > (chunk.samples.first?.t ?? 0)
         state.samples.append(contentsOf: chunk.samples)
         if outOfOrder {
             state.samples.sort { $0.t < $1.t }
@@ -487,8 +528,8 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
         let timestamp = now()
         latestDebugPacketStandalone = packet
         if var state = liveState, !state.ended {
+            // 调试摘要无会话 ID，不作为断联收尾的计时依据。
             state.latestDebugPacket = packet
-            state.lastDataAt = timestamp
             if packet.mode == "workout", let side = watchWristSide {
                 let currentPose = WatchWristPose(elevation: packet.elevation, roll: packet.wristRoll, heading: packet.attitude.yaw)
                 if state.neutralWristPose == nil {
@@ -528,16 +569,17 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             retire(meta.id)
             // 如果当前仍停留在刚结束的同一会话，更新最终报告
             if var state = liveState, state.id == meta.id {
-                state.ended = true
-                state.endMeta = meta
                 state.latestReport = try? await store.loadReport(sessionID: meta.id)
                 if kind == .route {
                     let finalRoute = (try? await store.loadRoute(sessionID: meta.id)) ?? state.routePoints
                     state.routePoints = finalRoute
                     state.routeSummary = WatchRouteAnalyzer.summarize(finalRoute)
                 }
-                liveState = state
-                broadcastLiveSnapshot()
+                if liveState?.id == meta.id, !closed {
+                    state.finish(with: meta)
+                    liveState = state
+                    broadcastLiveSnapshot()
+                }
             }
             await broadcastStoredSessions()
         } catch {
@@ -567,6 +609,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             startDate: startDate,
             sampleRate: kind == .motion ? WatchLiveLink.streamRate : 0,
             crownTowardHand: true,
+            awaitingStart: true,
             lastDataAt: timestamp
         )
     }
@@ -632,7 +675,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             )
             await broadcastStoredSessions()
         case .route:
-            guard !state.routePoints.isEmpty else { return }
+            guard !state.routePoints.isEmpty || meta.distanceMeters > 0 || meta.steps > 0 else { return }
             _ = try? await store.saveProvisionalRoute(
                 meta: meta,
                 points: state.routePoints,
@@ -643,17 +686,13 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
     }
 
     private func buildProvisionalMeta(from state: ActiveLiveState) -> WatchSessionMeta {
-        if var endMeta = state.endMeta {
-            if state.kind == .motion && state.samples.count > 0 {
-                endMeta.sampleCount = state.samples.count
-            }
-            return endMeta
-        }
         let fs = state.samples.count > 10
             ? WatchSessionAnalyzer.estimateSampleRate(state.samples, fallback: state.sampleRate)
             : state.sampleRate
         // 没收到结束消息时，等下一场开始才收尾；结束时间取最后一次收到数据，不用收尾时刻。
-        let lastData = max(state.startDate, state.lastDataAt ?? now())
+        let lastData = max(state.startDate, state.lastDataAt ?? state.startDate)
+        let distance = state.stats.distance.isFinite && state.stats.distance > 0
+            ? state.stats.distance : state.routeSummary.distance
         return WatchSessionMeta(
             id: state.id,
             startDate: state.startDate,
@@ -661,8 +700,8 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             sampleRate: state.kind == .motion ? fs : 0,
             sampleCount: state.kind == .motion ? state.samples.count : state.routePoints.count,
             activityName: state.title,
-            steps: state.stats.steps,
-            distanceMeters: max(state.stats.distance, state.routeSummary.distance),
+            steps: state.kind == .route ? max(0, state.stats.steps) : 0,
+            distanceMeters: state.kind == .route ? distance : 0,
             activeEnergyKcal: state.stats.energy,
             averageHeartRate: state.stats.heartRate > 0 ? state.stats.heartRate : nil,
             maxHeartRate: state.stats.heartRate > 0 ? state.stats.heartRate : nil,
@@ -671,7 +710,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             isHighRate: fs > 150,
             isDemo: false,
             kind: state.kind,
-            activeDuration: state.stats.elapsed > 0 ? state.stats.elapsed : nil,
+            activeDuration: state.hasStats ? state.stats.elapsed : nil,
             setCount: state.kind == .motion && state.stats.sets > 0 ? state.stats.sets : nil
         )
     }
@@ -710,6 +749,12 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
 
     private func makeLiveSnapshot() -> WatchLiveSessionSnapshot? {
         guard let state = liveState else { return nil }
+        // 旧表在力量训练中也会发计步数据。隐式会话用原始统计等待类型补全，仅过滤展示。
+        var stats = state.stats
+        if state.kind == .motion {
+            stats.steps = 0
+            stats.distance = 0
+        }
         return WatchLiveSessionSnapshot(
             id: state.id,
             kind: state.kind,
@@ -719,7 +764,7 @@ actor WatchLiveLinkAdapter: PhoneWatchBridge {
             crownTowardHand: state.crownTowardHand,
             ended: state.ended,
             endMeta: state.endMeta,
-            stats: state.stats,
+            stats: stats,
             routePoints: state.routePoints,
             routeSummary: state.routeSummary,
             currentPaceSecondsPerKm: state.currentPace,
@@ -825,14 +870,14 @@ final class SystemWatchLiveLinkTransport: NSObject, WatchLiveLinkTransport, WCSe
         session.activate()
     }
 
-    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus? {
+    func sendCommand(_ command: WatchLiveLink.Command, session: UUID? = nil) async -> WatchLiveLink.WatchStatus? {
         guard WCSession.isSupported() else { return nil }
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return nil }
         return await withCheckedContinuation { continuation in
             let once = WatchCommandContinuation(continuation)
             // WCSession 的迟到回调只消费一次，超时也不能补发暂停、结束等指令。
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) { once.resume(with: nil) }
-            let payload = WatchLiveLink.message(command)
+            let payload = WatchLiveLink.message(command, session: session)
             WCSession.default.sendMessage(
                 payload,
                 replyHandler: { reply in

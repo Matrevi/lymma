@@ -1,5 +1,7 @@
 # 双端架构与数据边界
 
+当前团队联测使用 [Mac 局域网后端](production/mac-lan.md)。已配置的手机在登录后自动建立账号会话，Watch 只与手机通信，外部推理分用途授权。以下通用设计及早期进度以对应版本为准。
+
 [手表](../apps/watchos/README.md)写入整场系统训练，[手机](../apps/ios/README.md)保存每组确认次数。两端独立运行，健康记录与本机日记通过显式关联汇总。
 
 生产化提案沿用这些数据边界。[端侧设计](production/client.md)细化原子提交、未知保存结果与离线重放，[服务设计](production/services.md)定义账号隔离、授权和删后恢复。实施进度与放行依据见[路线图](production/README.md)。

@@ -114,7 +114,35 @@ struct PlanEntry: Identifiable, Hashable, Codable {
     var id: Exercise { exercise }
 }
 
-/// 本机保留确认的日程、目标、分化顺序和应用偏好。读数与互动保留在本次会话。
+/// 每天只保存用户手填的额外运动小计，不写入全天体征或 Agent 上下文。
+private enum AdditionalEnergyStore {
+    static let range = 0...99_999
+
+    static func read(_ file: URL) throws -> [String: Int] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            return [:]
+        }
+        let days = try JSONDecoder().decode([String: Int].self, from: data)
+        guard days.allSatisfy({ CalendarDayPlan.isValidLocalDateKey($0.key) && range.contains($0.value) })
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return days
+    }
+
+    static func write(_ days: [String: Int], to file: URL) throws {
+        var folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        try JSONEncoder().encode(days).write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
+    }
+}
+
+/// 本机保留确认的日程、目标、分化顺序、额外运动和应用偏好。
 @MainActor @Observable
 final class FrontendSession {
     let conversation: MochiConversation
@@ -131,14 +159,31 @@ final class FrontendSession {
         didSet { preferences.save(to: defaults) }
     }
     var food: MealDiary
+    enum MealLoadState { case loading, ready, failed }
+    private(set) var mealLoadState: MealLoadState = .ready
+    @ObservationIgnored private var mealLoadRequest = 0
+    @ObservationIgnored private var mealEditNumber = 0
+    @ObservationIgnored private var mealWrite: Task<Void, Never>?
+    @ObservationIgnored private var pendingMeals: [UUID: (entry: MealEntry, deleting: Bool, number: Int)] = [:]
     /// 首页与墨驰讨论减脂平台期后保留的最新分析摘要（供「健康 -> 趋势」平台期曲线卡展示）。
     var aiPlateauAnalysisNote: String?
     /// nil 表示跟随今天，浏览月历时保留用户明确选中的日期。
     var healthDate: Date?
-    enum EnergySource { case watch, manual }
-    var energySource = EnergySource.watch
+    var healthRegion: AvatarMuscleZone?
+    @ObservationIgnored private let additionalEnergyFile: URL?
+    private(set) var additionalEnergyByDate: [String: Int] = [:]
+    private(set) var additionalEnergyUnavailable = false
     var healthWorkouts: [WatchStoredSessionSummary] = []
+    let workoutEnding = PhoneWorkoutEnding()
     var pendingWorkout: PhoneWorkoutMode?
+
+    @discardableResult
+    func requestWorkout(_ mode: PhoneWorkoutMode) -> Bool {
+        guard pendingWorkout == nil, !workoutEnding.showsEnd else { return false }
+        pendingWorkout = mode
+        return true
+    }
+
     var excludeSoy: Bool {
         get { food.filters.excluded.contains(.soy) }
         set {
@@ -166,8 +211,11 @@ final class FrontendSession {
         self.previewContent = previewContent
         communityChat = CommunityChatStore(previewContent: previewContent)
         followedAuthors = previewContent ? [.ye, .ji, .chen] : []
-        food = MealDiary(previewContent: previewContent)
-        energy = previewContent ? .sample : .unavailable
+        var diary = MealDiary(previewContent: previewContent)
+        diary.historyAvailable = previewContent || nutritionStore == nil
+        if !diary.historyAvailable { diary.restoreWater(nil) }
+        food = diary
+        additionalEnergyFile = previewContent ? nil : conversationFolder?.appending(path: "AdditionalEnergy/by-day.json")
         hasGoals = previewContent
         schedule = WorkoutSchedule(defaults: defaults)
         preferences = PhonePreferences.load(from: defaults)
@@ -175,6 +223,7 @@ final class FrontendSession {
         let savedWater = HydrationPlan.saved(in: defaults)
         hasWaterPlan = previewContent || savedWater != nil
         waterPlan = savedWater ?? .initial
+        reloadAdditionalEnergy()
         if let data = defaults?.data(forKey: Self.goalsKey),
            let saved = try? JSONDecoder().decode(TrainingGoals.self, from: data), saved.valid {
             goals = saved
@@ -211,8 +260,10 @@ final class FrontendSession {
             }
         }
         if !previewContent, nutritionStore != nil {
+            mealLoadState = .loading
             Task { [weak self] in
-                await self?.reloadMealsFromNutritionStore()
+                guard let self, self.mealLoadRequest == 0 else { return }
+                await self.reloadMealsFromNutritionStore()
             }
         }
     }
@@ -231,15 +282,44 @@ final class FrontendSession {
     }
 
     private(set) var schedule: WorkoutSchedule
-    private(set) var energyHistory: [Date: Int] = [:]
-    var energy: EnergyReading {
-        didSet {
-            if case .manual = energy { energySource = .manual }
-            if case let .manual(day, calories) = oldValue, !SportDates.calendar.isDateInToday(day) {
-                energyHistory[SportDates.calendar.startOfDay(for: day)] = calories
-            }
+
+    func additionalEnergy(on day: Date) -> Int? {
+        additionalEnergyByDate[SportDates.key(day)]
+    }
+
+    @discardableResult
+    func reloadAdditionalEnergy() -> Bool {
+        guard let additionalEnergyFile else { return true }
+        do {
+            additionalEnergyByDate = try AdditionalEnergyStore.read(additionalEnergyFile)
+            additionalEnergyUnavailable = false
+            return true
+        } catch {
+            additionalEnergyUnavailable = true
+            return false
         }
     }
+
+    /// 保存该日的新小计。传 nil 仅清除此日，传 0 则保留显式零读数。
+    func saveAdditionalEnergy(_ calories: Int?, on day: Date) -> Bool {
+        if let calories, !AdditionalEnergyStore.range.contains(calories) { return false }
+        let key = SportDates.key(day)
+        guard CalendarDayPlan.isValidLocalDateKey(key) else { return false }
+        // 写入前重读，避免用旧快照覆盖其他日期的更新或损坏的记录。
+        guard reloadAdditionalEnergy() else { return false }
+        var days = additionalEnergyByDate
+        days[key] = calories
+        if let additionalEnergyFile {
+            do {
+                try AdditionalEnergyStore.write(days, to: additionalEnergyFile)
+            } catch {
+                return false
+            }
+        }
+        additionalEnergyByDate = days
+        return true
+    }
+
     var nickname = ""
     var badgeDisplay: BadgeDisplay {
         didSet { badgeDisplay.save(to: defaults) }
@@ -317,20 +397,45 @@ final class FrontendSession {
         food.merge(plannedMeals: slots, today: today, replaceWindow: false)
     }
 
-    func reloadMealsFromNutritionStore(today: Date = .now) async {
+    func reloadMealsFromNutritionStore(
+        today: Date = .now,
+        readEntries: @Sendable (any PhoneNutritionStore, Set<String>) async throws -> [FoodEntryRecord] = {
+            try await $0.foodEntries(in: $1)
+        }
+    ) async {
         guard !previewContent, let nutritionStore else { return }
-        if let prefs = try? await nutritionStore.preferences() {
-            food.filters.apply(prefs)
+        mealLoadRequest += 1
+        let request = mealLoadRequest
+        if mealLoadState == .failed, mealWrite == nil {
+            for change in pendingMeals.values {
+                enqueueMealChange(change.entry, deleting: change.deleting)
+            }
         }
-        if let savedGoal = try? await nutritionStore.dailyCalorieGoal() {
-            food.goal = savedGoal
-        }
-        let todayKey = SportDates.key(today)
-        if let savedEntries = try? await nutritionStore.foodEntries(for: todayKey), !savedEntries.isEmpty {
-            food.merge(foodEntries: savedEntries, today: today)
-        }
-        if let planned = try? await nutritionStore.plannedMeals(), !planned.isEmpty {
-            food.merge(plannedMeals: planned, today: today, replaceWindow: true)
+        mealLoadState = .loading
+        let dates = Set(TrainingAnalyticsEngine.windowDateKeys(endingAt: SportDates.key(today), count: 90))
+        let prefs = try? await nutritionStore.preferences()
+        let savedGoal = try? await nutritionStore.dailyCalorieGoal()
+        let savedWater = try? await nutritionStore.waterEntries(in: dates)
+        let planned = try? await nutritionStore.plannedMeals()
+        while request == mealLoadRequest {
+            let edit = mealEditNumber
+            await mealWrite?.value
+            let savedEntries = try? await readEntries(nutritionStore, dates)
+            guard request == mealLoadRequest else { return }
+            // 读取期间又发生增改删时，只重读餐食，避免旧结果覆盖新份量或恢复已删餐食。
+            guard edit == mealEditNumber else { continue }
+            if let prefs { food.filters.apply(prefs) }
+            if let savedGoal { food.goal = savedGoal }
+            food.restoreWater(savedWater)
+            if let planned, !planned.isEmpty {
+                food.merge(plannedMeals: planned, today: today, replaceWindow: true)
+            }
+            food.historyAvailable = savedEntries != nil
+            if let savedEntries {
+                food.merge(foodEntries: savedEntries, replacing: dates, preserving: Set(pendingMeals.keys))
+            }
+            mealLoadState = savedEntries != nil && pendingMeals.isEmpty ? .ready : .failed
+            return
         }
     }
 
@@ -342,48 +447,75 @@ final class FrontendSession {
         }
     }
 
-    func saveMealEntryAndSync(_ entry: MealEntry) {
-        food.save(entry)
-        guard !previewContent, let nutritionStore else { return }
-        let localDate = SportDates.key(entry.recordedAt)
-        let coreSlot = entry.slot.coreSlot
-        let title = entry.title
-        let recipeID = entry.dish?.id
-        let grams = entry.grams
-        let baseWeight = entry.baseWeight
-        let macros = OptionalNutritionMacros(
-            proteinGrams: entry.base.protein,
-            carbsGrams: entry.base.carbs,
-            fatGrams: entry.base.fat,
-            kcal: entry.base.kcal
-        )
-        let photoData = entry.photos.map(\.data)
-        Task {
-            let existingRev = (try? await nutritionStore.foodEntries(for: localDate))?
-                .first(where: { $0.id == entry.id })?.revision ?? 0
-            _ = try? await nutritionStore.confirmFlexibleFoodEntry(
-                id: entry.id,
-                localDate: localDate,
-                slot: coreSlot,
-                title: title,
-                recipeID: recipeID,
-                grams: grams,
-                baseWeightGrams: baseWeight,
-                macros: macros,
-                photoDataList: photoData,
-                expectedRevision: existingRev
-            )
+    /// 列表只读餐食元数据，打开编辑器时才读取这一餐的本机附件。
+    func mealForEditing(_ entry: MealEntry) async throws(TrainingFailure) -> MealEntry {
+        guard !entry.unloadedPhotoNames.isEmpty else { return entry }
+        guard let nutritionStore else { throw .unavailable }
+        let day = SportDates.key(entry.recordedAt)
+        guard let row = try await nutritionStore.foodEntries(for: day).first(where: { $0.id == entry.id }),
+              row.photoFileNames == entry.unloadedPhotoNames else { throw .staleRevision }
+        var editable = entry
+        for name in row.photoFileNames {
+            guard let bytes = try await nutritionStore.loadMealPhotoData(fileName: name) else { throw .unavailable }
+            editable.photos.append(MealAttachment(data: bytes, fileName: name))
         }
+        guard food.entries.contains(where: { $0.id == entry.id && $0.unloadedPhotoNames == row.photoFileNames })
+        else { throw .staleRevision }
+        editable.unloadedPhotoNames = []
+        return editable
+    }
+
+    func saveMealEntryAndSync(_ entry: MealEntry) {
+        guard entry.valid else { return }
+        food.save(entry)
+        enqueueMealChange(entry, deleting: false)
     }
 
     func removeMealEntryAndSync(_ entry: MealEntry) {
         food.remove(entry.id)
+        enqueueMealChange(entry, deleting: true)
+    }
+
+    /// 读取旧修订号和提交构成一次操作。串行处理，避免连续点按共用同一旧版本。
+    private func enqueueMealChange(_ entry: MealEntry, deleting: Bool) {
         guard !previewContent, let nutritionStore else { return }
-        let localDate = SportDates.key(entry.recordedAt)
-        Task {
-            let existingRev = (try? await nutritionStore.foodEntries(for: localDate))?
-                .first(where: { $0.id == entry.id })?.revision ?? 1
-            try? await nutritionStore.deleteFoodEntry(id: entry.id, expectedRevision: existingRev)
+        mealEditNumber += 1
+        let number = mealEditNumber
+        pendingMeals[entry.id] = (entry, deleting, number)
+        let previous = mealWrite
+        mealWrite = Task {
+            await previous?.value
+            defer { if mealEditNumber == number { mealWrite = nil } }
+            guard pendingMeals[entry.id]?.number == number else { return }
+            do {
+                let day = SportDates.key(entry.recordedAt)
+                let existing = try await nutritionStore.foodEntries(for: day).first { $0.id == entry.id }
+                if deleting {
+                    if let existing { try await nutritionStore.deleteFoodEntry(id: entry.id, expectedRevision: existing.revision) }
+                } else {
+                    let macros = OptionalNutritionMacros(proteinGrams: entry.base.protein, carbsGrams: entry.base.carbs,
+                                                         fatGrams: entry.base.fat, kcal: entry.base.kcal)
+                    if let local = nutritionStore as? LocalNutritionStore, let existing,
+                       entry.retainedPhotoNames == existing.photoFileNames {
+                        _ = try await local.writeFlexibleFoodEntry(
+                            id: entry.id, localDate: day, slot: entry.slot.coreSlot, title: entry.title,
+                            recipeID: entry.dish?.id, grams: entry.grams, baseWeightGrams: entry.baseWeight,
+                            macros: macros, photoDataList: nil, expectedRevision: existing.revision
+                        )
+                    } else {
+                        guard entry.unloadedPhotoNames.isEmpty else { throw TrainingFailure.staleRevision }
+                        let saved = try await nutritionStore.confirmFlexibleFoodEntry(
+                            id: entry.id, localDate: day, slot: entry.slot.coreSlot, title: entry.title,
+                            recipeID: entry.dish?.id, grams: entry.grams, baseWeightGrams: entry.baseWeight,
+                            macros: macros, photoDataList: entry.photos.map(\.data), expectedRevision: existing?.revision ?? 0
+                        )
+                        if pendingMeals[entry.id]?.number == number { food.didSavePhotos(saved) }
+                    }
+                }
+                if pendingMeals[entry.id]?.number == number { pendingMeals[entry.id] = nil }
+            } catch {
+                if pendingMeals[entry.id]?.number == number { mealLoadState = .failed }
+            }
         }
     }
 
@@ -397,7 +529,7 @@ final class FrontendSession {
     }
 
     func scheduleMealAndSync(_ plan: ScheduledDish, today: Date = .now) {
-        food.schedule(plan)
+        food.schedule(plan, today: today)
         guard !previewContent, let nutritionStore,
               let date = SportDates.calendar.date(byAdding: .day, value: plan.day, to: SportDates.calendar.startOfDay(for: today)) else {
             return
@@ -446,8 +578,8 @@ final class FrontendSession {
 enum PhoneRoute: Hashable {
     case history, week, goals, meals, wardrobe, privacy, settings, badges, space
     case preference(SettingsCategory)
-    case sportCalendar(Date), fitnessAnalysis(Date)
-    case training, healthTrends(Date)
+    case sportCalendar(Date), fitnessAnalysis(Date, focus: FitnessFocus = .overview)
+    case training, healthTrends(Date), mealDay(Date)
     case profile, myPosts, circle(TrainingCircle), post(String)
 
     var hidesSportTabs: Bool {

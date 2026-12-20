@@ -565,7 +565,7 @@ struct EndWorkoutConfirmSheet: View {
     private var summaryLine: String {
         if workout.kind == .motion {
             let activeSets = workout.completedSetsCount + (workout.displayedRepsInSet > 0 ? 1 : 0)
-            return "\(workout.live.repCount) 次 · \(activeSets) 组"
+            return "\(workout.countedReps) 次 · \(activeSets) 组"
         }
         return String(format: "%.2f 公里", workout.runDistance / 1000)
     }

@@ -228,6 +228,7 @@ struct MealAttachment: Identifiable {
     static let limit = 4
     let id = UUID()
     let data: Data
+    var fileName: String?
 }
 
 struct MealEntry: Identifiable {
@@ -237,6 +238,7 @@ struct MealEntry: Identifiable {
     var dish: Dish?
     var name = ""
     var photos: [MealAttachment] = []
+    var unloadedPhotoNames: [String] = []
     var grams = 100
     var base = Nutrients()
 
@@ -260,18 +262,24 @@ struct MealEntry: Identifiable {
         slot = MealSlot(coreSlot: record.slot)
         dish = record.recipeID.flatMap(Dish.resolve(recipeID:))
         name = record.title
-        grams = record.grams ?? dish?.grams ?? 100
-        base = Nutrients(
-            kcal: record.optionalBaseMacros.kcal,
-            protein: record.optionalBaseMacros.proteinGrams,
-            carbs: record.optionalBaseMacros.carbsGrams,
-            fat: record.optionalBaseMacros.fatGrams
-        )
+        unloadedPhotoNames = record.photoFileNames
+        let unit = dish?.grams ?? 100
+        grams = record.grams ?? unit
+        // 旧版记录按份数，手填记录的基准克重也可能不同。转换到编辑页使用的单位。
+        let factor = record.effectiveScaleFactor * Double(unit) / Double(max(1, grams))
+        let values = record.optionalBaseMacros.scaled(by: factor)
+        base = Nutrients(kcal: values.kcal, protein: values.proteinGrams,
+                         carbs: values.carbsGrams, fat: values.fatGrams)
     }
 
     var baseWeight: Int { dish?.grams ?? 100 }
     var ratio: Double { Double(grams) / Double(baseWeight) }
     var amount: Nutrients { base.scaled(by: ratio) }
+    var retainedPhotoNames: [String]? {
+        if photos.isEmpty { return unloadedPhotoNames.isEmpty ? nil : unloadedPhotoNames }
+        let names = photos.compactMap(\.fileName)
+        return names.count == photos.count ? names : nil
+    }
     var title: String {
         let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? (dish?.name ?? "餐食照片") : text
@@ -313,22 +321,19 @@ struct MealDiary {
     var filters = FoodFilters()
     var selectedSlot: MealSlot = .dinner
     private(set) var entries: [MealEntry] = []
-    var records: [MealEntry] { entries.filter { SportDates.calendar.isDateInToday($0.recordedAt) } }
+    var historyAvailable = true
+    var records: [MealEntry] { records(on: .now) }
+
+    func records(on day: Date) -> [MealEntry] {
+        let calendar = SportDates.calendar
+        return entries.filter { calendar.isDate($0.recordedAt, inSameDayAs: day) }
+    }
     private(set) var hydration = HydrationLog()
     private let previewContent: Bool
+    private var proposedMeals: [AgentMealSwapDraft] = []
+    private var planStart: Date?
 
-    var recommendation: Dish? {
-        if let ai = aiDailyMealRecommendations.first(where: { $0.slot == selectedSlot })?.dish {
-            return ai
-        }
-        return previewContent ? choices(for: selectedSlot).first : nil
-    }
-    private(set) var aiDailyMealRecommendations: [ScheduledDish] = []
-
-    var aiMealsTotalNutrients: Nutrients {
-        let amounts = aiDailyMealRecommendations.map { $0.dish.base.scaled(by: Double($0.servings)) }
-        return amounts.isEmpty ? Nutrients() : Nutrients.sum(amounts)
-    }
+    var recommendation: Dish? { recommendationOptions(on: .now).first }
 
     init(previewContent: Bool = false) {
         self.previewContent = previewContent
@@ -365,7 +370,15 @@ struct MealDiary {
     }
 
     mutating func drink(_ ml: Int, at time: Date = .now) { hydration.add(ml, at: time) }
-    mutating func undoDrink() { hydration.undo(on: .now) }
+    mutating func undoDrink(on date: Date = .now) { hydration.undo(on: date) }
+
+    mutating func restoreWater(_ saved: [WaterEntryRecord]?) {
+        hydration.restore(saved)
+    }
+
+    mutating func addWater(_ ml: Int, today: Date) {
+        hydration.addToReading(ml, at: SportDates.calendar.isDateInToday(today) ? .now : today)
+    }
 
     mutating func save(_ entry: MealEntry) {
         guard entry.valid else { return }
@@ -375,12 +388,37 @@ struct MealDiary {
 
     mutating func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
 
-    /// 将 `LocalNutritionStore` 当日已确认记餐合并进 `MealDiary.entries`（重启恢复不丢记录）。
-    mutating func merge(foodEntries: [FoodEntryRecord], today: Date = .now) {
+    mutating func didSavePhotos(_ record: FoodEntryRecord) {
+        guard !record.photoFileNames.isEmpty, let index = entries.firstIndex(where: { $0.id == record.id }),
+              entries[index].photos.count == record.photoFileNames.count else { return }
+        for (offset, name) in record.photoFileNames.enumerated() {
+            entries[index].photos[offset].fileName = name
+        }
+    }
+
+    /// 只替换读取成功的日期范围，尚未保存的修改和删除由本机会话保留。
+    mutating func merge(foodEntries: [FoodEntryRecord], replacing dates: Set<String>, preserving pending: Set<UUID>) {
         let calendar = SportDates.calendar
-        for record in foodEntries {
-            if entries.contains(where: { $0.id == record.id }) { continue }
-            let day = Self.parseLocalDate(record.localDate, calendar: calendar) ?? today
+        var incoming = Dictionary(foodEntries.map { ($0.id, $0) }, uniquingKeysWith: {
+            $0.revision > $1.revision ? $0 : $1
+        })
+        entries = entries.compactMap { old in
+            guard !pending.contains(old.id) else { return old }
+            guard let record = incoming.removeValue(forKey: old.id) else {
+                return dates.contains(SportDates.key(old.recordedAt)) ? nil : old
+            }
+            guard let day = Self.parseLocalDate(record.localDate, calendar: calendar) else { return old }
+            let time = calendar.isDate(old.recordedAt, inSameDayAs: day) ? old.recordedAt : day
+            var refreshed = MealEntry(record: record, date: time)
+            if !old.photos.isEmpty, old.retainedPhotoNames == record.photoFileNames {
+                refreshed.photos = old.photos
+                refreshed.unloadedPhotoNames = []
+            }
+            return refreshed
+        }
+        for row in foodEntries where !pending.contains(row.id) {
+            guard let record = incoming.removeValue(forKey: row.id),
+                  let day = Self.parseLocalDate(record.localDate, calendar: calendar) else { continue }
             entries.append(MealEntry(record: record, date: day))
         }
     }
@@ -392,9 +430,22 @@ struct MealDiary {
         return plans.filter { $0.day == offset }
     }
 
-    mutating func schedule(_ plan: ScheduledDish) {
+    private func plansStarting(on date: Date) -> [ScheduledDish] {
+        let calendar = SportDates.calendar
+        guard let planStart, let elapsed = calendar.dateComponents([.day], from: planStart,
+            to: calendar.startOfDay(for: date)).day, elapsed != 0 else { return plans }
+        return plans.compactMap { original in
+            var item = original
+            item.day -= elapsed
+            return (0..<7).contains(item.day) ? item : nil
+        }
+    }
+
+    mutating func schedule(_ plan: ScheduledDish, today: Date = .now) {
         guard (0..<7).contains(plan.day), PhonePreferences.portionRange.contains(plan.servings),
               filters.allows(plan.dish) else { return }
+        plans = plansStarting(on: today)
+        planStart = SportDates.calendar.startOfDay(for: today)
         previous = plans
         plans.removeAll { $0.id == plan.id }
         plans.append(plan)
@@ -418,7 +469,7 @@ struct MealDiary {
     mutating func merge(plannedMeals: [PlannedMealSlot], today: Date = .now, replaceWindow: Bool = false) {
         let calendar = SportDates.calendar
         let startToday = calendar.startOfDay(for: today)
-        var nextPlans = replaceWindow ? [] : plans
+        var nextPlans = replaceWindow ? [] : plansStarting(on: startToday)
 
         for item in plannedMeals {
             guard let date = Self.parseLocalDate(item.localDate, calendar: calendar) else { continue }
@@ -437,43 +488,61 @@ struct MealDiary {
         }
         plans = nextPlans
         checked.removeAll()
-        refreshAIRecommendationsFromPlans()
+        planStart = startToday
+        proposedMeals.removeAll { draft in
+            plannedMeals.contains { $0.localDate == draft.localDate && $0.slot == draft.slot && $0.recipeID == draft.recipeID }
+        }
     }
 
-    /// 在首页与墨驰对话生成健康餐推荐时，按本机过敏原过滤后即时生成「饮食摄入」页早/中/晚餐推荐（含热量与营养成分）。
     mutating func setAIRecommendedMeals(from drafts: [AgentMealSwapDraft]) {
+        proposedMeals = drafts
+    }
+
+    /// 每次按所选日期和当前筛选重算。明确排餐优先，未确认的墨驰推荐不写入计划。
+    func dailyMealRecommendations(on today: Date) -> [ScheduledDish] {
+        let key = SportDates.key(today)
+        let scheduled = self.scheduled(on: today, today: planStart ?? today)
         let slotOrder: [MealSlot] = [.breakfast, .lunch, .dinner, .snack, .late]
-        var bySlot: [MealSlot: ScheduledDish] = [:]
-        for draft in drafts {
-            guard let dish = Dish.resolve(recipeID: draft.recipeID),
-                  filters.allows(dish) else { continue }
-            let uiSlot = MealSlot(coreSlot: draft.slot)
-            let servings = max(
-                PhonePreferences.portionRange.lowerBound,
-                min(PhonePreferences.portionRange.upperBound, Int(draft.servings.rounded()))
-            )
-            if bySlot[uiSlot] == nil {
-                bySlot[uiSlot] = ScheduledDish(dish: dish, day: 0, servings: servings, slot: uiSlot)
+        return slotOrder.compactMap { slot in
+            if let plan = scheduled.first(where: { $0.slot == slot && permitsRecommendation($0.dish) }) {
+                return plan
+            }
+            for draft in proposedMeals where draft.localDate == key && draft.slot == slot.coreSlot {
+                guard let dish = Dish.resolve(recipeID: draft.recipeID), dish.slot == slot,
+                      permitsRecommendation(dish), draft.servings.isFinite, (0.5...5).contains(draft.servings) else { continue }
+                let range = PhonePreferences.portionRange
+                let servings = max(range.lowerBound, min(range.upperBound, Int(draft.servings.rounded())))
+                return ScheduledDish(dish: dish, day: 0, servings: servings)
+            }
+            return nil
+        }
+    }
+
+    func recommendationOptions(on today: Date) -> [Dish] {
+        let preferred = dailyMealRecommendations(on: today).first { $0.slot == selectedSlot }?.dish
+        let candidates = NutritionEngine.recommendRecipes(slot: selectedSlot.coreSlot, preferences: filters.dietaryPreferences)
+        var result = [Dish]()
+        if let preferred { result.append(preferred) }
+        for recipe in candidates where recipe.id != preferred?.id {
+            if let dish = Dish.resolve(recipeID: recipe.id), dish.slot == selectedSlot, permitsRecommendation(dish) {
+                result.append(dish)
             }
         }
-        let ordered = slotOrder.compactMap { bySlot[$0] }
-        if !ordered.isEmpty {
-            aiDailyMealRecommendations = ordered
+        if selectedSlot == .dinner, !previewContent, preferred == nil, result.count > 1 {
+            let day = SportDates.calendar.component(.day, from: today)
+            let logged = IntakeHistory(endingAt: today, food: self).day(today).portions
+            let names = Set(logged.filter { $0.slot == .dinner }.map(\.name))
+            let start = (day + 1) % result.count
+            let next = result.indices.map { (start + $0) % result.count }
+                .first { !names.contains(result[$0].name) } ?? start
+            result = Array(result[next...] + result[..<next])
         }
+        return result
     }
 
-    private mutating func refreshAIRecommendationsFromPlans() {
-        let slotOrder: [MealSlot] = [.breakfast, .lunch, .dinner, .snack, .late]
-        let dayZero = plans.filter { $0.day == 0 && filters.allows($0.dish) }
-        let source = dayZero.isEmpty ? plans.filter { filters.allows($0.dish) } : dayZero
-        var bySlot: [MealSlot: ScheduledDish] = [:]
-        for item in source where bySlot[item.slot] == nil {
-            bySlot[item.slot] = item
-        }
-        let ordered = slotOrder.compactMap { bySlot[$0] }
-        if !ordered.isEmpty {
-            aiDailyMealRecommendations = ordered
-        }
+    private func permitsRecommendation(_ dish: Dish) -> Bool {
+        filters.allows(dish) && (filters.minutes == 0 || dish.minutes <= filters.minutes)
+            && (filters.tools.isEmpty || dish.tools == filters.tools)
     }
 
     private static func parseLocalDate(_ key: String, calendar: Calendar) -> Date? {

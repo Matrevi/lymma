@@ -23,3 +23,14 @@ DOCKER_TASKS := config up down ps monitor smoke backup restore-check prod-check
 .PHONY: $(addprefix docker-,$(DOCKER_TASKS))
 $(addprefix docker-,$(DOCKER_TASKS)):
 	@$(PYTHON) -m tools.containers $(patsubst docker-%,%,$@)
+
+LAN_PYTHON ?= build/inference-tests/bin/python
+export MEMBER DEVICE BUNDLE INTERFACE
+LAN_COMMANDS := doctor start stop serve status member pair probe configure
+.PHONY: lan-smoke $(addprefix lan-,$(LAN_COMMANDS))
+$(addprefix lan-,$(LAN_COMMANDS)):
+	@"$(LAN_PYTHON)" -B -m tools.lan.server $(patsubst lan-%,%,$@)
+
+lan-smoke:
+	@"$(LAN_PYTHON)" -B -m pytest -q -p no:cacheprovider services/community/test_lan.py services/sync/test_restore.py
+	@"$(LAN_PYTHON)" -B -m tools.lan.contract_audit --run

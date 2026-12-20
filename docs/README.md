@@ -1,5 +1,7 @@
 # Lymma · 开发文档
 
+[Mac 局域网手册](production/mac-lan.md) · [验收规格](specs/mac-lan-backend.md) · [M0–M4 实施计划](superpowers/plans/2026-12-20-mac-lan-backend.md)
+
 [产品规格](product.md) · [系统架构](architecture.md) · [技术选型](tech-stack.md) · [平台与签名](apple-platforms.md) · [开发规则](../AGENTS.md) · [CI/CD](../ci/README.md)
 
 ## 开发入口

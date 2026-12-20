@@ -259,6 +259,11 @@ struct SportCalendarView: View {
     }
 
     private var detail: some View {
+        let diary = HealthDiary(today: today, session: session, records: nil)
+        let intake = diary.intakeHistory.day(selection)
+        let day = diary.day(selection)
+        let energy = day.energy
+        let total = energy.map { "\($0) 大卡" }
         let meals = session.food.entries.filter { calendar.isDate($0.recordedAt, inSameDayAs: selection) }
         let plans = session.food.scheduled(on: selection, today: today)
         let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: selection).day ?? -1
@@ -273,6 +278,13 @@ struct SportCalendarView: View {
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityIdentifier("calendarDayTitle")
+            LabeledContent("运动消耗", value: total ?? "—")
+                .monospacedDigit().padding(.vertical, 6)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("运动消耗").accessibilityValue(total ?? "暂无读数")
+                .accessibilityIdentifier("calendarEnergy")
+            LabeledContent("饮水", value: day.water.map { "\($0) mL" } ?? "—")
+                .monospacedDigit().padding(.vertical, 6).accessibilityIdentifier("calendarWater")
             if let plan {
                 if !plan.note.isEmpty {
                     Text(plan.note).foregroundStyle(Palette.muted).padding(.bottom, 10)
@@ -283,7 +295,7 @@ struct SportCalendarView: View {
                         .monospacedDigit().frame(minHeight: 44)
                 }
             }
-            if !meals.isEmpty || !plans.isEmpty || (0..<7).contains(offset) {
+            if !intake.portions.isEmpty || !plans.isEmpty || (0..<7).contains(offset) {
                 Divider()
                 HStack {
                     Label("饮食", systemImage: "fork.knife").font(.headline)
@@ -293,9 +305,16 @@ struct SportCalendarView: View {
                             .frame(minHeight: 44).accessibilityIdentifier("healthMealPlan")
                     }
                 }.frame(minHeight: 44)
+                if !intake.portions.isEmpty {
+                    LabeledContent(intake.incomplete ? "已统计摄入" : "饮食摄入", value: intake.total.energy + " 大卡")
+                        .monospacedDigit().padding(.vertical, 6)
+                }
                 ForEach(meals) { entry in
-                    LabeledContent(entry.title, value: entry.amount.energy + " 大卡")
+                    LabeledContent(entry.title, value: entry.amount.kcal == nil ? "—" : entry.amount.energy + " 大卡")
                         .padding(.vertical, 6)
+                }
+                if !intake.independentPortions.isEmpty {
+                    IntakeBreakdown(intake: intake, independentOnly: true)
                 }
                 ForEach(plans) { meal in
                     LabeledContent("计划 · " + meal.slot.label, value: meal.dish.name)

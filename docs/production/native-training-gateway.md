@@ -1,5 +1,7 @@
 # 原生身份与合成数据落地计划
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](mac-lan.md)。
+
 跨网络测试请优先使用[独立的 Lymma Link 方案](network-qa.md)。以下流程仅适用于原生局域网网关。
 
 [执行规格](../specs/native-training-gateway.md) · [历史预发布记录](cloud-rollout.md)

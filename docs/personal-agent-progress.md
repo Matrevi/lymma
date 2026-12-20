@@ -1,5 +1,7 @@
 # Lymma（`luckystar`）Personal Agent 开发进度与新对话交接手册
 
+当前团队联测使用 [Mac 局域网后端](production/mac-lan.md)。已配置的手机在登录后自动建立账号会话，Watch 只与手机通信，外部推理分用途授权。以下通用设计及早期进度以对应版本为准。
+
 > **用途**：记录当前仓库（基准分支 `dev-backend-iphone2`，已合入 `lymma/main` 提交 `56859aa`）中 **Personal Agent** 的真实完成度、可复用底座、未开发清单与工程约束，便于在新的开发对话框中直接结合开源参考项目 [`simplexai-labs/linger`](https://github.com/simplexai-labs/linger)（本地克隆目录：`e:\work\Code_learning\hackathon\gym\linger`）与[架构分析详解](personal-agent-linger-analysis.md)继续推进落地。
 
 ---

@@ -204,7 +204,7 @@ import SwiftUI
 
 @MainActor @Test func speechTimeoutCoversVoiceLookupAndDropsLateBuffers() async throws {
     let (events, input) = AsyncStream<MochiSpeech.Receiver>.makeStream()
-    let voice = MochiSpeech(timeout: .milliseconds(20)) { receive in
+    let voice = MochiSpeech(timeout: .milliseconds(20)) { _, receive in
         input.yield(receive)
         try? await Task.sleep(for: .seconds(2))
         return true

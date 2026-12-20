@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -39,6 +41,11 @@ class ProviderResponse:
 HTTPExecutor = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 def default_http_executor(
     url: str,
     headers: dict[str, str],
@@ -47,11 +54,11 @@ def default_http_executor(
 ) -> tuple[int, bytes]:
     req = urllib.request.Request(url=url, data=body, headers=headers, method='POST')
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return int(resp.status), resp.read()
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as resp:
+            return int(resp.status), resp.read(1048576)
     except urllib.error.HTTPError as exc:
         try:
-            err_body = exc.read()
+            err_body = exc.read(4096)
         except Exception:
             err_body = b''
         return int(exc.code), err_body
@@ -89,6 +96,42 @@ class OpenAICompatibleProvider:
     def is_configured(self) -> bool:
         return bool(self.base_url and self.api_key)
 
+    def request_readonly_tool(self, *, name: str, description: str, question: str, timeout: float) -> str | None:
+        """只接受单一指定函数的空参数调用。模型无权提供用户身份或分析样本。"""
+        if not self.is_configured:
+            return None
+        payload = {
+            'model': self.text_model,
+            'messages': [{'role': 'user', 'content': question[:800]}],
+            'tools': [{'type': 'function', 'function': {
+                'name': name, 'description': description,
+                'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+            }}],
+            'tool_choice': {'type': 'function', 'function': {'name': name}},
+            'max_tokens': 96,
+        }
+        if self.disable_thinking:
+            payload['enable_thinking'] = False
+        status, raw = self._executor(
+            f'{self.base_url}/chat/completions',
+            {'Content-Type': 'application/json', 'Authorization': f'Bearer {self.api_key}'},
+            json.dumps(payload, ensure_ascii=False).encode('utf-8'), timeout,
+        )
+        if not 200 <= status < 300:
+            return None
+        try:
+            calls = json.loads(raw)['choices'][0]['message']['tool_calls']
+            if not isinstance(calls, list) or len(calls) != 1:
+                return None
+            call = calls[0]
+            function = call['function']
+            if (call['type'] == 'function' and function['name'] == name
+                    and json.loads(function['arguments']) == {} and re.fullmatch(r'[\w-]{1,128}', call['id'], re.ASCII)):
+                return call['id']
+        except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+            pass
+        return None
+
     def complete_structured(
         self,
         *,
@@ -116,7 +159,7 @@ class OpenAICompatibleProvider:
         if self.disable_thinking:
             base_payload['enable_thinking'] = False
 
-        if self.response_format_mode == 'json_object':
+        if self.response_format_mode == 'json_object' and schema_name not in ('personal_agent_reply', 'personal_training_turn', 'personal_meal_turn'):
             used_fallback = True
             direct_payload = {**base_payload, 'response_format': {'type': 'json_object'}}
             status, raw = self._executor(
@@ -138,6 +181,7 @@ class OpenAICompatibleProvider:
                 },
             }
 
+            started = time.monotonic()
             status, raw = self._executor(
                 endpoint,
                 headers,
@@ -148,13 +192,16 @@ class OpenAICompatibleProvider:
 
             # 若兼容网关返回 400 不支持 json_schema，自动降级为 json_object 重试一次
             if status == 400 and self.response_format_mode == 'auto':
+                remaining = timeout - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise ProviderError('upstream_timeout', '推理上游请求超时', status_code=504)
                 used_fallback = True
                 fallback_payload = {**base_payload, 'response_format': {'type': 'json_object'}}
                 status, raw = self._executor(
                     endpoint,
                     headers,
                     json.dumps(fallback_payload, ensure_ascii=False).encode('utf-8'),
-                    timeout,
+                    remaining,
                 )
 
         if status < 200 or status >= 300:

@@ -8,7 +8,6 @@ struct CommunityView: View {
     @State private var chatting = false
     @State private var showingGuidance = false
     @Binding var joinedOnly: Bool
-    @Environment(\.colorScheme) private var colors
     @Environment(\.phoneRuntime) private var runtime
 
     var body: some View {
@@ -49,21 +48,7 @@ struct CommunityView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .reservesHorizontalDrag()
 
-            if scope == .circles {
-                Button { joinedOnly.toggle() } label: {
-                    Image(systemName: joinedOnly ? "person.2.fill" : "person.2")
-                        .frame(width: 52, height: 44)
-                        .contentShape(Capsule())
-                }
-                .accessibilityIdentifier("joinedOnly")
-                .accessibilityLabel("只看已加入的圈子")
-                .accessibilityAddTraits(joinedOnly ? .isSelected : [])
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .actionSurface(tint: joinedOnly ? Palette.sun : nil, interactive: true)
-                .foregroundStyle(joinedOnly ? Palette.ink : (colors == .dark ? Palette.sun : Palette.amber))
-            } else {
-                ChatEntryButton(chatting: $chatting)
-            }
+            ChatEntryButton(chatting: $chatting)
             NavigationLink(value: PhoneRoute.profile) {
                 ProfileAvatar(size: 40)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -82,15 +67,14 @@ struct ChatEntryButton: View {
     @Binding var chatting: Bool
     @Environment(CommunityChatStore.self) private var store
 
+    func openChat() { chatting = true }
+
     var body: some View {
         HStack(spacing: 0) {
-            Button { chatting = true } label: {
+            Button(action: openChat) {
                 Image(systemName: "bubble.left.and.bubble.right")
                     .font(.title3)
                     .frame(width: 52, height: 44).contentShape(Rectangle())
-                    .overlay(alignment: .topTrailing) {
-                        if store.hasStrangerAlert { RedDot().offset(x: -6, y: 6) }
-                    }
             }
             .accessibilityLabel("聊天")
             .accessibilityIdentifier("communityChat")
@@ -98,6 +82,11 @@ struct ChatEntryButton: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .actionSurface()
+        .overlay(alignment: .topTrailing) {
+            if store.hasStrangerAlert {
+                RedDot().offset(x: -6, y: 6).allowsHitTesting(false)
+            }
+        }
     }
 }
 

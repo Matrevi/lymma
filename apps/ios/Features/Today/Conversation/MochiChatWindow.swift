@@ -1,10 +1,68 @@
 import SwiftUI
 import TrainingCore
 
+struct PlateauAnalysisResult: View {
+    let trace: AgentToolTrace
+
+    private var summary: String {
+        let status = FatLossPlateauStatus(rawValue: trace.plateauStatus)?.displayBadge
+        let intake: String? = switch CalorieBalanceBand(rawValue: trace.calorieBalanceBand) {
+        case .deficit: "摄入低于目标"
+        case .nearMaintenance: "摄入接近目标"
+        case .surplus: "摄入高于目标"
+        default: nil
+        }
+        return [status, intake].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var evidence: String {
+        var lines: [String] = []
+        if let days = trace.trackedBodyDaysLast28, (0...28).contains(days) {
+            lines.append("近 28 天有 \(days) 天体征数据")
+        }
+        if let days = trace.activeTrainingDaysLast14, (0...14).contains(days) {
+            lines.append("近 14 天训练 \(days) 天")
+        }
+        if let days = trace.trackedIntakeDaysLast7, (0...7).contains(days) {
+            lines.append("近 7 天有 \(days) 天摄入数据")
+        }
+        return lines.joined(separator: "，")
+    }
+
+    private var suggestion: String? {
+        switch trace.recommendation {
+        case "review_portions": "先核对餐食份量"
+        case "maintain_routine": "保持现有节奏"
+        case "stabilize_routine": "先稳定训练节奏"
+        case "track_trend": "记录晨重"
+        case "track_intake": "补记饮食"
+        case "review_recovery": "关注近期睡眠和恢复"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label("减脂趋势分析", systemImage: "chart.xyaxis.line").font(.headline)
+            Text(summary).font(.subheadline.weight(.medium))
+            if !evidence.isEmpty { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
+            if let suggestion { Text(suggestion).font(.subheadline) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Palette.sun.opacity(0.16), in: .rect(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("mochi.plateauAnalysis")
+    }
+}
+
 struct MochiChatWindow: View {
     @Bindable var chat: MochiConversation
     let voice: MochiVoice
     let composing: Bool
+    let startWorkout: (PhoneWorkoutMode) -> Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
@@ -14,14 +72,17 @@ struct MochiChatWindow: View {
     @State private var clearing = false
     @State private var settings = false
     @State private var showingMemory = false
+    @State private var presented = false
     @State private var visible = [UUID]()
     @State private var atBottom = true
     @State private var ready = false
 
-    init(chat: MochiConversation, voice: MochiVoice, composing: Bool) {
+    init(chat: MochiConversation, voice: MochiVoice, composing: Bool,
+         startWorkout: @escaping (PhoneWorkoutMode) -> Bool) {
         self.chat = chat
         self.voice = voice
         self.composing = composing
+        self.startWorkout = startWorkout
         _detent = State(initialValue: composing ? .large : .medium)
     }
 
@@ -31,6 +92,7 @@ struct MochiChatWindow: View {
                 thread
                 if !chat.busy && chat.failedID == nil {
                     quickActionsBar
+                        .disabled(!chat.canSubmit || voice.state != .idle)
                 }
                 composer
             }
@@ -39,11 +101,30 @@ struct MochiChatWindow: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭", systemImage: "xmark") { dismiss() }
+                    Button("关闭", systemImage: "xmark") {
+                        presented = false
+                        voice.reset()
+                        dismiss()
+                    }
                         .accessibilityIdentifier("mochi.close")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if chat.isCloud {
+                            Button("刷新对话", systemImage: "arrow.clockwise") { chat.refreshCloud() }
+                                .disabled(chat.busy || chat.syncing)
+                        }
+                        #if DEBUG
+                        if let session = chat.service?.active {
+                            Menu("更多服务", systemImage: "square.grid.2x2") {
+                                NavigationLink("在线社区") { LANCommunitySession(connection: session.link) }
+                                NavigationLink("文字与图片推理") {
+                                    LANInferenceView(connection: session.link, vision: session.vision)
+                                }
+                                NavigationLink("手表合成回放") { LANRehearsalView(connection: session.link) }
+                            }
+                        }
+                        #endif
                         Button("每日留言", systemImage: "bell") {
                             keyboard = false
                             detent = .large
@@ -59,33 +140,52 @@ struct MochiChatWindow: View {
                         }
                         Toggle("语音提问后朗读", isOn: $chat.readAloud)
                         Button("清空对话", systemImage: "trash", role: .destructive) { clearing = true }
+                            .disabled(chat.isCloud && chat.busy)
                     } label: {
                         Label("更多", systemImage: "ellipsis")
                     }
+                    .disabled(voice.state != .idle)
                     .accessibilityIdentifier("mochi.more")
                 }
             }
             .navigationDestination(isPresented: $settings) { MochiReminderSettings(chat: chat) }
             .navigationDestination(isPresented: $showingMemory) { MochiMemoryView(chat: chat) }
-            .confirmationDialog("清空本机对话和草稿？", isPresented: $clearing, titleVisibility: .visible) {
+            .confirmationDialog(chat.isCloud ? "清空所有设备的在线对话？" : "清空本机对话和草稿？", isPresented: $clearing, titleVisibility: .visible) {
                 Button("清空对话", role: .destructive) {
                     voice.reset()
+                    if chat.isCloud { chat.refreshCloud(clear: true); return }
                     chat.clear()
                 }
                 Button("取消", role: .cancel) {}
-            } message: { Text("每日留言设置将保留。") }
+            } message: { Text(chat.isCloud ? "本机原有对话和在线记忆将保留。" : "每日留言设置将保留。") }
             .alert("对话", isPresented: Binding(get: { chat.error != nil }, set: { if !$0 { chat.error = nil } })) {
                 Button("好") { chat.error = nil }
             } message: { Text(chat.error ?? "") }
         }
         .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .task { await chat.prepareService() }
         .onAppear {
+            presented = true
             if type.isAccessibilitySize { detent = .large }
             if composing { keyboard = true }
         }
         .onChange(of: keyboard) { if keyboard { detent = .large } }
-        .onChange(of: phase) { if phase == .active { readVisible() } }
+        .onDisappear { presented = false; voice.reset() }
+        .onChange(of: voice.notice) {
+            if let notice = voice.notice { chat.error = notice }
+        }
+        .alert("无法使用语音", isPresented: Binding(
+            get: { voice.permissionDenied }, set: { voice.permissionDenied = $0 }
+        )) {
+            Button("打开设置") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+            Button("取消", role: .cancel) {}
+        } message: { Text("请允许使用麦克风和语音识别，或直接输入文字。") }
+        .onChange(of: phase) {
+            if phase == .active { readVisible() }
+            else { voice.reset() }
+        }
+        .onChange(of: showingMemory) { if showingMemory { voice.reset() } }
         .onChange(of: settings) {
             if settings { voice.reset() }
             else { readVisible() }
@@ -96,8 +196,19 @@ struct MochiChatWindow: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 14) {
+                    if chat.service != nil && chat.messages.isEmpty {
+                        Text("Lymma 保存在线对话。通义千问会处理你发送的文字、相关记忆和脱敏的训练与饮食摘要。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    if !chat.unlinkedCards.isEmpty {
+                        Text("以前的待确认草案").font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(chat.unlinkedCards) { card in decisionCardView(card) }
+                    }
                     ForEach(chat.messages) { message in
                         bubble(message).id(message.id)
+                        ForEach(chat.cards(for: message)) { card in decisionCardView(card) }
                     }
                     if let notice = chat.cardNotice {
                         Label(notice, systemImage: "checkmark.circle.fill")
@@ -105,15 +216,13 @@ struct MochiChatWindow: View {
                             .foregroundStyle(Palette.success)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ForEach(chat.pendingCards) { card in
-                        decisionCardView(card)
-                    }
-                    if chat.busy {
+                    if let status = chat.replyStatus {
                         HStack {
-                            ProgressView().controlSize(.small)
-                            Text(chat.statusPhase ?? "墨驰正在回复…").foregroundStyle(Palette.muted)
+                            if chat.failedID == nil { ProgressView().controlSize(.small) }
+                            Text(chat.failedID != nil ? "未收到完整回复，可以重试上面的消息。" : chat.statusPhase ?? status)
+                                .foregroundStyle(Palette.muted)
                             Spacer()
-                            Button("停止") { chat.stop() }.frame(minHeight: 44)
+                            if chat.busy { Button("停止") { chat.stop() }.frame(minHeight: 44) }
                         }.font(.callout)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -176,19 +285,23 @@ struct MochiChatWindow: View {
                 Text(item.date.formatted(.dateTime.month().day().hour().minute()))
                     .font(.caption).foregroundStyle(Palette.muted)
             }
+            if let trace = item.plateauResult {
+                PlateauAnalysisResult(trace: trace)
+                    .padding(.trailing, 48)
+            }
             HStack(alignment: .bottom, spacing: 6) {
                 if item.mine { Spacer(minLength: 24) }
-                Text(item.text)
+                Text(item.displayText)
                     .textSelection(.enabled)
                     .foregroundStyle(item.mine ? Palette.ink : .primary)
                     .padding(.horizontal, 14).padding(.vertical, 11)
                     .background(item.mine ? Palette.sun.opacity(0.94) : Color(uiColor: .secondarySystemBackground),
                                 in: .rect(cornerRadius: 19))
-                    .accessibilityLabel((item.mine ? (item.kind == .spoken ? "我，语音转写，" : "我，") : "墨驰，") + item.text)
+                    .accessibilityLabel((item.mine ? (item.kind == .spoken ? "我，语音转写，" : "我，") : "墨驰，") + item.displayText)
                 if !item.mine {
                     Button {
                         if voice.reading == item.id { voice.reset() }
-                        else { voice.speak(item.text, messageID: item.id) }
+                        else { voice.speak(item.displayText, messageID: item.id) }
                     } label: {
                         Image(systemName: voice.reading == item.id ? "stop.fill" : "speaker.wave.2")
                             .font(.callout).foregroundStyle(Palette.muted).frame(width: 44, height: 44)
@@ -214,8 +327,8 @@ struct MochiChatWindow: View {
         let presets: [(title: String, icon: String, prompt: String, id: String)] = [
             ("按星期排日历", "calendar", "帮我按周一胸肩、周三背臂、周五腿部排进健康日历", "mochi.quick.calendar"),
             ("定制三餐推荐", "fork.knife", "帮我定制今天的安全高蛋白早中晚餐推荐", "mochi.quick.meal"),
-            ("分析平台期", "waveform.path.ecg", "帮我分析最近的减脂趋势，有没有进入平台期？", "mochi.quick.plateau"),
-            ("查薄弱肌群", "figure.strengthtraining.traditional", "帮我看看最近哪些肌群比较薄弱，怎么补强？", "mochi.quick.muscles")
+            ("分析平台期", "waveform.path.ecg", MochiConversation.plateauPrompt, "mochi.quick.plateau"),
+            ("查薄弱肌群", "figure.strengthtraining.traditional", MochiConversation.weakMusclePrompt, "mochi.quick.muscles")
         ]
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -238,23 +351,82 @@ struct MochiChatWindow: View {
         }
     }
 
+    private var canRecord: Bool {
+        presented && phase == .active && !settings && !showingMemory && chat.canSubmit && voice.state == .idle
+    }
+
+    private func record() {
+        guard canRecord else { return }
+        voice.begin { text in
+            guard presented, phase == .active, !settings, !showingMemory else { return }
+            chat.send(text, spoken: true, startWorkout: startWorkout) { reply in
+                if presented && phase == .active && !settings && !showingMemory && chat.readAloud && !voiceOver {
+                    voice.speak(reply, messageID: chat.messages.last?.id)
+                }
+            }
+        }
+    }
+
+    private var microphone: some View {
+        Image(systemName: voice.capturing ? "stop.circle.fill" : "mic.fill")
+            .font(.title3)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .gesture(MochiHold(voice: voice, start: record))
+            .allowsHitTesting(voice.capturing || canRecord)
+            .disabled(!voice.capturing && !canRecord)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(voice.capturing ? "结束并发送" : "开始语音输入")
+            .accessibilityIdentifier("mochi.chat.microphone")
+            .accessibilityAction {
+                if voice.capturing { voice.release() }
+                else { record(); voice.continueHandsFree() }
+            }
+    }
+
+    private var recordingStatus: String {
+        switch voice.state {
+        case .cancelling: "松开取消"
+        case .transcribing: "正在转文字…"
+        case .listening: voice.handsFree ? "再点一次发送" : "松开发送，上滑取消"
+        case .idle: ""
+        }
+    }
+
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("发给墨驰", text: $chat.draft, axis: .vertical)
-                .lineLimit(1...5).focused($keyboard)
-                .padding(.vertical, 11).padding(.horizontal, 15)
-                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 23))
-                .accessibilityIdentifier("mochi.input")
-            Button { chat.send(chat.draft) } label: {
-                Image(systemName: "arrow.up").font(.title3.bold())
-                    .foregroundStyle(chat.draft.isEmpty ? Palette.muted : Palette.ink)
-                    .frame(width: 46, height: 46)
-                    .actionSurface(in: Circle(), tint: Palette.sun, interactive: true)
+            microphone
+            if voice.state != .idle {
+                VStack(alignment: .leading, spacing: 3) {
+                    if !voice.transcript.text.isEmpty {
+                        Text(voice.transcript.text).lineLimit(2).truncationMode(.head)
+                    }
+                    Text(recordingStatus).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Button("取消") { voice.reset() }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("mochi.chat.cancel")
+            } else {
+                TextField("发给墨驰", text: $chat.draft, axis: .vertical)
+                    .lineLimit(1...5).focused($keyboard)
+                    .padding(.vertical, 11).padding(.horizontal, 15)
+                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 23))
+                    .accessibilityIdentifier("mochi.input")
+                Button {
+                    chat.send(chat.draft, startWorkout: startWorkout)
+                } label: {
+                    Image(systemName: "arrow.up").font(.title3.bold())
+                        .foregroundStyle(chat.draft.isEmpty ? Palette.muted : Palette.ink)
+                        .frame(width: 46, height: 46)
+                        .actionSurface(in: Circle(), tint: Palette.sun, interactive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.canSubmit)
+                .accessibilityLabel("发送")
+                .accessibilityIdentifier("mochi.send")
             }
-            .buttonStyle(.plain)
-            .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chat.busy || chat.failedID != nil)
-            .accessibilityLabel("发送")
-            .accessibilityIdentifier("mochi.send")
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
     }
@@ -266,7 +438,7 @@ struct MochiChatWindow: View {
                     .foregroundStyle(Palette.honey)
                 Text(card.title).font(.headline)
                 Spacer(minLength: 4)
-                Text(card.sourceMode == .cloudPersonalized ? "云端墨驰" : "本机建议")
+                Text("待确认")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Palette.muted)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -411,7 +583,7 @@ struct MochiChatWindow: View {
     }
 }
 
-/// 透明化云端/本地记忆管理页（对接 `PhonePersonalAgent.memorySnapshot / deleteMemoryEntry / clearCloudMemory`）。
+/// 在线与本地记忆管理页（对接 `PhonePersonalAgent.memorySnapshot / deleteMemoryEntry / clearCloudMemory`）。
 struct MochiMemoryView: View {
     let chat: MochiConversation
     @State private var snapshot: AgentMemorySnapshot?
@@ -508,16 +680,16 @@ struct MochiMemoryView: View {
                 }
 
                 Section {
-                    Button("清空全部云端记忆", role: .destructive) {
+                    Button("清空全部在线记忆", role: .destructive) {
                         confirmingClear = true
                     }
                     .accessibilityIdentifier("mochi.memory.clearAll")
                 }
             } else {
                 ContentUnavailableView(
-                    "暂未连接云端记忆",
+                    "暂时无法读取在线记忆",
                     systemImage: "icloud.slash",
-                    description: Text("离线模式下仅保留本机对话记录，联网后可查看和管理云端记忆。")
+                    description: Text("离线模式下仅保留本机对话记录，联网后可查看和管理在线记忆。")
                 )
             }
         }
@@ -525,7 +697,7 @@ struct MochiMemoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
         .refreshable { await reload() }
-        .confirmationDialog("清空墨驰的全部云端记忆？", isPresented: $confirmingClear, titleVisibility: .visible) {
+        .confirmationDialog("清空墨驰的全部在线记忆？", isPresented: $confirmingClear, titleVisibility: .visible) {
             Button("确认清空", role: .destructive) {
                 Task {
                     if await chat.clearCloudMemory() {

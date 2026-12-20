@@ -15,6 +15,7 @@ private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @uncheck
     private var onStateChange: (@Sendable (WatchConnectionState) -> Void)?
     private var onIncoming: (@Sendable (WatchLiveLinkIncoming) -> Void)?
     private var _commands: [WatchLiveLink.Command] = []
+    private var _commandSessions: [UUID?] = []
     private var _runTargets: [Double] = []
     var nextStatus: WatchLiveLink.WatchStatus?
 
@@ -23,10 +24,16 @@ private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @uncheck
         return _state
     }
 
+    func setConnection(_ state: WatchConnectionState) {
+        lock.withLock { _state = state }
+    }
+
     var commands: [WatchLiveLink.Command] {
         lock.lock(); defer { lock.unlock() }
         return _commands
     }
+
+    var commandSessions: [UUID?] { lock.withLock { _commandSessions } }
 
     var runTargets: [Double] {
         lock.lock(); defer { lock.unlock() }
@@ -51,9 +58,10 @@ private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @uncheck
         handler?(state)
     }
 
-    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus? {
+    func sendCommand(_ command: WatchLiveLink.Command, session: UUID?) async -> WatchLiveLink.WatchStatus? {
         lock.withLock {
             _commands.append(command)
+            _commandSessions.append(session)
             return nextStatus
         }
     }
@@ -70,6 +78,67 @@ private final class FakeWatchLiveLinkTransport: WatchLiveLinkTransport, @uncheck
         lock.unlock()
         handler?(incoming)
     }
+}
+
+@Test func watchConnectionCheckDistinguishesSetupBeforeSending() async {
+    let transport = FakeWatchLiveLinkTransport()
+    let launcher = FakeWatchWorkoutLauncher()
+    let bridge = WatchLiveLinkAdapter(transport: transport, launcher: launcher)
+    #expect(WatchConnectionCheck(nil) == .waiting)
+    #expect(WatchConnectionCheck(.disconnected) == .unsupported)
+    let cases: [(WatchConnectionState, WatchConnectionCheck)] = [
+        (.init(isSupported: true, isActivated: false, isPaired: false, isWatchAppInstalled: false, isReachable: false), .waiting),
+        (.init(isSupported: true, isActivated: true, isPaired: false, isWatchAppInstalled: false, isReachable: false), .unpaired),
+        (.init(isSupported: true, isActivated: true, isPaired: true, isWatchAppInstalled: false, isReachable: false), .undetected),
+        (.init(isSupported: true, isActivated: true, isPaired: true, isWatchAppInstalled: true, isReachable: false), .unreachable)
+    ]
+    for (state, expected) in cases {
+        // 模拟系统实况已变化但通知尚未到达。
+        transport.setConnection(state)
+        let result = await WatchConnectionCheck.run(using: bridge)
+        #expect(result == expected)
+    }
+    #expect(WatchConnectionCheck.undetected.message.contains("我的手表"))
+    #expect(WatchConnectionCheck.unreachable.message.contains("打开 Lymma"))
+    #expect(transport.commands.isEmpty)
+    #expect(launcher.launched.isEmpty)
+    await bridge.shutdown()
+}
+
+@Test func watchConnectionCheckOnlyQueriesLiveStatus() async {
+    let transport = FakeWatchLiveLinkTransport()
+    let launcher = FakeWatchWorkoutLauncher()
+    let bridge = WatchLiveLinkAdapter(transport: transport, launcher: launcher)
+    #expect(WatchConnectionCheck(transport.connectionState) == .reachable)
+    let cases: [(WatchLiveLink.WatchStatus?, WatchConnectionCheck)] = [
+        (.init(ok: true, state: .idle), .responded),
+        (.init(ok: true, state: .running, session: UUID(), kind: .motion), .responded),
+        (.init(ok: false, state: .idle), .rejected),
+        (nil, .noReply)
+    ]
+    for (reply, expected) in cases {
+        transport.nextStatus = reply
+        let result = await WatchConnectionCheck.run(using: bridge)
+        #expect(result == expected)
+    }
+    #expect(transport.commands == Array(repeating: .status, count: cases.count))
+    #expect(transport.commandSessions.allSatisfy { $0 == nil })
+    #expect(launcher.launched.isEmpty)
+    #expect(transport.runTargets.isEmpty)
+    await bridge.shutdown()
+}
+
+@Test func watchEndCommandRequiresConfirmedSession() async {
+    let transport = FakeWatchLiveLinkTransport()
+    let adapter = WatchLiveLinkAdapter(transport: transport, launcher: FakeWatchWorkoutLauncher())
+    let id = UUID()
+    _ = await adapter.sendCommand(.end)
+    _ = await adapter.sendCommand(.status)
+    _ = await adapter.sendCommand(.end, session: id)
+    await adapter.shutdown()
+    _ = await adapter.sendCommand(.end, session: id)
+    #expect(transport.commands == [.status, .end])
+    #expect(transport.commandSessions == [nil, id])
 }
 
 private final class FakeWatchWorkoutLauncher: WatchWorkoutLauncher, @unchecked Sendable {
@@ -361,13 +430,17 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 0, firstIndex: 0, samples: [neutral])))
     await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: sessionID, seq: 1, firstIndex: 1, samples: [flexed])))
 
-    let cueStream = await counter.coachingCues()
+    let sample = try #require(await counter.freshWatchWristSample())
+    #expect(sample.side == .right)
+    let flexion = try #require(sample.flexionDegrees)
+    #expect(abs(flexion - 30) < 0.1)
+    let overlays = await counter.poseOverlays()
     let stateStream = await counter.startAutomatic()
-    var cueIter = cueStream.makeAsyncIterator()
+    var overlayIter = overlays.makeAsyncIterator()
     var stateIter = stateStream.makeAsyncIterator()
     _ = await stateIter.next() // calibrating
 
-    // 发送未携带 wrist 字段的纯视觉上肢帧：应自动融合 WatchLiveLink 提供的 30° 屈腕样本并触发 row_wrist_curl
+    // 纯视觉上肢帧可使用有效腕部样本。P6 只呈现骨架，不再提示错误。
     let rowArmLow = ArmLandmarks2D(
         shoulder: PosePoint2D(x: 0.5, y: 0.65, confidence: 0.95),
         elbow: PosePoint2D(x: 0.5, y: 0.42, confidence: 0.95),
@@ -380,7 +453,7 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     )
     let torso = TorsoLandmarks2D(rightShoulder: rowArmLow.shoulder,
                                  rightHip: PosePoint2D(x: 0.8, y: 0.65, confidence: 0.95))
-    // 首次完整回程后才可播报对应动作的提示。
+    // 首次完整回程后锁定动作。
     for (index, y) in [0.42, 0.6, 0.68, 0.60, 0.42].enumerated() {
         let arm = ArmLandmarks2D(shoulder: rowArmLow.shoulder,
                                  elbow: PosePoint2D(x: 0.57, y: y, confidence: 0.95),
@@ -392,14 +465,22 @@ private actor ScriptedUpperPoseSource: PoseFrameSource {
     #expect(await counter.recognizedExerciseID == "single_arm_dumbbell_row")
     await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 2_100, personCount: 1,
                                                            rightArm: rowArmHigh, torso: torso)))
+    _ = await stateIter.next()
     await source.emit(.upperBodyFrame(UpperBodyPoseFrame2D(timestampMs: 2_600, personCount: 1,
                                                            rightArm: rowArmLow, torso: torso)))
-    let cue = try #require(await cueIter.next())
-    #expect(cue.cueID == .rowWristCurl)
+    _ = await stateIter.next()
+    let overlay = try #require(await overlayIter.next())
+    #expect(overlay.timestampMs == 2_600)
+    #expect(!overlay.joints.isEmpty)
+    #expect(overlay.activeCueID == nil)
+    #expect(overlay.activeCueRegion == nil)
 
     // 模拟手表断联超过 1.5 s，确认陈旧样本不会误触发；同时验证指令、目标距离和冷启动
-    currentTime = currentTime.addingTimeInterval(3.0)
+    currentTime = currentTime.addingTimeInterval(1.5)
     clock.set(currentTime)
+    #expect(await counter.freshWatchWristSample() == sample)
+    clock.set(currentTime.addingTimeInterval(0.01))
+    #expect(await counter.freshWatchWristSample() == nil)
 
     transport.nextStatus = WatchLiveLink.WatchStatus(ok: true, state: .paused, session: sessionID, kind: .motion, title: "力量训练", elapsed: 15)
     let status = await adapter.sendCommand(.pause)
@@ -474,7 +555,8 @@ private final class TestClock: @unchecked Sendable {
     }
 }
 
-@Test func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts() async throws {
+@Test(arguments: [20, 21])
+func unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount: Int) async throws {
     let tempRoot = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: tempRoot) }
     let store = WatchSessionStore(folder: tempRoot.appending(path: "WatchSessions"))
@@ -489,22 +571,179 @@ private final class TestClock: @unchecked Sendable {
                                                             sampleRate: 15, crownTowardHand: true))))
     // 最后一次收到数据在开始后 90 秒，手表上报的有效时长为 80 秒（含 10 秒暂停）。
     clock.now = begin.addingTimeInterval(90)
-    let samples = (0..<20).map { index in
+    let samples = (0..<sampleCount).map { index in
         WatchMotionSample(t: Double(index) / 15, attitude: .identity, rotationRate: WatchVec3(0.4, 0, 0),
                           userAcceleration: WatchVec3(0, 0, 0.2), gravity: WatchVec3(0, 0, -1))
     }
-    await adapter.receive(.motionChunk(WatchLiveLink.Chunk(session: first, seq: 0, firstIndex: 0, samples: samples)))
+    await adapter.receive(.motionChunk(.init(session: first, seq: 1, firstIndex: 10, samples: Array(samples.dropFirst(10)))))
     await adapter.receive(.event(.stats(first, WatchLiveLink.Stats(elapsed: 80, heartRate: 118, steps: 40, distance: 0,
                                                                    cadence: 0, energy: 6, reps: 16, sets: 2, inSet: false))))
+    // 旧序号的补采只补齐历史，调试包没有场次 ID，两者都不能改变收尾时刻。
+    clock.now = begin.addingTimeInterval(1_200)
+    await adapter.receive(.motionChunk(.init(session: first, seq: 0, firstIndex: 0, samples: Array(samples.prefix(10)))))
+    await adapter.receive(.livePacket(.init(mode: "diag")))
+    var live = await adapter.liveSessionSnapshots().makeAsyncIterator()
+    let snapshot = try #require(await live.next() ?? nil)
+    #expect(snapshot.stats.steps == 0 && snapshot.sampleCount == sampleCount)
+    #expect(snapshot.lastDataAt == begin.addingTimeInterval(90))
 
     // 没收到结束消息，一小时后下一场开始才收尾。
     clock.now = begin.addingTimeInterval(3_600)
     await adapter.receive(.event(.start(WatchLiveLink.Start(id: UUID(), kind: .motion, title: "力量训练",
                                                             startDate: clock.now, sampleRate: 15,
                                                             crownTowardHand: true))))
-    let saved = try #require(try await store.listSummaries().first { $0.id == first })
+    let summary = try await store.listSummaries().first { $0.id == first }
+    if sampleCount == 20 {
+        #expect(summary == nil)
+        return
+    }
+    let saved = try #require(summary)
     #expect(!saved.isFinalFile)
     #expect(saved.meta.endDate == begin.addingTimeInterval(90))
     #expect(saved.meta.activeDuration == 80 && saved.meta.setCount == 2)
-    #expect(saved.meta.trainingDuration == 80)
+    #expect(saved.meta.trainingDuration == 80 && saved.meta.steps == 0 && saved.meta.distanceMeters == 0)
+}
+
+@Test func watchProvisionalRouteKeepsStepsAndRejectsStaleTimestamps() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = WatchSessionStore(folder: root)
+    let begin = Date(timeIntervalSince1970: 1_797_588_000)
+    let clock = TestClock(begin)
+    let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                       store: store, now: { clock.now })
+    let run = UUID()
+    let next = UUID()
+    await adapter.receive(.event(.start(.init(id: run, kind: .route, title: "跑步", startDate: begin,
+                                             sampleRate: 0, crownTowardHand: true))))
+    clock.now = begin.addingTimeInterval(90)
+    let stats = WatchLiveLink.Stats(elapsed: 60, steps: 85)
+    await adapter.receive(.event(.stats(run, stats)))
+    clock.now = begin.addingTimeInterval(900)
+    await adapter.receive(.event(.stats(run, stats)))
+    await adapter.receive(.livePacket(.init(mode: "workout")))
+    clock.now = begin.addingTimeInterval(1_200)
+    await adapter.receive(.event(.start(.init(id: next, kind: .motion, title: "力量训练", startDate: clock.now,
+                                             sampleRate: 15, crownTowardHand: true))))
+    let short = try #require(try await store.summary(for: run))
+    #expect(short.meta.steps == 85 && short.preferredDistance == 0)
+    #expect(short.meta.endDate == begin.addingTimeInterval(90) && short.meta.trainingDuration == 60)
+}
+
+@Test func watchEndSummarySurvivesMissingPacketsAndFinalFile() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let journal = LocalJournal(folder: root.appending(path: "Journal"))
+    let store = WatchSessionStore(folder: root.appending(path: "WatchSessions"))
+    let start = Date(timeIntervalSince1970: 1_797_588_000)
+    let end = start.addingTimeInterval(120)
+    let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                       store: store, now: { end }, sessionIssued: start.addingTimeInterval(-1))
+    await adapter.attachJournal(journal)
+
+    // 仅有统计包时无法确定运动类型。结束摘要即使早于完整文件，也能更正类型并记录实际距离。
+    let run = WatchSessionMeta(startDate: start, endDate: end, sampleRate: 0, sampleCount: 0,
+                               activityName: "跑步", steps: 180, distanceMeters: 400, kind: .route, activeDuration: 90)
+    await adapter.receive(.event(.stats(run.id, .init(elapsed: 80, distance: 370))))
+    // 用临时文件占住存储目录，模拟首条结束消息落盘失败。恢复后同一条消息能重试。
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let blocked = root.appending(path: "WatchSessions")
+    try Data().write(to: blocked)
+    await adapter.receive(.event(.end(run)))
+    try FileManager.default.removeItem(at: blocked)
+    #expect(try await store.summary(for: run.id) == nil)
+    await adapter.receive(.event(.end(run)))
+    await adapter.receive(.event(.end(run)))
+    var live = await adapter.liveSessionSnapshots().makeAsyncIterator()
+    let snapshot = try #require(await live.next() ?? nil)
+    #expect(snapshot.ended && snapshot.kind == .route && snapshot.stats.elapsed == 90)
+    #expect(snapshot.stats.distance == 400)
+    let saved = try #require(try await store.summary(for: run.id))
+    #expect(!saved.isFinalFile && saved.meta.trainingDuration == 90 && saved.preferredDistance == 400)
+    let range = DateInterval(start: .distantPast, end: .distantFuture)
+    let initial = try await journal.activityRecords(in: range)
+    #expect(initial.count == 1 && initial.first?.revision == 1 && initial.first?.durationSeconds == 90)
+    #expect(initial.first?.distanceMeters == 400)
+
+    var authoritative = run
+    authoritative.activeDuration = 87
+    authoritative.distanceMeters = 385
+    let file = root.appending(path: "final.lsroute")
+    try JSONEncoder().encode([WatchRoutePoint]()).write(to: file)
+    await adapter.receive(.sessionFile(kind: .route, meta: authoritative, fileURL: file))
+    await adapter.receive(.event(.end(run)))
+    let final = try #require(try await store.summary(for: run.id))
+    #expect(final.isFinalFile && final.meta.trainingDuration == 87 && final.preferredDistance == 385)
+    let records = try await journal.activityRecords(in: range)
+    #expect(records.count == 1 && records.first?.revision == 2 && records.first?.durationSeconds == 87)
+    #expect(records.first?.distanceMeters == 385)
+
+    // 完全错过实时采样的力量训练只保留手表摘要，不制造日记中的已确认组。
+    let strength = WatchSessionMeta(startDate: start, endDate: end, sampleRate: 15, sampleCount: 1500,
+                                    activityName: "力量训练", liveRepCount: 24, kind: .motion,
+                                    activeDuration: 100, setCount: 3)
+    await adapter.receive(.event(.end(strength)))
+    await adapter.receive(.event(.end(strength)))
+    let motion = try #require(try await store.summary(for: strength.id))
+    #expect(!motion.isFinalFile && motion.meta.trainingDuration == 100)
+    #expect(motion.meta.setCount == 3 && motion.meta.liveRepCount == 24)
+    #expect(motion.meta.sampleCount == 0 && motion.totalReps == 0)
+    #expect(try await journal.sets(in: range).isEmpty)
+    #expect(try await store.listSummaries().count == 2)
+
+    try await adapter.deleteSession(sessionID: strength.id)
+    let reopened = WatchSessionStore(folder: blocked)
+    let restarted = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(),
+                                         launcher: FakeWatchWorkoutLauncher(), store: reopened)
+    await restarted.receive(.event(.end(strength)))
+    #expect(try await reopened.summary(for: strength.id) == nil)
+    #expect(try await reopened.listSummaries().count == 1)
+}
+
+@Test func watchLateEndPreservesDataAndDoesNotReplaceActiveWorkout() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let start = Date(timeIntervalSince1970: 1_797_588_000)
+    let clock = TestClock(start.addingTimeInterval(120))
+    let store = WatchSessionStore(folder: root)
+    let adapter = WatchLiveLinkAdapter(transport: FakeWatchLiveLinkTransport(), launcher: FakeWatchWorkoutLauncher(),
+                                       store: store, now: { clock.now }, sessionIssued: start.addingTimeInterval(-1))
+    let run = UUID()
+    let next = UUID()
+    let points = (0...100).map { t in
+        WatchRoutePoint(t: Double(t), lat: Double(t) * 0.00002, lon: 0, alt: 0, hAcc: 3, speed: 2, course: 0)
+    }
+    await adapter.receive(.event(.stats(run, .init(elapsed: 110, steps: 190, distance: 180))))
+    await adapter.receive(.event(.route(run, points)))
+    clock.now = start.addingTimeInterval(150)
+    await adapter.receive(.event(.stats(run, .init(elapsed: 40, steps: 50, distance: 40))))
+    await adapter.receive(.event(.route(run, points)))
+    clock.now = start.addingTimeInterval(500)
+    await adapter.receive(.event(.start(.init(id: next, kind: .motion, title: "力量训练", startDate: clock.now,
+                                             sampleRate: 15, crownTowardHand: true))))
+    let first = try #require(try await store.summary(for: run))
+    #expect(first.meta.resolvedKind == .route && first.meta.steps == 190)
+    #expect(first.meta.trainingDuration == 110 && first.meta.endDate == start.addingTimeInterval(120))
+    #expect((first.routeSummary?.distance ?? 0) > 180 && first.preferredDistance == 180)
+
+    let late = WatchSessionMeta(id: run, startDate: start, endDate: start.addingTimeInterval(140),
+                                sampleRate: 0, sampleCount: 115, activityName: "跑步",
+                                distanceMeters: 205, kind: .route, activeDuration: 125)
+    await adapter.receive(.event(.end(late)))
+    await adapter.receive(.event(.end(late)))
+    let corrected = try #require(try await store.summary(for: run))
+    #expect(corrected.meta.trainingDuration == 125 && corrected.preferredDistance == 205)
+    #expect(try await store.loadRoute(sessionID: run).count == points.count)
+    var live = await adapter.liveSessionSnapshots().makeAsyncIterator()
+    let current = try #require(await live.next() ?? nil)
+    #expect(current.id == next && !current.ended)
+    var invalid = late
+    invalid.id = UUID()
+    invalid.startDate = start.addingTimeInterval(-3600)
+    await adapter.receive(.event(.end(invalid)))
+    invalid = late
+    invalid.id = UUID()
+    invalid.isDemo = true
+    await adapter.receive(.event(.end(invalid)))
+    #expect(try await store.listSummaries().count == 1)
 }

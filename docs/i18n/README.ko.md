@@ -43,6 +43,8 @@
   <sub>중국어 간체 UI · <a href="#iphone">iPhone</a> 테스트 화면 및 녹화 장면 · <a href="#apple-watch">Apple&nbsp;Watch</a> 정적 미리보기 · 예시 데이터와 AI 생성 이미지</sub>
 </p>
 
+[Debug iPhone과 Mac의 로컬 네트워크 연결](../production/mac-lan.md)
+
 ## iPhone
 
 “오늘은 20분밖에 없는데 어떤 운동을 할까?” 모치에게 메시지를 보내거나 마이크를 길게 눌러 중국어로 말해 보세요. 같은 화면에서 운동을 시작할 수 있어요. 건강 탭에서는 운동 일정과 식사를 확인하고 소셜 탭에서는 다른 러너의 이야기를 읽어 보세요.

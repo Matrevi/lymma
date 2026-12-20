@@ -160,6 +160,11 @@ actor LocalPlanStore: PhonePlanStore {
     /// 批量原子保存一天或多天日历排课（自动规范化、移除同日清空墓碑，不触碰历史已完成组）。
     @discardableResult
     func saveCalendarPlans(_ plans: [CalendarDayPlan]) throws(TrainingFailure) -> WorkoutScheduleBook {
+        try saveCalendarPlans(plans, expectedRevision: nil)
+    }
+
+    @discardableResult
+    func saveCalendarPlans(_ plans: [CalendarDayPlan], expectedRevision: Int?) throws(TrainingFailure) -> WorkoutScheduleBook {
         guard !plans.isEmpty else { throw .invalidInput }
         let normalizedPlans: [CalendarDayPlan] = try plans.map { draft throws(TrainingFailure) in
             guard let clean = draft.normalized() else { throw .invalidInput }
@@ -168,6 +173,7 @@ actor LocalPlanStore: PhonePlanStore {
 
         let currentBox: CalendarScheduleBox? = try readBox(from: calendarScheduleFile)
         var book = try calendarSchedule()
+        if let expectedRevision, book.revision != expectedRevision { throw .staleRevision }
         for plan in normalizedPlans {
             book.plans[plan.localDate] = plan
             book.removedDates.remove(plan.localDate)

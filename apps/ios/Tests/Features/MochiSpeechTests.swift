@@ -3,6 +3,70 @@ import Foundation
 import Testing
 @testable import LymmaPhone
 
+@Test func greetingSystemMandarinVoiceAvailability() {
+    let entries = AVSpeechSynthesisVoice.speechVoices().compactMap { voice -> String? in
+        guard !voice.voiceTraits.contains(.isPersonalVoice), !voice.voiceTraits.contains(.isNoveltyVoice),
+              voice.identifier.hasPrefix("com.apple."), ["zh-CN", "zh-TW"].contains(voice.language) else { return nil }
+        let gender = voice.gender == .male ? "male" : voice.gender == .female ? "female" : "unspecified"
+        return "\(voice.language) \(gender) quality=\(voice.quality.rawValue)"
+    }.sorted()
+    let summary = entries.isEmpty ? "No system Mandarin voice" : entries.joined(separator: "\n")
+    Attachment.record(Data(summary.utf8), named: "Mochi-Mandarin-Voices.txt")
+    if entries.contains(where: { $0.contains(" male ") }) {
+        #expect(MochiGreetings.systemVoice()?.gender == .male)
+    }
+}
+
+@MainActor @Test func greetingSynthesizesShortAudioWithoutPlaying() async throws {
+    let available = await Task.detached { MochiGreetings.systemVoice() != nil }.value
+    guard available else { return }
+    let voice = MochiSpeech()
+    voice.prepare()
+    while voice.preparing { try await Task.sleep(for: .milliseconds(25)) }
+    let duration = try #require(voice.preparedDuration)
+    #expect(duration > 0.25 && duration <= 3)
+    #expect(voice.opening() == 0)
+}
+
+@Test func greetingRoundsRotateMandarinLinesWithoutRepeats() {
+    var lines = MochiGreetings()
+    var previous: String?
+    #expect(MochiGreetings.lines.count >= 6)
+    for _ in 0..<8 {
+        var spoken = Set<String>()
+        for _ in MochiGreetings.lines {
+            let line = lines.current
+            #expect(line.text != previous && !line.text.isEmpty)
+            #expect((0.45...0.53).contains(line.rate))
+            spoken.insert(line.text)
+            previous = line.text
+            lines.advance()
+        }
+        #expect(spoken.count == MochiGreetings.lines.count)
+    }
+}
+
+@Test func greetingPrefersSystemMaleAndExcludesPersonalOrNonMandarinVoices() throws {
+    let male = try #require(MochiGreetings.rank(language: "zh-CN", gender: .male, quality: .default))
+    let high = try #require(MochiGreetings.rank(language: "zh-CN", gender: .male, quality: .enhanced))
+    let other = try #require(MochiGreetings.rank(language: "zh-TW", gender: .male, quality: .default))
+    let low = try #require(MochiGreetings.rank(language: "zh-CN", gender: .female, quality: .premium))
+    #expect(high > male && male > other && other > low)
+    #expect(MochiGreetings.rank(language: "zh-HK", gender: .male, quality: .premium) == nil)
+    #expect(MochiGreetings.rank(language: "zh-CN", gender: .male, quality: .premium, traits: .isPersonalVoice) == nil)
+    #expect(MochiGreetings.rank(language: "zh-CN", gender: .male, quality: .premium, traits: .isNoveltyVoice) == nil)
+}
+
+@Test func greetingFadeProtectsSpeechAndPauses() throws {
+    let tone = [Int16](repeating: 9_000, count: 200)
+    let pause = [Int16](repeating: 0, count: 100)
+    let result = try #require(MochiGreetings.faded(tone + pause + tone, rate: 1_000))
+    #expect(result.count == 500 && result.first == 0 && result.last == 0)
+    #expect(result[1] > 0 && result[1] < result[5])
+    #expect(result[100] == 9_000 && result[250] == 0 && result[400] == 9_000)
+    #expect(MochiGreetings.faded(pause, rate: 1_000) == nil)
+}
+
 @Test func speechCanPauseAndClosesAfterInterrupt() {
     let curve = MochiCurve(version: 1, duration: 2.4,
         keys: [[0,0], [0.25,1], [0.5,0], [0.74,0], [1.48,0.92], [2.4,0]])

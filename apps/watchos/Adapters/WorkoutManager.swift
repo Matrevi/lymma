@@ -63,6 +63,60 @@ struct CompletedSet: Identifiable, Equatable, Sendable {
     let reps: Int
 }
 
+/// 计步器每次恢复都从零开始。保留每个有效区间的实时值，供结束补查失败时单独回退。
+struct WorkoutRouteSegments {
+    struct Segment {
+        let interval: DateInterval
+        let steps: Int
+        let meters: Double
+
+        func resolved(with query: (steps: Int, meters: Double?)?) -> (steps: Int, meters: Double) {
+            guard let query, query.steps >= 0 else { return (steps, meters) }
+            let distance = query.meters ?? 0
+            return (query.steps, distance.isFinite && distance > 0 ? distance : meters)
+        }
+    }
+
+    private(set) var finished: [Segment] = []
+    private var start: Date?
+    private var steps = 0
+    private var meters = 0.0
+    var liveSteps: Int { finished.reduce(steps) { $0 + $1.steps } }
+    var liveMeters: Double { finished.reduce(meters) { $0 + $1.meters } }
+
+    mutating func begin(at date: Date) {
+        guard start == nil else { return }
+        start = date
+    }
+
+    mutating func receive(steps: Int, meters: Double?, since date: Date) -> Bool {
+        guard start == date, steps >= 0 else { return false }
+        self.steps = steps
+        if let meters, meters.isFinite, meters >= 0 { self.meters = meters }
+        return true
+    }
+
+    mutating func close(at date: Date) {
+        guard let start else { return }
+        if date > start {
+            finished.append(Segment(interval: DateInterval(start: start, end: date), steps: steps, meters: meters))
+        }
+        self.start = nil
+        steps = 0
+        meters = 0
+    }
+
+    /// 暂停前后 GPS 点不相邻，不能把暂停期间的位移当作跑步距离。
+    func gpsDistance(_ points: [RoutePoint], from origin: Date) -> Double {
+        var intervals = finished.map(\.interval)
+        if let start { intervals.append(DateInterval(start: start, end: .distantFuture)) }
+        return intervals.reduce(0) { total, interval in
+            let offsets = interval.start.timeIntervalSince(origin)...interval.end.timeIntervalSince(origin)
+            return total + RouteAnalyzer.summarize(points.filter { offsets.contains($0.t) }).distance
+        }
+    }
+}
+
 /// 在首个挂起点之前认领收尾。只保留弱引用，避免跨训练持有系统会话。
 struct WorkoutFinishGate {
     private weak var finishing: AnyObject?
@@ -171,14 +225,35 @@ final class WorkoutManager: NSObject, ObservableObject {
     private(set) var modeTitle = "训练"
     private(set) var startDate: Date?
     private var pedometerDistance = 0.0
+    private var routeSegments = WorkoutRouteSegments()
     private var healthDistance = 0.0
-    /// 实时距离：HealthKit 优先，计步估算兜底，不取两者较大值。
-    var distance: Double { Self.preferredDistance(health: healthDistance, route: 0, pedometer: pedometerDistance) }
+    /// 实时与结束时共用同一套来源，避免手腕晃动计入力量训练的步数、距离或次数。
+    nonisolated static func activityStats(kind: SessionKind, setReps: [Int], currentReps: Int,
+                                          steps: Int, health: Double, route: Double, pedometer: Double) -> LiveLink.Stats {
+        var stats = LiveLink.Stats()
+        if kind == .route {
+            stats.steps = steps
+            stats.distance = preferredDistance(health: health, route: route, pedometer: pedometer)
+        } else {
+            stats.sets = setReps.count
+            stats.reps = setReps.reduce(0, +) + currentReps
+            stats.inSet = currentReps > 0
+        }
+        return stats
+    }
+
+    private var currentStats: LiveLink.Stats {
+        Self.activityStats(kind: kind, setReps: setRepsHistory, currentReps: displayedRepsInSet,
+                           steps: steps, health: healthDistance, route: routeDistance, pedometer: pedometerDistance)
+    }
+
+    var countedReps: Int { currentStats.reps }
 
     /// 依次取 HealthKit 步行跑步距离、GPS 轨迹距离、计步距离中第一个大于零的值。
     /// 各来源误差方向不同，取最大值会系统性偏大。
-    nonisolated static func preferredDistance(health: Double, route: Double, pedometer: Double) -> Double {
-        for value in [health, route, pedometer] where value.isFinite && value > 0 { return value }
+    nonisolated static func preferredDistance(health: Double, route: Double, pedometer: Double,
+                                              finalHealth: Double? = nil) -> Double {
+        for value in [finalHealth ?? 0, health, route, pedometer] where value.isFinite && value > 0 { return value }
         return 0
     }
 
@@ -204,6 +279,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var setRepsHistory: [Int] = []
     private var pausedAccum: TimeInterval = 0
     private var pausedAt: Date?
+    private var endedAt: Date?
 
     private static let restDetectionModeDefaultsKey = "lymma.restDetectionMode"
 
@@ -221,15 +297,20 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     /// 跑步页显示的已跑距离：与结束时写入记录的取值一致。
-    var runDistance: Double {
-        Self.preferredDistance(health: healthDistance, route: routeDistance, pedometer: pedometerDistance)
-    }
+    var runDistance: Double { currentStats.distance }
 
     /// 已用时间，不含暂停。
     func elapsed(at date: Date) -> TimeInterval {
-        guard let start = startDate else { return 0 }
-        let pausedNow = pausedAt.map { date.timeIntervalSince($0) } ?? 0
-        return max(0, date.timeIntervalSince(start) - pausedAccum - pausedNow)
+        guard phase != .idle, phase != .starting, let start = startDate else { return 0 }
+        return Self.activeDuration(start: start, through: date, endedAt: endedAt,
+                                   pausedAccum: pausedAccum, pausedAt: pausedAt)
+    }
+
+    nonisolated static func activeDuration(start: Date, through date: Date, endedAt: Date?,
+                                          pausedAccum: TimeInterval, pausedAt: Date?) -> TimeInterval {
+        let end = endedAt ?? date
+        let pausedNow = pausedAt.map { max(0, end.timeIntervalSince($0)) } ?? 0
+        return max(0, end.timeIntervalSince(start) - pausedAccum - pausedNow)
     }
 
     private static let restTargetDefaultsKey = "lymma.restTargetSeconds"
@@ -474,7 +555,11 @@ final class WorkoutManager: NSObject, ObservableObject {
                                     elapsed: elapsed(at: Date()))
     }
 
-    func handle(_ cmd: LiveLink.Command) async -> LiveLink.WatchStatus {
+    nonisolated static func canEnd(phase: Phase, current: UUID, requested: UUID?) -> Bool {
+        (phase == .running || phase == .paused) && (requested == nil || requested == current)
+    }
+
+    func handle(_ cmd: LiveLink.Command, requestedSession: UUID?) async -> LiveLink.WatchStatus {
         print("[LS-CMD] 收到 iPhone 指令：\(cmd.rawValue)")
         func fail(_ msg: String) -> LiveLink.WatchStatus { var s = watchStatus; s.ok = false; s.error = msg; return s }
         switch cmd {
@@ -489,7 +574,10 @@ final class WorkoutManager: NSObject, ObservableObject {
             togglePause()
             await waitPhase { $0 == .running }
         case .end:
-            guard phase == .running || phase == .paused else { return fail("没有进行中的训练") }
+            // 核对与结束之间不让出主 actor，避免查询后换场误停下一场。
+            guard Self.canEnd(phase: phase, current: sessionID, requested: requestedSession) else {
+                return fail("当前运动已变化，请重新核对。")
+            }
             end()
         }
         return watchStatus
@@ -527,12 +615,13 @@ final class WorkoutManager: NSObject, ObservableObject {
         waveform = LiveWaveform()
         heartRate = 0; activeEnergy = 0; steps = 0; cadence = 0
         pedometerDistance = 0; healthDistance = 0
+        routeSegments = WorkoutRouteSegments()
         heartRates = []
         routePoints = []; routeDistance = 0; currentPace = 0; averagePace = 0; gpsPoints = 0; gpsStatus = "等待定位"
         linkSent = 0; linkDropped = 0; tick = 0
         goalNotified = false; goalReached = false; gpsAccuracy = nil
         setRepsHistory = []; recap = nil
-        pausedAccum = 0; pausedAt = nil
+        pausedAccum = 0; pausedAt = nil; endedAt = nil
         sessionID = UUID()
     }
 
@@ -551,11 +640,13 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     private func onTick() {
+        guard phase == .running || phase == .paused else { return }
         tick += 1
-        var st = LiveLink.Stats()
+        var st = currentStats
         st.elapsed = elapsed(at: Date())
-        st.heartRate = heartRate; st.steps = steps; st.distance = distance; st.cadence = cadence; st.energy = activeEnergy
-        st.reps = live.repCount; st.sets = live.setCount; st.inSet = live.inSet
+        st.heartRate = heartRate
+        st.cadence = kind == .route ? cadence : 0
+        st.energy = activeEnergy
         LiveLinkSender.shared.send(stats: st)
         evaluateGoal()
         if kind == .route, tick % 2 == 0 { LiveLinkSender.shared.flushRoute() }
@@ -571,7 +662,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             self.routePoints += pts
             LiveLinkSender.shared.offer(route: pts)
             let sum = RouteAnalyzer.summarize(self.routePoints)
-            self.routeDistance = sum.distance
+            self.routeDistance = self.routeSegments.finished.isEmpty
+                ? sum.distance : self.routeSegments.gpsDistance(self.routePoints, from: start)
             self.averagePace = sum.averagePace
             self.currentPace = RouteAnalyzer.recentPace(self.routePoints)
             self.gpsPoints = self.routePoints.count
@@ -647,23 +739,36 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     private func startPedometer(from date: Date) {
+        guard kind == .route else { return }
+        routeSegments.begin(at: date)
         guard CMPedometer.isStepCountingAvailable() else { return }
         let recordingID = sessionID
         pedometer.startUpdates(from: date) { [weak self] data, _ in
             guard let data else { return }
             DispatchQueue.main.async {
                 guard let self, self.sessionID == recordingID, self.phase == .running else { return }
-                self.steps = data.numberOfSteps.intValue
-                if let d = data.distance?.doubleValue { self.pedometerDistance = d }
+                guard self.routeSegments.receive(steps: data.numberOfSteps.intValue,
+                                                 meters: data.distance?.doubleValue, since: date) else { return }
+                self.steps = self.routeSegments.liveSteps
+                self.pedometerDistance = self.routeSegments.liveMeters
                 if let c = data.currentCadence?.doubleValue { self.cadence = c * 60 }
-                LiveStreamer.shared.updateContext(steps: self.steps, distance: self.distance, heartRate: self.heartRate)
+                let stats = self.currentStats
+                LiveStreamer.shared.updateContext(steps: stats.steps, distance: stats.distance, heartRate: self.heartRate)
             }
         }
+    }
+
+    private func stopPedometer(at date: Date) {
+        guard kind == .route else { return }
+        pedometer.stopUpdates()
+        routeSegments.close(at: date)
+        cadence = 0
     }
 
     // MARK: 收尾
 
     private func finish(at endDate: Date) async {
+        endedAt = endDate
         ticker?.invalidate(); ticker = nil
         LiveStreamer.shared.sendInterval = 0.1
         if kind == .motion {
@@ -683,7 +788,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             completedSetsCount = setRepsHistory.count
         }
         tracker?.stop()
-        pedometer.stopUpdates()
+        stopPedometer(at: endDate)
 
         var workout: HKWorkout?
         if let builder {
@@ -697,10 +802,18 @@ final class WorkoutManager: NSObject, ObservableObject {
         }
         await tracker?.attach(to: workout)
         let routeSummary = RouteAnalyzer.summarize(routePoints)
-        // 实时计步回调有延迟，结束时补查整场准确步数和计步距离；查询失败保留最后一次实时值。
-        if let start = startDate, let exact = await Self.pedometerTotals(pedometer, from: start, to: endDate) {
-            steps = exact.steps
-            if let meters = exact.meters { pedometerDistance = meters }
+        if kind == .route, let startDate {
+            routeDistance = routeSegments.gpsDistance(routePoints, from: startDate)
+            var finalSteps = 0
+            var finalMeters = 0.0
+            for segment in routeSegments.finished {
+                let exact = await Self.pedometerTotals(pedometer, from: segment.interval.start, to: segment.interval.end)
+                let reading = segment.resolved(with: exact)
+                finalSteps += reading.steps
+                finalMeters += reading.meters
+            }
+            steps = finalSteps
+            pedometerDistance = finalMeters
         }
 
         // 健身：200 Hz 原始文件降到 15 Hz 再压缩传给 iPhone（流式处理，放到后台避免卡住界面）
@@ -715,31 +828,35 @@ final class WorkoutManager: NSObject, ObservableObject {
             }.value
         }
 
+        var totals = currentStats
+        if kind == .route {
+            let finalHealth = workout?.statistics(for: HKQuantityType(.distanceWalkingRunning))?
+                .sumQuantity()?.doubleValue(for: .meter())
+            totals.distance = Self.preferredDistance(health: healthDistance, route: routeDistance,
+                                                     pedometer: pedometerDistance, finalHealth: finalHealth)
+        }
         var meta = SessionMeta(
             id: sessionID,
             startDate: startDate ?? endDate, endDate: endDate,
             sampleRate: kind == .motion ? (packed != nil ? LiveLink.fileRate : recorder.sampleRate) : 0,
             sampleCount: kind == .motion ? (packed?.count ?? recorder.sampleCount) : routePoints.count,
-            activityName: modeTitle, steps: steps,
-            // 健身时手腕动作会被计步器误判为走动，不记录距离。
-            distanceMeters: kind == .route
-                ? Self.preferredDistance(health: healthDistance, route: routeSummary.distance, pedometer: pedometerDistance)
-                : 0,
+            activityName: modeTitle, steps: totals.steps,
+            distanceMeters: totals.distance,
             activeEnergyKcal: activeEnergy,
             averageHeartRate: heartRates.isEmpty ? nil : heartRates.reduce(0, +) / Double(heartRates.count),
             maxHeartRate: heartRates.max(),
-            liveRepCount: live.repCount, crownTowardHand: lastCrownTowardHand,
+            liveRepCount: totals.reps, crownTowardHand: lastCrownTowardHand,
             isHighRate: kind == .motion && recorder.isHighRate, kind: kind
         )
         if kind == .motion {
             meta.captureRate = recorder.sampleRate
-            meta.setCount = setRepsHistory.count
+            meta.setCount = totals.sets
         }
         meta.activeDuration = elapsed(at: endDate)
         lastMeta = meta
         let newRecap = WorkoutRecap(
             kind: kind, title: modeTitle, duration: max(0, meta.activeDuration ?? meta.duration),
-            setReps: setRepsHistory, totalReps: live.repCount,
+            setReps: setRepsHistory, totalReps: totals.reps,
             distanceMeters: meta.distanceMeters,
             splitPaces: WorkoutRecap.splitPaces(from: routeSummary.splits),
             averagePace: routeSummary.averagePace,
@@ -810,12 +927,14 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
                 self.tracker?.setPaused(false, at: date)
                 if self.phase == .paused {
                     self.phase = .running
+                    self.startPedometer(from: date)
                     if let at = self.pausedAt { self.pausedAccum += date.timeIntervalSince(at); self.pausedAt = nil }
                     self.restTracker.setPaused(false, at: date)
                 }
             case .paused:
                 self.recorder.setPaused(true)
                 self.tracker?.setPaused(true, at: date)
+                self.stopPedometer(at: date)
                 self.phase = .paused
                 if self.pausedAt == nil { self.pausedAt = date }
                 self.restTracker.setPaused(true, at: date)
@@ -864,7 +983,8 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
             if let hr { self.heartRate = hr; self.heartRates.append(hr) }
             if let energy { self.activeEnergy = energy }
             if let dist { self.healthDistance = dist }
-            LiveStreamer.shared.updateContext(steps: self.steps, distance: self.distance, heartRate: self.heartRate)
+            let stats = self.currentStats
+            LiveStreamer.shared.updateContext(steps: stats.steps, distance: stats.distance, heartRate: self.heartRate)
         }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TrainingCore
 
 struct MochiMessage: Codable, Equatable, Identifiable, Sendable {
     enum Kind: String, Codable { case typed, spoken, answer, daily }
@@ -8,6 +9,22 @@ struct MochiMessage: Codable, Equatable, Identifiable, Sendable {
     let kind: Kind
     let text: String
     var unread = false
+    var cardIDs: [UUID]?
+    var sourceMode: AgentSourceMode?
+    var toolTrace: AgentToolTrace?
+
+    var plateauResult: AgentToolTrace? {
+        guard kind == .answer, let toolTrace, toolTrace.isPlateauAnalysis,
+              FatLossPlateauStatus(rawValue: toolTrace.plateauStatus) != nil else { return nil }
+        return toolTrace
+    }
+
+    var displayText: String {
+        let legacy = "规则回复 · "
+        guard kind == .answer, sourceMode == nil, text.hasPrefix(legacy) else { return text }
+        return String(text.dropFirst(legacy.count))
+    }
+
     var mine: Bool { kind == .typed || kind == .spoken }
 }
 
@@ -42,7 +59,8 @@ struct MochiSchedule: Codable, Equatable, Sendable {
 
     private var history = History()
     private let file: URL?
-    @ObservationIgnored private let agent: (any PhonePersonalAgent)?
+    @ObservationIgnored private let localAgent: (any PhonePersonalAgent)?
+    private var agent: (any PhonePersonalAgent)? { isCloud ? service?.active?.agent : localAgent }
     @ObservationIgnored var onCardProposed: ((AgentDecisionCard) -> Void)?
     @ObservationIgnored var onCardApplied: ((DecisionCardApplyOutcome) -> Void)?
     @ObservationIgnored var onPlateauDiscussed: ((String) -> Void)?
@@ -52,11 +70,135 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     private(set) var busy = false
     private(set) var statusPhase: String?
     private(set) var pendingCards: [AgentDecisionCard] = []
+    private var deciding = Set<UUID>()
     var cardNotice: String?
     var openRequested = false
     var readingPosition: UUID?
     var error: String?
+    var service: MochiService? {
+        didSet {
+            // 旧版本的本机待发消息只能恢复为草稿，不能阻塞在线会话或被自动投递。
+            if service != nil, !isCloud, history.pending != nil { removePending(edit: true) }
+        }
+    }
+    private(set) var cloudSession: LANConnection?
+    var isCloud: Bool { cloudSession != nil }
+    private var parked: (messages: [MochiMessage], cards: [AgentDecisionCard])?
+    private var awaitingService = false
+    var canSubmit: Bool { !busy && !awaitingService && history.pending == nil && !syncing }
+    var replyStatus: String? {
+        if awaitingService { return "正在连接墨驰…" }
+        if busy { return "墨驰正在回复…" }
+        if failedID != nil { return "未收到完整回复，点此查看或重试" }
+        return nil
+    }
+
+    static let weakMusclePrompt = "帮我看看最近哪些肌群比较薄弱，怎么补强？"
+    static let plateauPrompt = "帮我分析最近的减脂趋势，有没有进入平台期？"
+
+    func prepareService() async {
+        guard let service, let session = await service.prepare(),
+              !Task.isCancelled, self.service === service, !isCloud,
+              !busy, !syncing, history.pending == nil, deciding.isEmpty else { return }
+        parked = (history.messages, pendingCards)
+        history.messages.removeAll()
+        pendingCards.removeAll()
+        cloudSession = session.link
+        do {
+            try await syncCloud()
+            if isCloud { await session.agent.flushPendingFeedback() }
+        } catch {
+            restoreLocal()
+        }
+    }
+
+    private func restoreLocal() {
+        guard let parked else { return }
+        history.messages = parked.messages
+        pendingCards = parked.cards
+        self.parked = nil
+        cloudSession = nil
+        messageIDs.removeAll()
+        readingPosition = nil
+        cardNotice = nil
+        save()
+    }
+
+    func endService() {
+        stop()
+        service?.shutdown()
+        service = nil
+        cloudSession = nil
+    }
+
+    private(set) var syncing = false
+    private var messageIDs: [String: UUID] = [:]
+
+    func syncCloud(clear: Bool = false, afterQuestion: UUID? = nil) async throws {
+        guard !busy, !syncing, let cloudSession else { return }
+        syncing = true
+        defer { syncing = false }
+        let result = try await cloudSession.history(clear: clear)
+        guard !Task.isCancelled, !busy, self.cloudSession === cloudSession else { return }
+        mergeCloudHistory(result, clear: clear, afterQuestion: afterQuestion)
+        if clear { try await agent?.clearConversation() }
+    }
+
+    func mergeCloudHistory(_ result: LANConnection.History, clear: Bool = false, afterQuestion: UUID? = nil) {
+        // 自动回读可能晚于新回复。主动刷新、清空和初次加载仍以服务端为准。
+        if let afterQuestion, !result.turns.contains(where: { $0.messageID == afterQuestion }) { return }
+        var answers = [UUID: MochiMessage]()
+        for (question, answer) in zip(history.messages, history.messages.dropFirst())
+                where question.mine && answer.kind == .answer {
+            answers[question.id] = answer
+        }
+        let original = history.pending.flatMap { id in messages.first { $0.id == id } }
+        history.messages = result.turns.flatMap { turn in
+            let kind: MochiMessage.Kind = turn.inputKind == "voice_transcript" ? .spoken : .typed
+            let questionID = turn.messageID ?? messageIDs[turn.runId] ?? UUID()
+            let previous = answers[questionID]
+            let answerID = previous?.id ?? messageIDs[turn.runId + ":reply"] ?? UUID()
+            messageIDs[turn.runId] = questionID
+            messageIDs[turn.runId + ":reply"] = answerID
+            return [MochiMessage(id: questionID, date: turn.at, kind: kind, text: turn.question),
+                    MochiMessage(id: answerID, date: turn.at, kind: .answer, text: turn.reply,
+                                 unread: previous?.unread ?? (original?.id == questionID),
+                                 cardIDs: pendingCards.filter { $0.runID == turn.runId }.map(\.id),
+                                 sourceMode: turn.sourceMode, toolTrace: turn.toolTrace)]
+        }
+        if !clear, let original, !messages.contains(where: { $0.id == original.id }) {
+            history.messages.append(original)
+        } else {
+            history.pending = nil
+        }
+        let retained = Set(result.turns.map(\.runId))
+        pendingCards.removeAll { !retained.contains($0.runID ?? "") }
+        if clear {
+            messageIDs.removeAll()
+            cardNotice = nil
+        }
+    }
+
+    func refreshCloud(clear: Bool = false) {
+        Task {
+            do { try await syncCloud(clear: clear) }
+            catch { self.error = "在线操作未确认。请先刷新对话，再确认是否清除。" }
+        }
+    }
     var messages: [MochiMessage] { history.messages }
+
+    func cards(for message: MochiMessage) -> [AgentDecisionCard] {
+        guard let ids = message.cardIDs, !ids.isEmpty else { return [] }
+        return pendingCards.filter { ids.contains($0.id) }
+    }
+
+    /// 旧版本的本机消息没有关联信息，单独展示，避免把待办误归给新回复。
+    var unlinkedCards: [AgentDecisionCard] {
+        guard !isCloud, !pendingCards.isEmpty else { return [] }
+        let linked = Set(messages.flatMap { $0.cardIDs ?? [] })
+        return pendingCards.filter { !linked.contains($0.id) }
+    }
+
     var unread: [MochiMessage] { messages.filter(\.unread) }
     var failedID: UUID? { busy ? nil : history.pending }
     var schedule: MochiSchedule { history.schedule }
@@ -79,7 +221,7 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     }
 
     init(folder: URL? = nil, preview: Bool = false, agent: (any PhonePersonalAgent)? = nil) {
-        self.agent = agent
+        self.localAgent = agent
         file = folder?.appending(path: "mochi-conversation.json")
         if let file, FileManager.default.fileExists(atPath: file.path) {
             do { history = try JSONDecoder().decode(History.self, from: Data(contentsOf: file)) }
@@ -93,7 +235,10 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         if let agent {
             Task { [weak self] in
                 let cards = (try? await agent.pendingCards()) ?? []
-                await MainActor.run { self?.pendingCards = cards }
+                await MainActor.run {
+                    if self?.isCloud == true { self?.parked?.cards = cards }
+                    else { self?.pendingCards = cards }
+                }
             }
         }
     }
@@ -103,7 +248,12 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         guard let file, !loadFailed else { return }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(history).write(to: file, options: [.atomic, .completeFileProtection])
+            var local = history
+            if let parked {
+                local.messages = parked.messages
+                local.pending = nil
+            }
+            try JSONEncoder().encode(local).write(to: file, options: [.atomic, .completeFileProtection])
         } catch { self.error = "本次更改还没保存到本机，请重试。" }
     }
 
@@ -131,7 +281,7 @@ struct MochiSchedule: Codable, Equatable, Sendable {
               due <= now, due > history.scheduledFrom, calendar.isDate(due, inSameDayAs: now) else { return }
         let day = calendar.startOfDay(for: now)
         if let lastDay, calendar.startOfDay(for: lastDay) >= day { return }
-        if let agent {
+        if let agent = localAgent {
             history.lastDay = now
             save()
             let localDate = SportDates.key(now, calendar: calendar)
@@ -147,7 +297,9 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                         return
                     }
                     await MainActor.run {
-                        self?.history.messages.append(MochiMessage(date: now, kind: .daily, text: text, unread: true))
+                        let message = MochiMessage(date: now, kind: .daily, text: text, unread: true)
+                        if self?.isCloud == true { self?.parked?.messages.append(message) }
+                        else { self?.history.messages.append(message) }
                         self?.save()
                     }
                 }
@@ -168,14 +320,57 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         send(prompt)
     }
 
-    func send(_ text: String, spoken: Bool = false, onAnswer: @escaping (String) -> Void = { _ in }) {
+    func send(_ text: String, spoken: Bool = false,
+              startWorkout: (PhoneWorkoutMode) -> Bool = { _ in false },
+              onAnswer: @escaping (String) -> Void = { _ in }) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, history.pending == nil else { return }
+        guard !trimmed.isEmpty else { return }
+        guard !awaitingService, history.pending == nil else {
+            if spoken {
+                keepUnsentTranscript(trimmed)
+                error = "上一条消息尚未处理完，这次语音已转成草稿。"
+            }
+            return
+        }
+        // 仅处理本次用户输入。重放、历史同步和模型输出都不经过这条启动路径。
+        if let mode = PhoneWorkoutMode.command(trimmed) {
+            guard startWorkout(mode) else { error = "暂时无法开练，请稍后重试。"; return }
+            if !spoken { history.draft = "" }
+            save()
+            return
+        }
+        if syncing {
+            if spoken { keepUnsentTranscript(trimmed) }
+            error = "对话正在同步，请稍后再发。"
+            return
+        }
+        if let service, !isCloud {
+            awaitingService = true
+            Task { [weak self] in
+                guard let self else { return }
+                await prepareService()
+                awaitingService = false
+                guard self.service === service else { return }
+                guard isCloud else {
+                    if spoken { keepUnsentTranscript(trimmed) }
+                    else if draft.isEmpty { draft = trimmed }
+                    error = "暂时无法连接墨驰，消息未发送。请稍后重试。"
+                    return
+                }
+                send(trimmed, spoken: spoken, onAnswer: onAnswer)
+            }
+            return
+        }
         let message = MochiMessage(kind: spoken ? .spoken : .typed, text: trimmed)
         if !spoken { history.draft = "" }
         history.messages.append(message)
         history.pending = message.id
         respond(onAnswer: onAnswer)
+    }
+
+    private func keepUnsentTranscript(_ text: String) {
+        draft = [draft, text].filter { !$0.isEmpty }.joined(separator: "\n")
+        save()
     }
 
     func respond(onAnswer: @escaping (String) -> Void = { _ in }) {
@@ -189,6 +384,9 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         let currentAgent = agent
         reply = Task { [weak self] in
             var answer = ""
+            var confirmedAnswer = false
+            var answerSource: AgentSourceMode?
+            var toolTrace: AgentToolTrace?
             var proposedCards: [AgentDecisionCard] = []
 
             if let currentAgent, let lastUser {
@@ -214,9 +412,22 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                         if !proposedCards.contains(where: { $0.id == card.id }) {
                             proposedCards.append(card)
                         }
-                    case .completed(_, let msg):
+                    case .completed(let source, let msg):
+                        answerSource = source
+                        toolTrace = msg.toolTrace
+                        if self?.isCloud == true {
+                            confirmedAnswer = !msg.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            answer = msg.text
+                        }
                         if answer.isEmpty { answer = msg.text }
                     case .degraded(_, let fallbackMsg, let fallbackCards):
+                        if self?.isCloud == true {
+                            self?.busy = false
+                            self?.statusPhase = nil
+                            self?.error = fallbackMsg.text
+                            return
+                        }
+                        answerSource = fallbackMsg.sourceMode
                         if answer.isEmpty { answer = fallbackMsg.text }
                         for card in fallbackCards where !proposedCards.contains(where: { $0.id == card.id }) {
                             proposedCards.append(card)
@@ -225,11 +436,20 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                 }
             }
 
+            guard !Task.isCancelled, self?.history.pending == id else { return }
+            if self?.isCloud == true, !confirmedAnswer {
+                self?.busy = false
+                self?.statusPhase = nil
+                self?.error = "没有收到完整回复。请刷新对话，如果仍没有回答，可以重试这条消息。"
+                return
+            }
             if answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 answer = await MochiReplies.answer(context)
             }
             guard !Task.isCancelled, let self, history.pending == id else { return }
-            history.messages.append(MochiMessage(kind: .answer, text: answer, unread: true))
+            let response = MochiMessage(kind: .answer, text: answer, unread: true,
+                                        cardIDs: proposedCards.map(\.id), sourceMode: answerSource, toolTrace: toolTrace)
+            history.messages.append(response)
             if !proposedCards.isEmpty {
                 for card in proposedCards {
                     if let idx = pendingCards.firstIndex(where: { $0.id == card.id }) {
@@ -241,19 +461,21 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                 }
             }
             if let userPrompt = lastUser?.text, Self.isPlateauPrompt(userPrompt) {
-                onPlateauDiscussed?(answer)
+                onPlateauDiscussed?(response.displayText)
             }
             history.pending = nil
             busy = false
             statusPhase = nil
             save()
-            onAnswer(answer)
+            onAnswer(response.displayText)
+            if isCloud { try? await syncCloud(afterQuestion: id) }
         }
     }
 
     func applyCard(_ card: AgentDecisionCard, feedback: CardFeedbackSignal = .none) {
-        guard let agent else { return }
+        guard let agent, deciding.insert(card.id).inserted else { return }
         Task { [weak self] in
+            defer { self?.deciding.remove(card.id) }
             do {
                 let outcome = try await agent.applyCard(card, feedback: feedback)
                 await MainActor.run {
@@ -271,9 +493,11 @@ struct MochiSchedule: Codable, Equatable, Sendable {
                     }
                     self.onCardApplied?(outcome)
                 }
+            } catch TrainingFailure.unavailable {
+                self?.error = "尚未核对卡片。请检查网络并刷新。"
             } catch {
                 await MainActor.run {
-                    self?.error = "计划版本已更新或卡片已过期，请让墨驰重新生成草案。"
+                    self?.error = "未能确认这张卡片。请核对本机安排，必要时重新生成。"
                     self?.pendingCards.removeAll { $0.id == card.id }
                 }
             }
@@ -285,11 +509,14 @@ struct MochiSchedule: Codable, Equatable, Sendable {
             pendingCards.removeAll { $0.id == card.id }
             return
         }
+        guard deciding.insert(card.id).inserted else { return }
         Task { [weak self] in
-            try? await agent.dismissCard(card, feedback: feedback)
+            defer { self?.deciding.remove(card.id) }
+            do { try await agent.dismissCard(card, feedback: feedback) }
+            catch { self?.error = "忽略操作未确认，请刷新。"; return }
             await MainActor.run {
                 self?.pendingCards.removeAll { $0.id == card.id }
-                self?.cardNotice = "已忽略该建议，墨驰会记住你的偏好"
+                self?.cardNotice = "已在本机忽略这条建议"
             }
         }
     }
@@ -300,6 +527,7 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     }
 
     private static func inferScene(from text: String) -> AgentScene {
+        if CloudAgentAdapter.isAnalysisOnly(text) { return .weeklyReview }
         let lowered = text.lowercased()
         if lowered.contains("平台期") || lowered.contains("掉秤") || lowered.contains("体重不动")
             || lowered.contains("复盘") || lowered.contains("总结") || lowered.contains("plateau") {
@@ -311,8 +539,8 @@ struct MochiSchedule: Codable, Equatable, Sendable {
         }
         if lowered.contains("日历") || lowered.contains("排期") || lowered.contains("排课")
             || lowered.contains("薄弱") || lowered.contains("练得少") || lowered.contains("短板")
-            || lowered.contains("计划") || lowered.contains("安排") || lowered.contains("哑铃")
-            || lowered.contains("练什么") || lowered.contains("calendar") || lowered.contains("schedule") {
+            || lowered.contains("计划") || lowered.contains("排表")
+            || lowered.contains("calendar") || lowered.contains("schedule") {
             return .planCoach
         }
         if lowered.contains("本周") {
@@ -335,12 +563,14 @@ struct MochiSchedule: Codable, Equatable, Sendable {
     }
 
     func stop() {
+        let restoreDraft = isCloud && busy
         reply?.cancel()
         if let agent {
             Task { await agent.cancelActiveTurn() }
         }
         busy = false
         statusPhase = nil
+        if restoreDraft { removePending(edit: true) }
         save()
     }
 

@@ -98,3 +98,21 @@
   - **未验证项（Windows 环境受限，需在 macOS + 配对真机补跑）**：
     - 在 macOS 运行 `xcodebuild test -project apps/lymma.xcodeproj -scheme lymma -destination <真机ID>` 实测 Swift 编译以及 `P4PersonalAgentTests`、`SportCalendarTests`、`MochiConversationTests` 全部用例与真机聊天→确认写入→健康日历即时刷新交互。
 
+
+## 2026-12-20 按对话意图触发训练草案
+
+- 训练话题只提供背景。询问原计划、描述星期与部位、讨论安排是否合理、询问动作或器械、拒绝排表、改聊别的话题都不创建日历或计划卡。信息不明确先答疑或追问。用户明确要求排训练、写进日历、修改计划或点排期快捷操作时，才允许起草。单独提到时间或器械不授权改计划。
+- 在线模型结合当前消息及已授权的最近对话判断用户要建议还是草案。可对“那就照刚才说的排吧”这类有上下文的请求提出草案，历史请求不延续到下一轮。模型可明确选择无卡，结果类型、字段和当前请求必须匹配。禁止通过非空数组推断卡片类型。只调用一次模型，不为分类再次发送问题。
+- 模型输出异常、超时或未配置时，只有本轮明确的排表指令可走规则排期。仅靠指代无法可靠恢复原请求时先澄清。没有请求时，规则不能以整理训练表为默认回答。手机独立本机场景也不得仅凭星期、肌群或“日历”字样出训练卡。保持原有动作、日期、版本及用户确认校验。
+- 对话里的卡片归属于产生它的回复，滚动、同步与后续提问后不移到最新答复下面。已存在的草案不自动应用或删除。
+- 验收只覆盖误触发、明确请求、上下文追问、异常回退和原回复下的卡片位置。真机用 iPhone 17 Pro Max 的独立合成会话，不写用户日历，不读个人对话正文。
+
+### 本轮验证结果
+
+- 仅核对现场请求的时间、场景、返回来源、失败类别和卡片数量。08:46 第一轮上游格式错误后走规则，生成 1 张待确认的日历卡。下一轮收到模型回复、0 张卡。原界面把所有待确认卡置于末尾。未读取本人提问或回答正文，不能断定第一轮实际语义。
+- 合成回归先重现“日历在哪看？”在异常回退时出七天表、“周一练胸可以吗？”在模型多给日历字段时被接受。真机旧本机路径的 `scheduleOnlyWhenRequested()` 也重现误触发。随后补测查看下周安排、否定、无关的会议、含蓄请求、历史指代和卡片类型不一致。
+- 在项目测试环境执行 `python -B -m pytest -q -p no:cacheprovider services/community/test_lan.py -k 'training_discussion or training_intent or general_text or provider_unavailable'`，7 项通过。执行 `python -B -m pytest -q -p no:cacheprovider services/inference/test_agent_p4.py -k 'calendar or multi_turn or bodyweight_plan or weak_muscle or privacy_forbidden'`，7 项通过。原本期望仅凭星期肌群描述进入草案的用例已调整。薄弱分析与提出调整分开核对，动作校验用例使用明确调整请求。
+- `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -showdestinations` 确认 iPhone 17 Pro Max（iOS 27.3）。在独立会话启用 `LYMMA_API_DEVICE_CHECK=1`、`LYMMA_LAN_MODEL_CHECK=1`、`LYMMA_INTENT_CHECK=1`。使用 `xcodebuild test-without-building` 指定 `PhoneTests/LANConnectionTests/automaticLoginAndRestore()` 和 `PhoneTests/P4PersonalAgentTests/scheduleOnlyWhenRequested()`，2 项通过。
+- 三轮合成问答均获 HTTP 200，服务端分别耗时 2222、6079、1756 ms。询问下周一练胸、周三练背是否合理没有出卡。随后要求照前文排两天，得到 1 张来源为通义千问的两天训练草案。再问日历入口没有新卡，回读后原卡仍绑定第二轮。测试已清除独立合成历史，没有确认写入。核对的是对话状态和卡片归属，未自动化点击界面。
+- 最后收紧“请问本周的训练安排是什么”和非训练会议等边界后，重跑以上两组服务端定向用例，及 `xcodebuild test -only-testing:PhoneTests/P4PersonalAgentTests/scheduleOnlyWhenRequested()` 通过。通过 `make lan-stop`、`make lan-start`、`make lan-status` 更新 Mac，未再次调用真实模型。未执行 Watch 和无关的全量回归。
+- 08:56:57，以原签名通过 `xcrun devicectl device install app` 覆盖安装普通 Debug 包，签名核验通过。启动后健康检查和历史同步均为 HTTP 200，沿用原服务配置。

@@ -132,7 +132,8 @@ class CommunityServiceP2Tests(unittest.TestCase):
         )
         p_public_retry = self.service.create_post(
             alice['id'],
-            {'operationId': 'op-001', 'title': '重复提交', 'text': '应返回原帖'},
+            {'operationId': 'op-001', 'title': '哑铃划船 4×12', 'text': '沉肩手肘向髋部拉起',
+             'visibility': 'everyone', 'circleId': 'strength', 'topics': ['划船', '力量'], 'mediaIds': ['m1', 'm2']},
         )
         self.assertEqual(p_public['id'], p_public_retry['id'])
 

@@ -48,6 +48,8 @@ actor LocalAgentStore {
         var items: [PendingCardFeedback]
     }
 
+    private let sessionOnly: Bool
+    private var sessionBoxes: [URL: Data] = [:]
     private let folder: URL
     private let accountKey: String
 
@@ -59,8 +61,10 @@ actor LocalAgentStore {
 
     init(
         folder: URL = URL.applicationSupportDirectory.appending(path: "Agent"),
-        accountKey: String = LocalAchievementStore.defaultAccountID
+        accountKey: String = LocalAchievementStore.defaultAccountID,
+        sessionOnly: Bool = false
     ) {
+        self.sessionOnly = sessionOnly
         self.folder = folder
         self.accountKey = accountKey
     }
@@ -198,6 +202,7 @@ actor LocalAgentStore {
     func upsertCard(_ card: AgentDecisionCard) throws(TrainingFailure) {
         var box = try readCardsBox()
         if let index = box.cards.firstIndex(where: { $0.id == card.id || $0.idempotencyKey == card.idempotencyKey }) {
+            guard box.cards[index].status == .pending || card.status != .pending else { return }
             box.cards[index] = card
         } else {
             box.cards.append(card)
@@ -297,11 +302,15 @@ actor LocalAgentStore {
     }
 
     private func readBox<T: Decodable>(from url: URL) throws(TrainingFailure) -> T? {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return nil
-        }
         do {
-            let data = try Data(contentsOf: url)
+            let data: Data
+            if sessionOnly && url != feedbackOutboxFile {
+                guard let stored = sessionBoxes[url] else { return nil }
+                data = stored
+            } else {
+                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+                data = try Data(contentsOf: url)
+            }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode(T.self, from: data)
@@ -312,6 +321,12 @@ actor LocalAgentStore {
 
     private func writeBox<T: Encodable>(_ value: T, to url: URL) throws(TrainingFailure) {
         do {
+            if sessionOnly && url != feedbackOutboxFile {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                sessionBoxes[url] = try encoder.encode(value)
+                return
+            }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var dirURL = folder
             var dirValues = URLResourceValues()

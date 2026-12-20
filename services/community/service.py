@@ -353,11 +353,14 @@ class CommunityService:
                     """
                 )
 
+                if 'device' not in {row[1] for row in db.execute('PRAGMA table_info(sessions)')}:
+                    db.execute('ALTER TABLE sessions ADD COLUMN device TEXT')
+
     # ------------------------------------------------------------------
     # P2-1: 邮箱认证与会话生命周期
     # ------------------------------------------------------------------
 
-    def _issue_session(self, db: sqlite3.Connection, user_row: sqlite3.Row) -> dict[str, Any]:
+    def _issue_session(self, db: sqlite3.Connection, user_row: sqlite3.Row, device=None) -> dict[str, Any]:
         now_epoch = _epoch_now()
         access_token = f'lym_at_{secrets.token_urlsafe(32)}'
         refresh_token = f'lym_rt_{secrets.token_urlsafe(36)}'
@@ -368,8 +371,8 @@ class CommunityService:
             """
             INSERT INTO sessions (
                 id, user_id, access_hash, refresh_hash,
-                access_expires_at, refresh_expires_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                access_expires_at, refresh_expires_at, created_at, device
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -379,6 +382,7 @@ class CommunityService:
                 access_exp,
                 refresh_exp,
                 _iso_now(),
+                device or session_id,
             ),
         )
         return {
@@ -460,7 +464,7 @@ class CommunityService:
         with closing(self._connect()) as db:
             row = db.execute(
                 """
-                SELECT s.id AS session_id, s.access_expires_at, s.revoked_at,
+                SELECT s.id AS session_id, COALESCE(s.device,s.id) AS device, s.access_expires_at, s.revoked_at,
                        u.id, u.email, u.display_name, u.avatar_symbol, u.deleted_at
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
@@ -478,6 +482,7 @@ class CommunityService:
                 'displayName': row['display_name'],
                 'avatarSymbol': row['avatar_symbol'],
                 'sessionId': row['session_id'],
+                'device': row['device'],
             }
 
     def refresh(self, refresh_token: str) -> dict[str, Any]:
@@ -487,9 +492,10 @@ class CommunityService:
         now_epoch = _epoch_now()
         with closing(self._connect()) as db:
             with db:
+                db.execute('BEGIN IMMEDIATE')
                 row = db.execute(
                     """
-                    SELECT s.id AS session_id, s.refresh_expires_at, s.revoked_at, u.*
+                    SELECT s.id AS session_id, COALESCE(s.device,s.id) AS device, s.refresh_expires_at, s.revoked_at, u.*
                     FROM sessions s
                     JOIN users u ON u.id = s.user_id
                     WHERE s.refresh_hash = ?
@@ -505,7 +511,7 @@ class CommunityService:
                     'UPDATE sessions SET revoked_at = ? WHERE id = ?',
                     (_iso_now(), row['session_id']),
                 )
-                return self._issue_session(db, row)
+                return self._issue_session(db, row, row['device'])
 
     def logout(self, access_token: str) -> dict[str, Any]:
         user = self.authenticate(access_token)
@@ -585,7 +591,7 @@ class CommunityService:
             )
         return {
             'id': post_id,
-            'operationId': row['operation_id'],
+            'operationId': (row['operation_id'] or '').removeprefix(row['author_id'] + ':') or None,
             'authorId': row['author_id'],
             'authorName': row['author_name'],
             'authorAvatar': row['author_avatar'],
@@ -646,6 +652,8 @@ class CommunityService:
         with closing(self._connect()) as db:
             with db:
                 if operation_id:
+                    db.execute('BEGIN IMMEDIATE')
+                    operation_id = user_id + ':' + operation_id
                     existing = db.execute(
                         """
                         SELECT p.*, u.display_name AS author_name, u.avatar_symbol AS author_avatar
@@ -659,6 +667,10 @@ class CommunityService:
                             raise ServiceError(409, 'operation_conflict', 'operationId 已被其他账号占用')
                         if existing['deleted_at'] is not None:
                             raise ServiceError(410, 'post_deleted', '该动态已删除，禁止重复复活')
+                        if (existing['title'], existing['body'], existing['visibility'], existing['circle_id'],
+                            json.loads(existing['topics_json']), json.loads(existing['media_ids_json'])) != (
+                                title, text, visibility, circle_id, clean_topics, clean_media_ids):
+                            raise ServiceError(409, 'operation_conflict', '同一编号对应的内容已变化')
                         return self._serialize_post(db, existing, user_id)
 
                 post_id = f'post_{uuid.uuid4().hex}'

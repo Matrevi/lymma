@@ -37,6 +37,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
     private let maxWristSampleAgeSeconds: TimeInterval = 1.5
     private var activeSetID: UUID?
     private var frozenDraft: SetDraft?
+    private var pendingWorkoutEnd: Date?
     private var continuation: AsyncStream<CounterState>.Continuation?
     private var cueContinuations: [UUID: AsyncStream<CoachingCue>.Continuation] = [:]
     private var overlayContinuations: [UUID: AsyncStream<PoseOverlaySnapshot2D>.Continuation] = [:]
@@ -170,15 +171,41 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
     }
 
     func finishSet() {
-        guard let continuation, frozenDraft == nil, let exerciseID = engine.exerciseID,
+        guard let continuation, frozenDraft == nil, let draft = freezeCurrentSet() else { return }
+        continuation.yield(.review(draft))
+    }
+
+    /// 从最终确认起暂停计次，不把等待手表回应时的新动作混入末组。
+    func beginWorkoutEnd(at time: Date) {
+        pendingWorkoutEnd = time
+    }
+
+    func cancelWorkoutEnd(at time: Date) {
+        guard pendingWorkoutEnd == time else { return }
+        pendingWorkoutEnd = nil
+        if frozenDraft == nil { engine.interrupt() }
+    }
+
+    /// 在同一 actor 中核对最后一帧计数，避免界面还没收到首个计次时被当成空组关闭。
+    func finishWorkout() async -> SetDraft? {
+        if let draft = frozenDraft ?? freezeCurrentSet() {
+            pendingWorkoutEnd = nil
+            return draft
+        }
+        await stopCurrentSession()
+        return nil
+    }
+
+    private func freezeCurrentSet() -> SetDraft? {
+        guard let exerciseID = engine.exerciseID,
               let definition = ExerciseCatalog.definition(for: exerciseID),
-              let setID = activeSetID, engine.completedReps > 0 else { return }
+              let setID = activeSetID, engine.completedReps > 0 else { return nil }
         emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))
         let draft = SetDraft(setID: setID, sessionID: linkedSessionID, exerciseID: exerciseID,
-                             exerciseVersion: definition.version, finishedAt: now(), detectedReps: engine.completedReps,
+                             exerciseVersion: definition.version, finishedAt: pendingWorkoutEnd ?? now(), detectedReps: engine.completedReps,
                              cameraReview: coachingPausedInSet ? nil : makeCleanCameraReview())
         frozenDraft = draft
-        continuation.yield(.review(draft))
+        return draft
     }
 
     private func makeCleanCameraReview() -> CameraSetReview? {
@@ -232,7 +259,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
             return true
 
         case .pose(let legs, let frame):
-            guard !backgrounded, frozenDraft == nil else { return true }
+            guard !backgrounded, frozenDraft == nil, pendingWorkoutEnd == nil else { return true }
             let enrichedFrame: UpperBodyPoseFrame2D
             if frame.wrist == nil, let liveWrist = freshWatchWristSample() {
                 enrichedFrame = UpperBodyPoseFrame2D(
@@ -298,7 +325,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         return PoseOverlaySnapshot2D.defaultPortraitAspectRatio
     }
 
-    private func freshWatchWristSample() -> WristPoseSample? {
+    func freshWatchWristSample() -> WristPoseSample? {
         guard let cached = latestWatchWristSample else { return nil }
         let age = now().timeIntervalSince(cached.receivedAt)
         guard age >= 0, age <= maxWristSampleAgeSeconds else {
@@ -326,6 +353,7 @@ actor VisionPhoneCounter: PhoneEnhancedCounter {
         continuation = nil
         frozenDraft = nil
         activeSetID = nil
+        pendingWorkoutEnd = nil
         backgrounded = false
         engine = AutomaticRepEngine()
         emitOverlay(.empty(imageAspectRatio: currentImageAspectRatio()))

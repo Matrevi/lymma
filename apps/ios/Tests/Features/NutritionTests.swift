@@ -5,7 +5,9 @@ import UIKit
 @Test func firstMealDistinguishesEmptyTotalsFromUnknownNutrients() {
     var diary = MealDiary()
     #expect(diary.total.kcal == 0 && diary.total.protein == 0 && diary.total.carbs == 0 && diary.total.fat == 0)
-    #expect(diary.water == 0 && diary.recommendation == nil)
+    #expect(diary.water == 0)
+    #expect(diary.recommendation?.slot == .dinner)
+    #expect(diary.entries.isEmpty && diary.plans.isEmpty)
     #expect(!diary.choices().isEmpty)
     var lunch = MealEntry(slot: .lunch)
     lunch.name = "杂粮饭"

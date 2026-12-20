@@ -1,5 +1,7 @@
 # 技术选型
 
+当前团队联测使用 [Mac 局域网后端](production/mac-lan.md)。已配置的手机在登录后自动建立账号会话，Watch 只与手机通信，外部推理分用途授权。以下通用设计及早期进度以对应版本为准。
+
 使用 Xcode 管理 iPhone 和 Apple Watch 两个 SwiftUI 目标，以[本地 Swift Package](https://developer.apple.com/documentation/xcode/organizing-your-code-with-local-packages)共享训练规则。最低系统与签名见 [Apple 平台](apple-platforms.md)，模块依赖和存储归属见[架构](architecture.md)。
 
 ## 客户端

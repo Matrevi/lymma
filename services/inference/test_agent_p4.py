@@ -32,7 +32,7 @@ from services.inference.agent_service import (
     PriorityScheduler,
 )
 from services.inference.agent_store import MAX_LEARNED_RULES, AgentStore
-from services.inference.provider import OpenAICompatibleProvider
+from services.inference.provider import OpenAICompatibleProvider, ProviderError
 
 
 def _llm_json_bytes(obj: dict[str, Any]) -> bytes:
@@ -43,6 +43,247 @@ def _llm_json_bytes(obj: dict[str, Any]) -> bytes:
 
 
 class PersonalAgentP4Tests(unittest.TestCase):
+    load_sets = dict(mat_chest=9, mat_shoulders=6, mat_back=4, mat_legs=10, mat_abs=2, mat_arms=5)
+
+    def _load_turn(self, message, *, output=None, **changes):
+        context = dict(localDate='2026-12-20', daysPerWeek=3, muscleLoadSource='reference',
+                       muscleLoadLevels={'mat_chest': 'red', 'mat_shoulders': 'orange', 'mat_back': 'yellow',
+                                         'mat_legs': 'red', 'mat_abs': 'green', 'mat_arms': 'yellow'})
+        context.update(changes)
+        def respond(_url, _headers, body, _timeout):
+            self.messages = json.loads(body)['messages']
+            if isinstance(output, ProviderError):
+                raise output
+            return 200, _llm_json_bytes(output)
+        provider = OpenAICompatibleProvider(base_url='https://example.invalid/v1',
+                                            api_key='fixture' if output else '', http_executor=respond)
+        service = PersonalAgentService(store=self.store, provider=provider, paired=True)
+        return service.handle_turn('muscles', dict(userMessage=message, clientContext=context, allowExternalModel=True),
+                                   device='isolated', idempotency_key='load-' + str(time.time_ns()))
+
+    def test_muscle_load_corrects_incompatible_model_without_moving_days(self):
+        output = dict(reply='先练胸腿', cardKind='calendar_plan', cardTitle='胸腿力量',
+                      calendarPlans=[dict(localDate='2026-12-21', title='胸腿训练', isRestDay=False,
+                                          items=[dict(exerciseId='push_up'), dict(exerciseId='bodyweight-squat')]),
+                                     dict(localDate='2026-12-22', isRestDay=True, items=[])])
+        result = self._load_turn('根据训练度帮我安排未来一周的训练计划', output=output)
+        self.assertNotIn('muscleLoadSource', self.messages[-1]['content'])
+        self.assertIn('"mat_abs": "green"', self.messages[-1]['content'])
+        card, = result['cards']
+        self.assertEqual(len(card['calendarPlans']), 7)
+        first, rest = card['calendarPlans'][1:3]
+        self.assertEqual(first['localDate'], '2026-12-21')
+        self.assertTrue(rest['isRestDay'])
+        self.assertEqual([i['exerciseId'] for i in first['items']], ['crunch'])
+        self.assertNotIn('胸腿', str(card))
+        self.assertEqual(card['status'], 'pending')
+        self.assertNotIn('参考', result['reply'])
+        self.assertNotIn('配色', str(card))
+        self.assertIn('确认', result['reply'])
+
+    def test_muscle_load_keeps_suitable_model_and_explicit_focus(self):
+        output = dict(reply='核心训练待确认', cardKind='calendar_plan', calendarPlans=[
+            dict(localDate='2026-12-21', title='核心', isRestDay=False, items=[dict(exerciseId='plank', targetSets=2)])])
+        result = self._load_turn('帮我按训练度安排明天的训练日历', output=output, muscleLoadSource='recorded')
+        self.assertEqual(result['cards'][0]['calendarPlans'][0]['items'][0]['exerciseId'], 'plank')
+        self.assertEqual(result['sourceMode'], 'cloud_personalized')
+        result = self._load_turn('帮我安排周一练胸，周三练腹')
+        days = result['cards'][0]['calendarPlans']
+        self.assertEqual([d['title'] for d in days[:2]], ['胸部训练', '核心训练'])
+        self.assertEqual([d['localDate'] for d in days[:2]], ['2026-12-21', '2026-12-23'])
+
+    def test_muscle_load_week_and_plan_honor_48h_avoid_and_equipment(self):
+        week = self._load_turn('根据训练度帮我安排未来一周的训练计划')['cards'][0]['calendarPlans']
+        self.assertEqual(len(week), 7)
+        self.assertEqual(week[0]['items'][0]['exerciseId'], 'crunch')
+        self.assertEqual({i['exerciseId'] for day in week for i in day['items']},
+                         {'crunch', 'single_arm_dumbbell_row', 'dumbbell_bicep_curl'})
+        prompt = '根据训练度帮我制定健身计划'
+        result = self._load_turn(prompt, avoidZones=['mat_back'], highLoadZones48h=['mat_abs'])
+        self.assertEqual(result['cards'][0]['operations'][0]['exerciseId'], 'dumbbell_bicep_curl')
+        result = self._load_turn(prompt, equipmentEnvironment='bodyweight')
+        self.assertEqual([op['exerciseId'] for op in result['cards'][0]['operations']], ['crunch'])
+
+    def test_muscle_load_analysis_never_schedules_or_treats_reference_as_history(self):
+        result = self._load_turn('我的肌群训练度怎么样？', output=dict(reply='你已练胸二十组'),
+                                 muscleLoadLevels={'mat_abs': 'green', 'mat_arms': 'bad', 'fake': 'red'})
+        self.assertNotIn('"fake"', self.messages[-1]['content'])
+        self.assertNotIn('"bad"', self.messages[-1]['content'])
+        self.assertNotIn('参考', result['reply'])
+        self.assertNotIn('二十组', result['reply'])
+        self.assertFalse(result['cards'])
+        recorded = self._load_turn('我的肌群训练度怎么样？', muscleLoadSource='recorded')
+        self.assertIn('腹部', recorded['reply'])
+        self.assertIn('胸部', recorded['reply'])
+        self.assertFalse(recorded['cards'])
+
+    def test_muscle_load_imported_distribution_preserves_model_coaching(self):
+        reply = '腹部只练了2组（17%），卷腹做 2 组，每组 10 次。背部（33%）可以试试哑铃划船。'
+        question = '帮我看看最近哪些肌群比较薄弱，怎么补强？'
+        result = self._load_turn(question, muscleLoadSets=self.load_sets, output=dict(reply=reply))
+        self.assertEqual(result['sourceMode'], 'cloud_personalized')
+        self.assertEqual(result['reply'], reply)
+        self.assertFalse(result['cards'])
+        prompt = self.messages[-1]['content']
+        self.assertIn('"muscleLoadSets"', prompt)
+        self.assertIn('"mat_abs": 17', prompt)
+        self.assertIn('"mat_back": 33', prompt)
+        self.assertIn('"mat_arms": 42', prompt)
+        self.assertNotIn('reference', prompt)
+        self.assertNotIn('配色', prompt)
+
+    def test_muscle_load_coaching_on_timeout_blank_or_disclaimer(self):
+        for output in [ProviderError('upstream_timeout', '合成超时', status_code=504), dict(reply=' '),
+                       dict(reply='目前显示的是参考配色，只用于安排训练顺序。还不能据此判断你实际练了哪些部位。'),
+                       dict(reply='近期没有训练记录，暂时无法判断哪些肌群较弱。')]:
+            result = self._load_turn('帮我看看最近哪些肌群比较薄弱，怎么补强？',
+                                     muscleLoadSets=self.load_sets, output=output)
+            reply = result['reply']
+            self.assertFalse(result['cards'])
+            self.assertEqual(result['sourceMode'], 'local_tier1')
+            for term in ('腹部', '17%', '卷腹', '背部', '33%', '划船', '手臂', '42%', '弯举', '组', '次'):
+                self.assertIn(term, reply)
+            self.assertLess(reply.index('腹部'), reply.index('背部'))
+            self.assertLess(reply.index('背部'), reply.index('手臂'))
+            self.assertNotRegex(reply, '参考|配色|无法判断|暂时不能|确认后')
+
+    def test_muscle_load_coaching_changes_with_sets_and_limits(self):
+        result = self._load_turn('给我一点肌群补强建议', muscleLoadSource='recorded',
+                                 muscleLoadSets=dict(self.load_sets, mat_abs=2, mat_back=1, mat_arms=0),
+                                 highLoadZones48h=['mat_abs'], avoidZones=['mat_back'])
+        self.assertFalse(result['cards'])
+        self.assertIn('手臂', result['reply'])
+        self.assertIn('0%', result['reply'])
+        self.assertIn('弯举', result['reply'])
+        self.assertNotRegex(result['reply'], '卷腹|划船')
+        result = self._load_turn('哪些部位练得不够，怎么加强？', muscleLoadSets=self.load_sets,
+                                 equipmentEnvironment='bodyweight')
+        self.assertIn('卷腹', result['reply'])
+        self.assertNotIn('哑铃', result['reply'])
+        result = self._load_turn('我的弱项怎么补？', muscleLoadSets={k: 12 for k in self.load_sets})
+        self.assertNotRegex(result['reply'], '卷腹|划船|弯举')
+        self.assertIn('休息', result['reply'])
+        result = self._load_turn('请为薄弱肌群制定补强训练计划', muscleLoadSets=self.load_sets)
+        card, = result['cards']
+        self.assertEqual(card['operations'][0]['exerciseId'], 'crunch')
+        self.assertNotRegex(str(card), '参考|配色')
+
+    def test_muscle_load_missing_or_invalid_does_not_invent_values(self):
+        result = self._load_turn('哪些肌群是短板？', muscleLoadSource=None, muscleLoadLevels=None)
+        self.assertNotIn('%', result['reply'])
+        self.assertFalse(result['cards'])
+        result = self._load_turn('帮我看看薄弱部位', muscleLoadLevels={}, output=dict(reply='分析结果'),
+                                 muscleLoadSets=dict(mat_chest=True, mat_back=-3, mat_legs='6', fake=7, mat_abs=2))
+        self.assertIn('"muscleLoadSets": {"mat_abs": 2}', self.messages[-1]['content'])
+        self.assertNotIn('"fake"', self.messages[-1]['content'])
+        self.assertEqual(result['reply'], '分析结果')
+
+    def test_plateau_quick_question_preserves_model_or_uses_trend_without_cards(self):
+        question = '帮我分析最近的减脂趋势，有没有进入平台期？'
+        context = dict(plateauStatus='suspected_plateau', calorieBalanceBand='near_maintenance',
+                       safeCandidateRecipeIDs=['bf_03_chicken_pumpkin_millet', 'lu_01_chicken_rice_broccoli',
+                                               'dn_03_steamed_chicken_yam_bokchoy'])
+        answer = '近两周趋势趋平，有平台期迹象。这周先把饮料和酱料也记上，再看周均值。'
+        model = self._load_turn(question, output=dict(reply=answer, cardKind='meal_plan'), **context)
+        self.assertEqual(model['reply'], answer)
+        self.assertEqual(model['sourceMode'], 'cloud_personalized')
+        self.assertFalse(model['cards'])
+        self.assertIn('"plateauStatus": "suspected_plateau"', self.messages[-1]['content'])
+        self.assertIn('"calorieBalanceBand": "near_maintenance"', self.messages[-1]['content'])
+        for output in [None, dict(reply=' '), dict(reply='这是演示数据，无法据此判断你的实际情况。'),
+                       dict(reply='我没有体重数据，请上传你的真实体重曲线。'),
+                       ProviderError('upstream_timeout', '合成超时', status_code=504)]:
+            result = self._load_turn(question, output=output, **context)
+            self.assertFalse(result['cards'])
+            self.assertEqual(result['sourceMode'], 'local_tier1')
+            self.assertIn('平台期', result['reply'])
+            self.assertIn('接近', result['reply'])
+            self.assertIn('均值', result['reply'])
+            self.assertNotRegex(result['reply'], '演示|参考|脱敏|无法|三餐|卡片|大卡|诊断')
+        dinner = self._load_turn('平台期帮我定制今天的一日三餐', **context)
+        self.assertEqual([c['kind'] for c in dinner['cards']], ['meal_plan'])
+
+    def test_plateau_bands_and_unrelated_questions(self):
+        for status, band, expected in [
+            ('progressing', 'deficit', '下降'), ('rebounding', 'surplus', '波动'),
+            ('insufficient_data', 'unknown', '记录'), ('suspected_plateau', 'unknown', '平台期'),
+            ('suspected_plateau', 'surplus', '高于'), ('suspected_plateau', 'deficit', '低于')
+        ]:
+            result = self._load_turn('看看最近减脂趋势', plateauStatus=status, calorieBalanceBand=band)
+            self.assertIn(expected, result['reply'])
+            self.assertFalse(result['cards'])
+            if band == 'unknown':
+                self.assertNotRegex(result['reply'], '缺口|高于|低于|维持热量')
+        self.assertNotIn('体重', self._load_turn('我的界面卡住了', plateauStatus='suspected_plateau')['reply'])
+        result = self._load_turn('平台期三餐怎么吃比较好？', plateauStatus='suspected_plateau')
+        self.assertIn('平台期', result['reply'])
+        self.assertFalse(result['cards'])
+        self._load_turn('帮我分析减脂趋势', output=dict(reply='先看周均变化。'),
+                        plateauStatus='wrong-value', calorieBalanceBand=['surplus'])
+        self.assertNotIn('wrong-value', self.messages[-1]['content'])
+        self.assertIn('"calorieBalanceBand": "unknown"', self.messages[-1]['content'])
+
+    def test_muscle_load_avoids_negated_focus_and_preserves_combinations(self):
+        output = dict(reply='先练胸', cardKind='calendar_plan', calendarPlans=[
+            dict(localDate='2026-12-21', title='胸部', items=[
+                dict(exerciseId='push_up'), dict(exerciseId='plank', targetSets=2),
+                dict(exerciseId='single_arm_dumbbell_row', targetSets=4)]),
+            dict(localDate='2026-12-22', isRestDay=True)])
+        result = self._load_turn('胸部是红色，避开胸部按训练度安排下周全身训练和休息日', output=output)
+        days = result['cards'][0]['calendarPlans']
+        self.assertEqual([d['localDate'] for d in days], [f'2026-12-{n}' for n in range(21, 28)])
+        self.assertTrue(days[1]['isRestDay'])
+        self.assertEqual([(i['exerciseId'], i['targetSets']) for i in days[0]['items']],
+                         [('plank', 2), ('single_arm_dumbbell_row', 4)])
+        self.assertIn('先练腹部', result['reply'])
+        self.assertNotIn('push_up', str(days))
+        self.assertGreater(len(set(d['items'][0]['exerciseId'] for d in days if d['items'])), 1)
+
+    def test_muscle_load_preserves_weekdays_and_non_add_operations(self):
+        output = dict(reply='练胸', cardKind='plan_diff', operations=[
+            dict(weekday=1, op='add', exerciseId='push_up'),
+            dict(weekday=3, op='add', exerciseId='single_arm_dumbbell_row', targetSets=4),
+            dict(weekday=3, op='add', exerciseId='dumbbell_bicep_curl'),
+            dict(weekday=4, op='remove', exerciseId='bodyweight-squat')])
+        result = self._load_turn('根据训练度帮我制定健身计划', output=output)
+        ops = result['cards'][0]['operations']
+        self.assertEqual([(op['weekday'], op['exerciseId']) for op in ops], [
+            (1, 'crunch'), (3, 'single_arm_dumbbell_row'), (3, 'dumbbell_bicep_curl'), (4, 'bodyweight-squat')])
+        self.assertEqual(ops[1]['targetSets'], 4)
+        self.assertEqual(ops[3]['op'], 'remove')
+
+    def test_muscle_load_fallback_respects_specific_date_and_exclusions(self):
+        output = dict(reply='缺一份计划', cardKind='none')
+        result = self._load_turn('按训练度帮我安排明天练腹', output=output)
+        tomorrow, = result['cards'][0]['calendarPlans']
+        self.assertEqual(tomorrow['localDate'], '2026-12-21')
+        self.assertEqual(tomorrow['items'][0]['exerciseId'], 'crunch')
+        result = self._load_turn('帮我安排明天练腹', avoidZones=['mat_abs'])
+        self.assertFalse(result['cards'])
+        self.assertIn('回避', result['reply'])
+        result = self._load_turn('帮我调整训练计划', output=output)
+        self.assertFalse(result['cards'])
+        result = self._load_turn('帮我安排一周健身计划可以吗？', output=dict(reply='先确认你的时间', cardKind='none'))
+        self.assertFalse(result['cards'])
+        self.assertEqual(result['reply'], '先确认你的时间')
+
+    def test_muscle_load_week_rest_balance_and_reference_is_not_measured(self):
+        for rest in (True, False):
+            output = dict(reply='一周待确认', cardKind='calendar_plan', calendarPlans=[
+                dict(localDate=f'2026-12-{d}', isRestDay=rest, items=[dict(exerciseId='crunch')])
+                for d in range(20, 27)])
+            result = self._load_turn('根据训练度帮我安排未来一周的训练计划', output=output)
+            days = result['cards'][0]['calendarPlans']
+            self.assertEqual(len(days), 7)
+            self.assertTrue(any(d['isRestDay'] for d in days))
+            self.assertTrue(any(d['items'] for d in days))
+        output = dict(reply='近七天你已经练了二十组', cardKind='plan_diff',
+                      operations=[dict(op='add', exerciseId='crunch', reason='你已经练了二十组胸')])
+        result = self._load_turn('根据训练度帮我制定健身计划', output=output)
+        self.assertNotIn('参考', result['reply'])
+        self.assertNotIn('二十组', str(result['cards']))
+        self.assertNotIn('二十组', result['reply'])
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.db_path = Path(self._tmp.name) / 'agent.sqlite'
@@ -52,6 +293,32 @@ class PersonalAgentP4Tests(unittest.TestCase):
     def tearDown(self) -> None:
         self.store.close()
         self._tmp.cleanup()
+
+    def test_swift_uuid_feedback(self):
+        result = self.service.handle_turn("qa-a", {
+            "scene": "plan_coach", "userMessage": "帮我把本周训练排进健康日历",
+            "clientContext": {"localDate": "2026-12-20", "daysPerWeek": 4},
+        }, idempotency_key="turn-cal")
+        card = result["cards"][0]["cardId"]
+        body = {"decision": "rejected", "feedbackSignal": "none"}
+        first = self.service.decide_card("qa-a", card.upper(), body, idempotency_key="d1")
+        replay = self.service.decide_card("qa-a", card, body, idempotency_key="d1")
+        self.assertEqual(first, replay)
+        self.assertEqual(first["cardId"], card)
+
+    def test_turn_identity_and_receipts(self):
+        prompt = {"userMessage": "帮我把本周训练排进健康日历"}
+        for user in ["qa-a", "qa-b"]:
+            turn = self.service.handle_turn(user, prompt, idempotency_key="same")
+            card = turn["cards"][0]["cardId"]
+            self.service.decide_card(user, card, {"decision": "rejected"}, idempotency_key="decision")
+            with self.assertRaises(AgentProblem) as conflict:
+                self.service.decide_card(user, card, {"decision": "applied"}, idempotency_key="decision")
+            self.assertEqual(conflict.exception.status, 409)
+            with self.assertRaises(AgentProblem):
+                self.service.handle_turn(user, {"userMessage": "另一个问题"}, idempotency_key="same")
+        for user in ["qa-a", "qa-b"]:
+            self.assertEqual(self.store.get_card_decision_receipt(user, "decision")["status"], "rejected")
 
     def test_sqlite_wal_mode_and_fts5_zero_vector_rrf_recall_with_isolation(self) -> None:
         conn = sqlite3.connect(self.db_path)
@@ -195,7 +462,7 @@ class PersonalAgentP4Tests(unittest.TestCase):
             http_executor=fake_http,
         )
         svc = PersonalAgentService(store=self.store, provider=provider, daily_cap=50)
-        res = svc.handle_turn('sub_u2', {'scene': 'plan_coach', 'userMessage': '肩膀有点酸怎么调计划'}, idempotency_key='med-1')
+        res = svc.handle_turn('sub_u2', {'scene': 'plan_coach', 'userMessage': '肩膀有点酸，请帮我调整训练计划'}, idempotency_key='med-1')
 
         # 验证静态 System Prompt 不含任何动态用户数据，利于 Prompt Cache 命中
         self.assertEqual(captured_messages[0][0]['role'], 'system')
@@ -651,8 +918,7 @@ class PersonalAgentP4Tests(unittest.TestCase):
             idempotency_key='fb-plateau-1',
         )
         self.assertIn('平台期', r_plateau['reply'])
-        self.assertEqual(len(r_plateau['cards']), 1)
-        self.assertEqual(r_plateau['cards'][0]['kind'], 'meal_plan')
+        self.assertEqual(r_plateau['cards'], [])
 
         # 3. 薄弱肌群分析与补强草案兜底
         r_weak = self.service.handle_turn(
@@ -671,6 +937,13 @@ class PersonalAgentP4Tests(unittest.TestCase):
         )
         self.assertIn('腿部', r_weak['reply'])
         self.assertIn('背部', r_weak['reply'])
+        self.assertEqual(r_weak['cards'], [])
+        r_weak = self.service.handle_turn(
+            'sub_fb_insights',
+            {'scene': 'plan_coach', 'userMessage': '请为薄弱肌群制定补强训练计划',
+             'clientContext': {'undertrainedZones': ['mat_legs', 'mat_back']}},
+            idempotency_key='fb-weak-2',
+        )
         self.assertEqual(len(r_weak['cards']), 1)
         op_ids = [o['exerciseId'] for o in r_weak['cards'][0]['operations']]
         self.assertIn('bodyweight-squat', op_ids)

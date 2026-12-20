@@ -17,7 +17,10 @@ struct HydrationPlanEditor: View {
         }
     }
 
-    init(plan: HydrationPlan) {
+    let today: Date
+
+    init(plan: HydrationPlan, today: Date = .now) {
+        self.today = today
         _goal = State(initialValue: String(plan.goal))
         _times = State(initialValue: plan.minutes.map { Reminder(minute: $0) })
     }
@@ -36,10 +39,13 @@ struct HydrationPlanEditor: View {
     }
 
     var body: some View {
+        let amount = session.food.hydration.reading(on: today, endingAt: today)
         Form {
             Section {
                 HStack(spacing: 12) {
-                    if let draft { WaterGlass(amount: session.food.water, plan: draft) }
+                    if let draft {
+                        WaterGlass(amount: amount ?? 0, plan: draft, showsLevel: amount != nil)
+                    }
                     Text("每日目标")
                     TextField("毫升", text: $goal)
                         .keyboardType(.numberPad).monospacedDigit().multilineTextAlignment(.trailing)
@@ -47,6 +53,8 @@ struct HydrationPlanEditor: View {
                     Text("mL").foregroundStyle(Palette.muted)
                 }
                 if draft == nil { Text("请输入 1 到 99999 的整数").foregroundStyle(.red) }
+                LabeledContent("今日已喝", value: amount.map { "\($0) mL" } ?? "—")
+                    .monospacedDigit().accessibilityIdentifier("waterToday")
             }
             Section {
                 ForEach($times) { $time in

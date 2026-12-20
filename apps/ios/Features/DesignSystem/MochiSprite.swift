@@ -96,7 +96,8 @@ final class MochiSprite {
             started = now
             expression = nil
             if reduced { frame = .wave }
-            if voiceOver { UIAccessibility.post(notification: .announcement, argument: MochiSpeech.line) }
+            if voiceOver { UIAccessibility.post(notification: .announcement, argument: speech.announce()) }
+            else { speech.prepare() }
         case .settle: settle()
         default: break
         }

@@ -1,8 +1,6 @@
 # 私有训练摘要备份协议 v1
 
-[原生合成回放](../../docs/production/native-training-gateway.md)使用 Lymma 独立测试身份和 AtomHouse 专用存储。仅合成样本，普通训练不会自动上传。下文既有接口与网页路径按各版本保留。
-
-> 真实个人记录仍关闭。已增加[合成训练演练](../../docs/production/training-rollout.md)，在 AtomHouse 预发布使用独立 POST 函数验证条件写入、删除世代与恢复。以下章节定义正式接口目标。
+[Mac 合成回放](../../docs/production/mac-lan.md)只接受已配对成员确认的固定演练包。真实个人记录备份仍关闭。以下章节定义正式接口目标。
 
 换机后，用户可以按自己的选择取回已确认的训练组。记录先保存在手机，手表不直接访问备份服务。托管成本与 Apple 开发者账号分开评估。
 
@@ -54,7 +52,7 @@
 
 ## 实施约束与测试
 
-运行 make -C services/sync test-ci，在内存中验证同一份 AtomHouse 预发布函数的恢复、按人隔离、降级、删除及冲突。需要支持 node:test 与 JUnit 的 Node。此项不连接云端，不能替代生产异地灾备演练。HTTPS 与云端验证见[全量检查表](../../docs/production/app-backends.md)。
+运行 `make -C services/sync test-ci`，使用 Python 合成数据验证恢复、按人隔离、降级、删除及冲突并生成 JUnit。实际 HTTPS 回放另用 `make lan-smoke` 和配对真机核对。
 
 - 用独立 HTTPS 服务、成熟的账户服务和关系数据库。服务端从认证会话获取用户，逐条校验所有权。不接受正文指定的账户。令牌放设备 Keychain，服务端管理密钥不进仓库和应用包。数据库、日志和备份分开管理，传输与存储加密，业务日志不记录请求正文。
 - 仅在授权仍有效时上传。暂时性网络错误、限流、服务端失败采用有上限的指数退避与抖动，尊重 Retry-After。401 暂停并要求重新登录，校验或版本冲突停止重试。设备删除优先于积压的同 ID 上传。

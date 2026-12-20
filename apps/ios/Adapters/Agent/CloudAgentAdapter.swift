@@ -8,6 +8,7 @@ struct AgentRemoteTurnResponse: Sendable, Equatable {
     let reply: String
     let sourceMode: AgentSourceMode
     let cards: [AgentDecisionCard]
+    var toolTrace: AgentToolTrace?
 }
 
 /// 云端主动关怀评估响应载荷。
@@ -31,6 +32,8 @@ protocol AgentRemoteTransport: Sendable {
     ) async throws -> AgentRemoteTurnResponse
 
     func cancelRun(runID: String) async
+    func cancelTurn(key: String) async
+    func validatePending(_ card: AgentDecisionCard) async throws
 
     func decideCard(
         cardID: UUID,
@@ -42,6 +45,11 @@ protocol AgentRemoteTransport: Sendable {
     func evaluateProactive(trigger: ProactiveTrigger) async throws -> AgentRemoteProactiveResponse
     func fetchMemory() async throws -> AgentMemorySnapshot
     func deleteMemory(targetType: String?, targetID: String?, clearAll: Bool) async throws
+}
+
+extension AgentRemoteTransport {
+    func cancelTurn(key: String) async {}
+    func validatePending(_ card: AgentDecisionCard) async throws { throw TrainingFailure.unavailable }
 }
 
 /// 默认离线传输：立即抛离线错误，触发 `CloudAgentAdapter` 自动无缝切回本机 Tier-1 规则引擎。
@@ -99,14 +107,17 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
     let accountKey: String
     let tokenProvider: BearerTokenProvider?
     let session: URLSession
+    let allowExternalModel: Bool
 
     init(
         baseURL: URL,
         clientID: String = "lymma-ios",
         accountKey: String = LocalAchievementStore.defaultAccountID,
         tokenProvider: BearerTokenProvider? = nil,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        allowExternalModel: Bool = false
     ) {
+        self.allowExternalModel = allowExternalModel
         self.baseURL = baseURL
         self.clientID = clientID
         self.accountKey = accountKey
@@ -157,6 +168,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         timeoutSeconds: TimeInterval
     ) async throws -> AgentRemoteTurnResponse {
         struct WireCard: Decodable {
+            let status: String?
             let cardId: String
             let runId: String?
             let kind: String
@@ -175,6 +187,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         }
         struct WireRun: Decodable {
             let runId: String
+            let toolTrace: AgentToolTrace?
         }
         struct WireResp: Decodable {
             let run: WireRun
@@ -190,6 +203,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             "userMessage": userMessage,
             "inputKind": inputKind.rawValue,
             "clientContext": contextDict,
+            "allowExternalModel": allowExternalModel,
             "timeBudgetMs": Int((timeoutSeconds * 1000).rounded())
         ]
         if let sessionID {
@@ -204,9 +218,14 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             timeout: timeoutSeconds
         )
 
+        guard let source = AgentSourceMode(rawValue: wire.sourceMode), !wire.reply.isEmpty else {
+            throw TransportError.unavailable
+        }
         let iso = ISO8601DateFormatter()
         let cards: [AgentDecisionCard] = (wire.cards ?? []).compactMap { wc in
-            guard let uuid = UUID(uuidString: wc.cardId),
+            guard wc.status == "pending", wc.runId == wire.run.runId,
+                  let expiry = wc.expiresAt.flatMap({ iso.date(from: $0) }), expiry > .now,
+                  let uuid = UUID(uuidString: wc.cardId),
                   let kind = DecisionCardKind(rawValue: wc.kind), kind != .retiredCartEdit else { return nil }
             let ops = Self.mapWireOperations(wc.operations ?? [])
             let calendarPlans = Self.mapWireCalendarPlans(wc.calendarPlans ?? [])
@@ -222,7 +241,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
                 accountKey: accountKey,
                 runID: wc.runId,
                 kind: kind,
-                sourceMode: AgentSourceMode(rawValue: wc.sourceMode ?? "") ?? .cloudPersonalized,
+                sourceMode: source,
                 title: wc.title,
                 rationale: wc.rationale,
                 actionLabel: wc.actionLabel ?? fallbackActionLabel,
@@ -233,7 +252,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
                 calendarPlans: calendarPlans,
                 mealPlans: mealPlans,
                 mealSwap: mealSwap,
-                expiresAt: wc.expiresAt.flatMap { iso.date(from: $0) }
+                expiresAt: expiry
             )
         }
 
@@ -241,9 +260,35 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
             runID: wire.run.runId,
             sessionID: wire.sessionId,
             reply: wire.reply,
-            sourceMode: AgentSourceMode(rawValue: wire.sourceMode) ?? .cloudPersonalized,
-            cards: cards
+            sourceMode: source,
+            cards: cards,
+            toolTrace: wire.run.toolTrace
         )
+    }
+
+    func validatePending(_ card: AgentDecisionCard) async throws {
+        struct Wire: Decodable {
+            struct State: Decodable {
+                let cardId: UUID
+                let status: String
+                let runId: String
+            }
+            let cards: [State]
+        }
+        guard let runID = card.runID else { throw TrainingFailure.staleRevision }
+        let check: Wire = try await requestJSON(
+            method: "GET",
+            path: "v1/agent/runs/\(runID)",
+            body: nil, idempotencyKey: nil, timeout: 4.5
+        )
+        guard check.cards.contains(where: { $0.cardId == card.id && $0.runId == runID && $0.status == "pending" }) else {
+            throw TrainingFailure.staleRevision
+        }
+    }
+
+    func cancelTurn(key: String) async {
+        _ = try? await requestRaw(method: "POST", path: "v1/agent/turns/cancel",
+                                  body: [:], idempotencyKey: key, timeout: 2)
     }
 
     func cancelRun(runID: String) async {
@@ -269,7 +314,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         ]
         _ = try await requestRaw(
             method: "POST",
-            path: "v1/agent/cards/\(cardID.uuidString)/decide",
+            path: "v1/agent/cards/\(cardID.uuidString.lowercased())/decide",
             body: body,
             idempotencyKey: idempotencyKey,
             timeout: Self.defaultTimeout
@@ -496,14 +541,11 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue(clientID, forHTTPHeaderField: "X-Lymma-Client-Id")
-        req.setValue(accountKey, forHTTPHeaderField: "X-Lymma-Subject-Id")
         if let idempotencyKey {
             req.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
         }
-        if let token = await tokenProvider?(), !token.isEmpty {
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
+        guard let token = await tokenProvider?(), !token.isEmpty else { throw TransportError.unavailable }
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
@@ -511,6 +553,7 @@ struct URLSessionAgentTransport: AgentRemoteTransport {
         guard let http = response as? HTTPURLResponse else {
             throw TransportError.unavailable
         }
+        if http.statusCode == 404 { throw TrainingFailure.staleRevision }
         if http.statusCode == 429 { throw TransportError.quotaExceeded }
         if http.statusCode == 409 { throw TransportError.conflict }
         guard (200...299).contains(http.statusCode) else {
@@ -537,12 +580,13 @@ actor CloudAgentAdapter: PhonePersonalAgent {
     private let planStore: any PhonePlanStore
     private let nutritionStore: any PhoneNutritionStore
     private let transport: any AgentRemoteTransport
+    private let requiresCloud: Bool
     private let timeoutSeconds: TimeInterval
     private let now: @Sendable () -> Date
 
     private var turnGeneration: UInt64 = 0
     private var activeTask: Task<Void, Never>?
-    private var activeRemoteRunID: String?
+    private var pendingRemoteKey: String?
 
     init(
         accountKey: String = LocalAchievementStore.defaultAccountID,
@@ -553,6 +597,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         store: LocalAgentStore,
         transport: any AgentRemoteTransport = OfflineAgentTransport(),
         timeoutSeconds: TimeInterval = CloudAgentAdapter.defaultTimeoutSeconds,
+        requiresCloud: Bool = false,
         now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.accountKey = accountKey
@@ -574,6 +619,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             now: now
         )
         self.transport = transport
+        self.requiresCloud = requiresCloud
         self.timeoutSeconds = max(0.2, timeoutSeconds)
         self.now = now
     }
@@ -667,9 +713,9 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         turnGeneration &+= 1
         activeTask?.cancel()
         activeTask = nil
-        if let runID = activeRemoteRunID {
-            activeRemoteRunID = nil
-            await transport.cancelRun(runID: runID)
+        if let key = pendingRemoteKey {
+            pendingRemoteKey = nil
+            await transport.cancelTurn(key: key)
         }
     }
 
@@ -738,6 +784,11 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         _ card: AgentDecisionCard,
         feedback: CardFeedbackSignal = .none
     ) async throws(TrainingFailure) -> DecisionCardApplyOutcome {
+        if requiresCloud {
+            do { try await transport.validatePending(card) }
+            catch let failure as TrainingFailure { throw failure }
+            catch { throw .unavailable }
+        }
         let outcome = try await executor.apply(card, feedback: feedback)
         _ = await flushPendingFeedback()
         return outcome
@@ -767,6 +818,8 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                 )
                 try? await store.removeFeedback(id: item.id)
                 flushed += 1
+            } catch TrainingFailure.staleRevision {
+                try? await store.removeFeedback(id: item.id)
             } catch {
                 // 离线保留在 feedback_outbox.json，待下次网络恢复重放
                 continue
@@ -782,6 +835,7 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             try? await store.saveLearnedRulesMirror(remote.learnedRules)
             return remote
         }
+        if requiresCloud { throw .unavailable }
         let localRules = try await store.learnedRulesMirror()
         return AgentMemorySnapshot(
             profileRevision: 0,
@@ -856,6 +910,8 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         continuation.yield(.phase(code: "reasoning"))
 
         let existingSessionID = try? await store.sessionID()
+        guard generation == turnGeneration, !Task.isCancelled else { return }
+        if requiresCloud { pendingRemoteKey = idempotencyKey }
         let timeoutNs = UInt64(timeoutSeconds * 1_000_000_000)
 
         let remoteResult: AgentRemoteTurnResponse? = await withTaskGroup(of: AgentRemoteTurnResponse?.self) { group in
@@ -883,12 +939,15 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         guard generation == turnGeneration, !Task.isCancelled else { return }
 
         if let remote = remoteResult {
-            activeRemoteRunID = nil
+            pendingRemoteKey = nil
             try? await store.saveSessionID(remote.sessionID)
-            continuation.yield(.phase(code: "validating_card"))
-
             var persistedCards: [AgentDecisionCard] = []
-            for card in remote.cards {
+            // 旧服务可能对分析问题一并下发草案，咨询时不落盘、不恢复。
+            let analysisOnly = Self.isAnalysisOnly(prompt)
+            if !analysisOnly && !remote.cards.isEmpty {
+                continuation.yield(.phase(code: "validating_card"))
+            }
+            for card in remote.cards where !analysisOnly {
                 // 端侧二次校验动作库，屏蔽越界卡片
                 guard card.kind != .retiredCartEdit else { continue }
                 if card.kind == .planDiff || card.kind == .deloadSuggestion {
@@ -910,7 +969,8 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                             && draft.servings >= 0.5 && draft.servings <= 5.0
                     }) else { continue }
                 }
-                try? await store.upsertCard(card)
+                guard (try? await store.upsertCard(card)) != nil,
+                      (try? await store.pendingCards().contains(where: { $0.id == card.id })) == true else { continue }
                 persistedCards.append(card)
                 continuation.yield(.cardProposed(card))
             }
@@ -923,12 +983,21 @@ actor CloudAgentAdapter: PhonePersonalAgent {
                 text: remote.reply,
                 status: .delivered,
                 sourceMode: remote.sourceMode,
+                toolTrace: remote.toolTrace,
                 cardIDs: persistedCards.map(\.id),
                 createdAt: now(),
                 isRead: false
             )
             let savedMsg = (try? await store.appendMessage(replyMsg)) ?? replyMsg
             continuation.yield(.completed(mode: remote.sourceMode, message: savedMsg))
+            return
+        }
+
+        if requiresCloud {
+            pendingRemoteKey = nil
+            let failure = AgentSessionMessage(role: .assistant, scene: scene,
+                text: "未收到服务回执。请先刷新核对，避免重复发送。", status: .failed)
+            continuation.yield(.degraded(reason: "cloud_unconfirmed", fallbackMessage: failure, fallbackCards: []))
             return
         }
 
@@ -969,57 +1038,60 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         if Self.wantsPlateauAnalysis(prompt) {
             let status = FatLossPlateauStatus(rawValue: context.plateauStatus) ?? .insufficientData
             let band = CalorieBalanceBand(rawValue: context.calorieBalanceBand) ?? .unknown
-            let mealCard = await buildOfflineMealPlanCard(
-                localDate: context.localDate,
-                goal: .fatLoss,
-                context: context,
-                idempotencyKey: idempotencyKey,
-                expiry: expiry
-            )
             let reply: String
             switch status {
             case .suspectedPlateau:
-                let bandTip = (band == .nearMaintenance || band == .surplus)
-                    ? "近期摄入接近维持热量，建议核对烹调用油与主食份量微调约 150–250 大卡。"
-                    : "当前已维持温和缺口，建议每天增加 2000 步日常非运动消耗并调整力量动作刺激。"
-                reply = "本机近 28 天体征分析显示你疑似进入减脂平台期。\(bandTip) 已为你备好高蛋白低脂三餐草案，确认后即可同步到一周排餐。"
+                let tip: String = switch band {
+                case .nearMaintenance, .surplus: "先核对最近一周的份量、饮料和烹调用油。"
+                case .deficit: "先保持目前的饮食节奏，回看近期活动量和睡眠有没有变化。"
+                case .unknown: "先记一周的饮食和活动量，看看与之前有哪些变化。"
+                }
+                reply = "最近体重或体脂变化很小，可能进入减脂平台期。\n\n\(tip) 在相近时间称重，比较前后两周的平均值，再决定是否要调整。"
             case .progressing:
-                reply = "本机趋势显示你近两周仍在稳步推进，尚未陷入平台期，保持高蛋白饮食与规律力量训练即可。"
+                reply = "体重或体脂仍在下降，暂时没有平台期的迹象。保持现有节奏，每周看一次平均值。"
             case .rebounding:
-                reply = "近期体征均值略有回升波动，常见于高盐外食储水或隐形热量。建议连续 7 天清晰记餐并优先采用高蛋白简洁三餐。"
+                reply = "近期体重或体脂均值有所回升。先看看称重时间和饮食变化，再比较下一周的平均值。"
             case .insufficientData:
-                reply = "近 28 天体重/体脂记录还不足以判断是否进入平台期（建议至少记录 4 天以上晨重）。先稳住高蛋白三餐与每周训练频率。"
+                reply = "目前还无法判断是否进入平台期。可以在相近时间记录晨重或体脂，持续两周再看。"
             }
-            return (reply, mealCard.map { [$0] } ?? [])
+            guard Self.requestsMealDraft(prompt),
+                  let card = await buildOfflineMealPlanCard(localDate: context.localDate, goal: .fatLoss,
+                                                            context: context, idempotencyKey: idempotencyKey,
+                                                            expiry: expiry) else { return (reply, []) }
+            return (reply + "\n\n今天的餐单已拟好，确认后再加入排餐。", [card])
         }
 
         if Self.wantsWeakMuscleAnalysis(prompt) {
-            let weakZones = context.undertrainedZones.compactMap(AvatarMuscleZone.init(rawValue:))
-            if !weakZones.isEmpty {
-                let labels = weakZones.prefix(3).map(MuscleZoneSetCount.label(for:)).joined(separator: "、")
-                let ops = weakZones.prefix(2).compactMap(Self.suggestedOperation(forWeakZone:))
-                var weakCards: [AgentDecisionCard] = []
-                if !ops.isEmpty {
-                    weakCards.append(
-                        AgentDecisionCard(
-                            accountKey: accountKey,
-                            kind: .planDiff,
-                            sourceMode: .localTier1,
-                            title: "薄弱肌群补强草案（\(labels)）",
-                            rationale: "根据近 30 天各部位累计组数分布，为练得最少的「\(labels)」补充针对性动作。",
-                            actionLabel: "确认加入周计划",
-                            idempotencyKey: "tier1:\(idempotencyKey):weak",
-                            expectedPlanRevision: context.weeklyPlanRevision,
-                            operations: ops,
-                            createdAt: now(),
-                            expiresAt: expiry
-                        )
-                    )
-                }
-                return ("根据近 30 天肌群组数分布，你目前相对薄弱的部位是「\(labels)」。点击下方卡片可直接把补强动作加入周计划。", weakCards)
+            let zones = Self.weakZones(counts: context.muscleLoadSets,
+                                       excluding: Set(context.avoidZones + context.highLoadZones48h),
+                                       legacy: context.undertrainedZones)
+            guard !zones.isEmpty else {
+                return ("当前没有需要优先补强的部位。可以继续观察各部位的组数变化。", [])
             }
-            return ("近 30 天各主要肌群分布整体均衡，或有效训练组数仍在积累中，继续保持推、拉、腿均衡安排即可。", [])
+            let names = zones.map { zone in
+                let title = FitnessReport.Region.title(for: zone)
+                guard let count = context.muscleLoadSets?[zone.rawValue] else { return title }
+                let percent = (min(12, count) * 100 + 6) / 12
+                return "\(title) \(count) 组（\(percent)%）"
+            }
+            let ops = zones.map(Self.suggestedOperation(forWeakZone:))
+            let actions = ops.compactMap { op -> String? in
+                guard case .add(_, let item) = op else { return nil }
+                return ExerciseCatalog.definition(for: item.exerciseID)?.displayName
+            }
+            let reply = "练得相对少的部位依次是" + names.joined(separator: "、") + "。\n\n"
+                + "可以按顺序练" + actions.joined(separator: "、") + "，各做 2 组，每组 10 次，单侧动作每侧 10 次。"
+            guard Self.requestsStrengthPlan(prompt), !ops.isEmpty else { return (reply, []) }
+            let card = AgentDecisionCard(
+                accountKey: accountKey, kind: .planDiff, sourceMode: .localTier1,
+                title: "薄弱肌群补强计划",
+                rationale: names.joined(separator: "、") + "，优先补上这些部位的训练。",
+                actionLabel: "确认加入周计划", idempotencyKey: "tier1:\(idempotencyKey):weak",
+                expectedPlanRevision: context.weeklyPlanRevision, operations: ops, createdAt: now(), expiresAt: expiry
+            )
+            return (reply + "\n\n确认后再加入周计划。", [card])
         }
+        let requested = Self.requestsTrainingChange(prompt)
 
         if scene == .nutrition || Self.wantsMealPlan(prompt) {
             let goal: FitnessGoal = prompt.contains("减脂") ? .fatLoss : (prompt.contains("增肌") ? .muscleGain : context.goal)
@@ -1035,6 +1107,9 @@ actor CloudAgentAdapter: PhonePersonalAgent {
             return ("当前饮食筛选条件较严格，暂未找到同时匹配的安全菜谱。可在「饮食筛选」调整后再让我排餐。", [])
         }
 
+        guard requested else {
+            return ("本机暂时无法回答这个问题，请稍后再试。", [])
+        }
         let weekdayMap = Self.parseWeekdayMuscleSchedule(from: prompt)
         if !weekdayMap.isEmpty {
             let mappedDays = Self.buildWeekdayMuscleCalendar(
@@ -1163,35 +1238,69 @@ actor CloudAgentAdapter: PhonePersonalAgent {
     }
 
     private static func wantsPlateauAnalysis(_ prompt: String) -> Bool {
-        let lowered = prompt.lowercased()
-        let keywords = ["平台期", "掉秤慢", "体重不动", "瘦不下来", "卡住", "plateau"]
-        return keywords.contains { lowered.contains($0) }
+        let text = prompt.lowercased()
+        return ["平台期", "掉秤慢", "体重不动", "瘦不下来", "plateau"].contains(where: text.contains)
+            || (text.contains("卡住") && (text.contains("减脂") || text.contains("体重")))
     }
 
     private static func wantsWeakMuscleAnalysis(_ prompt: String) -> Bool {
-        let lowered = prompt.lowercased()
-        let keywords = ["薄弱", "练得少", "短板", "肌群均衡", "哪块", "undertrained", "weak"]
-        return keywords.contains { lowered.contains($0) }
+        let text = prompt.lowercased()
+        if ["练得少", "肌群均衡", "补强", "undertrained", "weak muscle"].contains(where: text.contains) { return true }
+        return ["薄弱", "短板", "哪块", "弱项"].contains(where: text.contains)
+            && ["训练", "肌", "部位", "练", "健身"].contains(where: text.contains)
     }
 
-    private static func suggestedOperation(forWeakZone zone: AvatarMuscleZone) -> PlanOperation? {
-        let spec: (String, Int, Int) = switch zone {
-        case .legs: ("bodyweight-squat", 3, 12)
-        case .back: ("single_arm_dumbbell_row", 3, 10)
-        case .chest: ("dumbbell_bench_press", 3, 10)
-        case .shoulders: ("dumbbell_lateral_raise", 3, 12)
-        case .arms: ("dumbbell_bicep_curl", 3, 12)
-        case .abs: ("crunch", 3, 15)
+    static func isAnalysisOnly(_ prompt: String) -> Bool {
+        guard wantsPlateauAnalysis(prompt) || wantsWeakMuscleAnalysis(prompt) else { return false }
+        return !requestsStrengthPlan(prompt) && !requestsMealDraft(prompt)
+    }
+
+    // 将「先看看……，再帮我安排……」的委托与前面的分析分开判断。
+    private static func actionClauses(_ prompt: String) -> [String] {
+        let text = prompt.lowercased().filter { !$0.isWhitespace }
+        return text.split { "，,。；;？！?!并".contains($0) }.map(String.init).filter { clause in
+            !["不要", "不用", "别", "不需要", "不想", "先不", "如何", "怎么", "为什么", "合理吗",
+              "看看", "查看", "是否", "只问", "只想", "建议吗", "请问"].contains(where: clause.contains)
         }
-        return .add(
-            weekday: nil,
-            item: PlanExerciseItem(
-                exerciseID: spec.0,
-                targetSets: spec.1,
-                targetRepsMin: max(1, spec.2 - 2),
-                targetRepsMax: spec.2
-            )
-        )
+    }
+
+    private static func requestsStrengthPlan(_ prompt: String) -> Bool {
+        actionClauses(prompt).contains { clause in
+            if requestsTrainingChange(clause) { return true }
+            guard ["训练计划", "补强计划", "周计划", "训练表"].contains(where: clause.contains) else { return false }
+            return ["安排", "制定", "生成", "给我一", "设计", "帮我排"].contains(where: clause.contains)
+        }
+    }
+
+    private static func requestsMealDraft(_ prompt: String) -> Bool {
+        actionClauses(prompt).contains { clause in
+            guard wantsMealPlan(clause) || clause.contains("三餐") else { return false }
+            return ["安排", "定制", "制定", "生成", "给我一", "帮我排", "写入", "设计"].contains(where: clause.contains)
+                || clause.hasPrefix("排餐")
+        }
+    }
+
+    static func weakZones(counts: [String: Int]?, excluding excluded: Set<String>, legacy: [String]) -> [AvatarMuscleZone] {
+        let order: [AvatarMuscleZone] = [.chest, .shoulders, .back, .legs, .abs, .arms]
+        guard let counts else {
+            return Array(legacy.filter { !excluded.contains($0) }.compactMap(AvatarMuscleZone.init(rawValue:)).prefix(3))
+        }
+        guard order.allSatisfy({ (counts[$0.rawValue] ?? -1) >= 0 }) else { return [] }
+        let eligible = order.filter { !excluded.contains($0.rawValue) && counts[$0.rawValue, default: 6] < 6 }
+        return Array(eligible.sorted { counts[$0.rawValue, default: 6] < counts[$1.rawValue, default: 6] }.prefix(3))
+    }
+
+    private static func suggestedOperation(forWeakZone zone: AvatarMuscleZone) -> PlanOperation {
+        let id: String = switch zone {
+        case .legs: "bodyweight-squat"
+        case .back: "single_arm_dumbbell_row"
+        case .chest: "dumbbell_bench_press"
+        case .shoulders: "dumbbell_lateral_raise"
+        case .arms: "dumbbell_bicep_curl"
+        case .abs: "crunch"
+        }
+        return .add(weekday: nil, item: PlanExerciseItem(exerciseID: id, targetSets: 2,
+                                                         targetRepsMin: 10, targetRepsMax: 10))
     }
 
     private enum OfflineMuscleFocus {
@@ -1327,9 +1436,29 @@ actor CloudAgentAdapter: PhonePersonalAgent {
         return plans
     }
 
+    // 独立本机模式没有模型来判断指代，只有明确的操作请求才能生成训练草案。
+    private static func requestsTrainingChange(_ prompt: String) -> Bool {
+        let text = prompt.lowercased().filter { !$0.isWhitespace }
+        let discussion = ["不要", "不用", "不想", "不需要", "先不", "别", "取消", "只想", "只问",
+                          "为什么", "为何", "怎么", "如何", "是否", "合理吗", "合适吗", "怎么样",
+                          "好不好", "可行吗", "看看", "查看", "查询", "解释", "评价", "分析下", "请问", "是什么",
+                          "在哪", "哪里", "don't", "donot", "why", "howto"]
+        guard !discussion.contains(where: text.contains) else { return false }
+        let target = ["训练", "计划", "日历", "排表", "排课", "排期", "课表", "健身", "补强", "calendar", "workout", "training", "plan"]
+        guard target.contains(where: text.contains) || !parseWeekdayMuscleSchedule(from: prompt).isEmpty else { return false }
+        let commands = ["排进", "排入", "排到", "写入", "写进", "创建", "生成", "制定", "规划", "修改",
+                        "调整", "优化", "更新", "添加", "加入", "编排", "定制", "加练", "排个", "排一下"]
+        if commands.contains(where: text.hasPrefix) { return true }
+        let requests = ["帮我", "给我", "替我", "请", "麻烦", "能不能", "可以帮", "我想让你"]
+        let actions = commands + ["排", "拟", "设计", "做一", "列一", "写一", "写份"]
+        return (requests.contains(where: text.contains) && actions.contains(where: text.contains))
+            || ["安排", "排一", "schedule", "create", "planmy"].contains(where: text.hasPrefix)
+            || ["排进日历", "写进日历", "加入日历", "写入日历"].contains(where: text.contains)
+    }
+
     private static func wantsCalendarSchedule(_ prompt: String) -> Bool {
         let lowered = prompt.lowercased()
-        let keywords = ["日历", "排期", "排课", "一周计划", "本周计划", "下周计划", "生成一周", "安排这周", "calendar", "schedule"]
+        let keywords = ["日历", "排期", "排课", "排表", "周计划", "一周", "这周", "本周", "下周", "训练表", "calendar", "schedule"]
         return keywords.contains { lowered.contains($0) }
     }
 

@@ -130,41 +130,4 @@ actor TrainingBackupQueue {
         return head.stopped ?? .waiting
     }
 }
-
-/// 仅接受部署测试显式提供的预发布端点。平台原生身份未接通前只验证未授权响应。
-final class TrainingBackupHTTP: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-
-    func submit(_ command: TrainingBackupCommand, endpoint: URL) async throws -> TrainingBackupQueue.Result {
-        guard command.permitted, endpoint.scheme == "https", endpoint.host == "atomhouse.cn",
-              endpoint.port == nil, endpoint.user == nil, endpoint.password == nil, endpoint.query == nil,
-              endpoint.fragment == nil, endpoint.path == "/api/v1/workspaces/hbi2cm7g/apps/lymmacoretest/fn/training"
-        else { throw URLError(.badURL) }
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(command)
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        if http.statusCode == 200 {
-            struct Reply: Decodable { let code: Int; let environment: String }
-            let reply = try JSONDecoder().decode(Reply.self, from: data)
-            guard reply.environment == "synthetic" else { throw URLError(.badServerResponse) }
-            return .init(code: reply.code)
-        }
-        let hint = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
-        return .init(code: http.statusCode, retryAfter: hint.map(Double.init))
-    }
-}
 #endif

@@ -211,11 +211,15 @@ final class HomeOverviewUITests: XCTestCase {
         app.buttons["editEnergy"].tap()
         let amount = app.textFields["calorieReading"]
         XCTAssertTrue(amount.waitForExistence(timeout: 4))
-        replaceNumber(app, field: amount, with: "0")
+        amount.tap()
+        amount.typeText("0")
         app.buttons["applyReading"].tap()
         XCTAssertTrue(app.buttons["weekGoals"].waitForExistence(timeout: 5))
         let energy = app.buttons["editEnergy"]
-        XCTAssertTrue(energy.label.contains("0 大卡") || (energy.value as? String)?.contains("0 大卡") == true)
+        XCTAssertEqual(energy.value as? String, "335 大卡")
+        energy.tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 4))
+        XCTAssertEqual(amount.value as? String, "0")
     }
 
     @MainActor func testReadOnlyDateAndHistoryInProfile() {

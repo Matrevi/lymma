@@ -17,20 +17,45 @@ import XCTest
         add(shot)
     }
 
+    func testIntakeHistoryOpensFromTodayAndSelectedDay() {
+        let app = launch(preview: false)
+        app.openHealthTools(food: true)
+        let history = app.buttons["intakeHistory"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        history.tap()
+        let title = app.navigationBars["摄入历史"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'intakeDay.'"))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5))
+        rows.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["2050 大卡"].firstMatch.waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(history.waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        let first = app.buttons["healthDay.0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let selected = first.isSelected ? app.buttons["healthDay.1"] : first
+        selected.tap()
+        app.buttons["healthNutrition"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(selected.waitForExistence(timeout: 5) && selected.isSelected)
+    }
+
     func testQuickRecordAndMealDiary() {
         let app = launch(preview: false)
         app.tabBars.buttons["健康"].tap()
         let record = app.buttons["healthLog"]
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         let water = app.buttons["healthWater"]
-        XCTAssertEqual(water.value as? String, "0 毫升")
+        XCTAssertEqual(water.value as? String, "1250 毫升")
         capture(app, "empty-health")
         record.tap()
         app.buttons["healthWater250"].tap()
-        XCTAssertEqual(water.value as? String, "250 毫升")
+        XCTAssertEqual(water.value as? String, "1500 毫升")
         record.tap()
         app.buttons["撤销上次饮水"].tap()
-        XCTAssertEqual(water.value as? String, "0 毫升")
+        XCTAssertEqual(water.value as? String, "1250 毫升")
         record.tap()
         app.buttons["healthAddMeal"].tap()
         let name = app.descendants(matching: .any)["mealName"].firstMatch
@@ -42,10 +67,59 @@ import XCTest
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pear")).firstMatch.exists)
         let food = app.buttons["healthNutrition"]
         XCTAssertTrue(food.waitForExistence(timeout: 4))
-        XCTAssertEqual(food.value as? String, "暂无读数")
+        XCTAssertEqual(food.value as? String, "2000 大卡")
         food.tap()
         let note = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Pear")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["intakeGoal"].label, "今日摄入 2000 大卡")
+        note.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["mealName"].firstMatch.waitForExistence(timeout: 4))
+    }
+
+    func testAdditionalExerciseKeepsWatchEnergy() {
+        let app = launch()
+        app.tabBars.buttons["健康"].tap()
+        let record = app.buttons["healthLog"]
+        let training = app.buttons["healthTraining"]
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertEqual(record.label, "记录")
+        XCTAssertFalse(app.buttons["healthWatch"].exists)
+        XCTAssertEqual(training.value as? String, "335 大卡")
+
+        record.tap()
+        app.buttons["healthAddEnergy"].tap()
+        let amount = app.textFields["calorieReading"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["clearReading"].exists)
+        amount.tap()
+        amount.typeText("20")
+        app.buttons["applyReading"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertEqual(training.value as? String, "355 大卡")
+        XCTAssertEqual(app.staticTexts["healthEnergySources"].label, "手表 335 大卡 · 额外运动 20 大卡")
+        record.tap()
+        app.buttons["healthWater250"].tap()
+        XCTAssertEqual(training.value as? String, "355 大卡")
+
+        app.buttons["healthMonth"].tap()
+        let calendar = app.descendants(matching: .any)["calendarEnergy"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        XCTAssertEqual(calendar.value as? String, "355 大卡")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        app.buttons["周计划"].tap()
+        let total = app.buttons["editEnergy"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "355 大卡")
+        total.tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 4))
+        XCTAssertEqual(amount.value as? String, "20")
+        app.buttons["clearReading"].tap()
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "335 大卡")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertEqual(training.value as? String, "335 大卡")
     }
 
     func testFitnessAnalysisPreservesSelectedDay() {
@@ -54,12 +128,32 @@ import XCTest
         let monday = app.buttons["healthDay.0"]
         XCTAssertTrue(monday.waitForExistence(timeout: 5))
         monday.tap()
-        app.buttons["healthAnalysis"].tap()
+        let details = app.buttons["healthAnalysis"]
+        if !details.isHittable { app.swipeUp() }
+        details.tap()
         XCTAssertTrue(app.descendants(matching: .any)["analysisEmpty"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["demoPlay"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(monday.waitForExistence(timeout: 5))
         XCTAssertTrue(monday.isSelected)
+    }
+
+    func testHealthRegionSelectionReturnsToMatchingMuscle() {
+        let app = launch(preview: false)
+        app.tabBars.buttons["健康"].tap()
+        let chest = app.buttons["healthRegion.mat_chest"]
+        XCTAssertTrue(chest.waitForExistence(timeout: 5))
+        if !chest.isHittable { app.swipeUp() }
+        chest.tap()
+        let selected = app.buttons["analysisRegion.mat_chest"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 5) && selected.isSelected)
+        let back = app.buttons["analysisRegion.mat_back"]
+        back.tap()
+        XCTAssertTrue(back.isSelected)
+        app.navigationBars.buttons.firstMatch.tap()
+        let returned = app.buttons["healthRegion.mat_back"]
+        XCTAssertTrue(returned.waitForExistence(timeout: 5) && returned.isSelected)
+        XCTAssertTrue(app.buttons["背面"].isSelected)
     }
 
     func testSharedDateRecordsAndTrends() {
@@ -96,6 +190,7 @@ import XCTest
         trends.tap()
         XCTAssertTrue(app.buttons["healthRow.6"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["healthRow.6"].label.contains("1500 毫升"))
+        XCTAssertTrue(app.buttons["healthRow.6"].label.contains("消耗 335 大卡"))
         capture(app, "trends")
         app.buttons["healthRow.5"].tap()
         XCTAssertTrue(app.buttons["healthRow.5"].wait(for: \.isSelected, toEqual: true, timeout: 3))

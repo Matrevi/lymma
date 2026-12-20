@@ -23,5 +23,7 @@ protocol PhonePlanStore: Sendable {
     @discardableResult
     func saveCalendarPlans(_ plans: [CalendarDayPlan]) async throws(TrainingFailure) -> WorkoutScheduleBook
     @discardableResult
+    func saveCalendarPlans(_ plans: [CalendarDayPlan], expectedRevision: Int?) async throws(TrainingFailure) -> WorkoutScheduleBook
+    @discardableResult
     func clearCalendarPlan(for localDate: String) async throws(TrainingFailure) -> WorkoutScheduleBook
 }

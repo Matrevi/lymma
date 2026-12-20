@@ -1,6 +1,8 @@
 # Lymma 团队跨网络联测与发布
 
-[打开私有联测站点](https://hbi2cm7g-lymmalink.web.atomhouse.cn/) · [规格及验收](../specs/atomhouse-network-qa.md) · [统一脚本](../../tools/atomhouse/release.py) · [原有 Mac 网关](native-training-gateway.md)
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](mac-lan.md)。
+
+[打开私有联测站点](https://hbi2cm7g-lymmalink.web.atomhouse.cn/) · [规格及验收](../specs/atomhouse-network-qa.md) · 统一脚本（已移除） · [原有 Mac 网关](native-training-gateway.md)
 
 ## 两个人现在怎么测
 

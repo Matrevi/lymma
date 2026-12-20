@@ -81,29 +81,30 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     let today = Date.now
     let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: today))
     #expect(!session.hasGoals && !session.hasWaterPlan)
-    #expect(session.energy.value(on: today) == nil)
+    #expect(session.additionalEnergy(on: today) == nil)
     #expect(session.dayPlan(today, today: today, focus: .legs) == nil)
     #expect(session.dayPlan(tomorrow, today: today, focus: .legs) == nil)
     #expect(session.food.water == 0 && session.food.records.isEmpty)
     #expect(session.nickname.isEmpty)
     session.food.drink(250)
     #expect(session.food.water == 250 && !session.hasWaterPlan)
-    session.energy = .manual(day: today, calories: 0)
-    #expect(session.energy.value(on: today) == 0 && !session.hasGoals)
+    #expect(session.saveAdditionalEnergy(0, on: today))
+    #expect(session.additionalEnergy(on: today) == 0 && !session.hasGoals)
     #expect(session.saveSchedule([today: .rest]))
     #expect(session.dayPlan(today, today: today, focus: .back) == .rest)
     session.saveGoals(TrainingGoals())
     #expect(session.hasGoals && session.dayPlan(today, today: today, focus: .back) == .rest)
-    #expect(FrontendSession(previewContent: true).energy == .sample)
+    let demo = FrontendSession(previewContent: true)
+    #expect(HealthDiary(today: today, session: demo, records: nil).day(today).energy == 335)
 }
 
 @MainActor @Test func energyStaysOnItsOwnDate() throws {
     let session = FrontendSession()
     let today = Date.now
     let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: today))
-    session.energy = .manual(day: today, calories: 120)
-    #expect(session.energy.value(on: today) == 120)
-    #expect(session.energy.value(on: tomorrow) == nil)
+    #expect(session.saveAdditionalEnergy(120, on: today))
+    #expect(session.additionalEnergy(on: today) == 120)
+    #expect(session.additionalEnergy(on: tomorrow) == nil)
 }
 
 @MainActor @Test func onlyGoalPreferencesSurviveRelaunch() throws {
@@ -111,12 +112,13 @@ private func homeSet(_ date: Date, exercise: String = "row") -> SavedSet {
     let store = try #require(UserDefaults(suiteName: id))
     defer { store.removePersistentDomain(forName: id) }
     let first = FrontendSession(defaults: store)
-    first.energy = .manual(day: .now, calories: 30)
+    // 未提供账号目录时，健康读数不进入偏好设置。
+    #expect(first.saveAdditionalEnergy(30, on: .now))
     let goals = TrainingGoals(calories: 670, days: 4, cycle: TrainingSplit.five.stages, start: .now)
     first.saveGoals(goals)
     let next = FrontendSession(defaults: store)
     #expect(next.goals == goals)
-    #expect(next.energy == .unavailable)
+    #expect(next.additionalEnergy(on: .now) == nil)
     #expect(next.hasGoals)
     #expect(next.goals.split == .five)
     #expect(next.dayPlan(.now, focus: .shoulders)?.entries.first?.exercise == .raise)

@@ -292,7 +292,15 @@ extension LiveLink {
     }
 
     public static func parseCommand(_ m: [String: Any]) -> Command? {
-        guard m["kind"] as? String == "lsCmd" else { return nil }
-        return Command(rawValue: m["cmd"] as? String ?? "")
+        parseCommandRequest(m)?.command
+    }
+
+    /// 旧手机没有 id。出现非法 id 时拒绝，不能将它当作无目标的旧版结束请求。
+    public static func parseCommandRequest(_ m: [String: Any]) -> (command: Command, session: UUID?)? {
+        guard m["kind"] as? String == "lsCmd",
+              let command = Command(rawValue: m["cmd"] as? String ?? "") else { return nil }
+        guard command == .end, let raw = m["id"] else { return (command, nil) }
+        guard let text = raw as? String, let session = UUID(uuidString: text) else { return nil }
+        return (command, session)
     }
 }

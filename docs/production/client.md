@@ -6,6 +6,8 @@
 
 手表当前运行 [WorkoutManager](../../apps/watchos/Adapters/WorkoutManager.swift) 与 [PhoneConnector](../../apps/watchos/Adapters/PhoneConnector.swift)。实时数据和最终文件采用 LiveLink，系统传输完成无法证明手机业务入库。下文关于持久化回执、崩溃后核对、用户授权、派生数据失效的要求仍有未实现项，见[逐项复审](verification.md)。
 
+手机收到 [LiveLink 结束摘要](../specs/pb-watch-livelink-receiver.md#2026-12-20--结束摘要和实时记录一致性) 后先按场次保存有效时长、手表自动计数与跑步米数。未收到实时动作或路线也保留摘要。完整文件到达后更新同一场，迟到的旧摘要不能降级完整记录。索引沿用原版本，仅在删除时记录该场次标识，避免补发重建已删记录。手表自动计次与本人确认组分开。
+
 ## 1. 哪一端回答什么问题
 
 | 问题 | 唯一依据 | 不应据此推断 |

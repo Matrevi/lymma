@@ -83,8 +83,11 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
         // 2. 合并 Watch 训练时长与 HealthKit 训练时长（跨源由 TrainingAnalyticsEngine 去重）
         var durationInputs = journalDurations
         if let watchSessions = try? await watchStore.listSummaries() {
-            for session in watchSessions where interval.contains(session.meta.startDate) {
-                let minutes = session.meta.duration / 60.0
+            // 跑步日记以手表场次 ID 写入。优先手表最终有效时长，避免旧镜像较长或跨日时重复入账。
+            let mirrored = Set(watchSessions.filter { $0.meta.resolvedKind == .route }.map(\.id))
+            durationInputs.removeAll { mirrored.contains($0.sourceID) }
+            for session in watchSessions where !session.meta.isDemo && interval.contains(session.meta.startDate) {
+                let minutes = session.meta.trainingDuration / 60.0
                 if minutes > 0 {
                     durationInputs.append(WorkoutDurationAnalyticsInput(
                         sourceID: session.id,
@@ -167,7 +170,7 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
         let recent7dSets = (try? await journal.sets(in: last7d)) ?? []
         var activeDays7 = Set(recent7dSets.map { Self.localDateKey(for: $0.draft.finishedAt, calendar: calendar) })
         if let watchSessions = try? await watchStore.listSummaries() {
-            for s in watchSessions where last7d.contains(s.meta.startDate) && s.meta.duration >= 300 {
+            for s in watchSessions where !s.meta.isDemo && last7d.contains(s.meta.startDate) && s.meta.trainingDuration >= 300 {
                 activeDays7.insert(Self.localDateKey(for: s.meta.startDate, calendar: calendar))
             }
         }
@@ -243,17 +246,17 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
         let dayInterval = Self.windowInterval(endingOn: date, days: 1, calendar: calendar)
         let weekInterval = Self.windowInterval(endingOn: date, days: 7, calendar: calendar)
 
-        let allWatchSessions = (try? await watchStore.listSummaries()) ?? []
+        let allWatchSessions = ((try? await watchStore.listSummaries()) ?? []).filter { !$0.meta.isDemo }
         let watchToday = allWatchSessions.filter { dayInterval.contains($0.meta.startDate) }
         let watchWeek = allWatchSessions.filter { weekInterval.contains($0.meta.startDate) }
 
-        let watchMinutesToday = Int((watchToday.reduce(0.0) { $0 + max(0, $1.meta.duration) } / 60.0).rounded())
+        let watchMinutesToday = Int((watchToday.reduce(0.0) { $0 + $1.meta.trainingDuration } / 60.0).rounded())
 
         // 将近 7 天手表训练会话折算为幂等成长 XP 增益，自动写入 profileStore 推动数字人进阶
         var watchEvents: [GrowthXPEvent] = []
-        for session in watchWeek where session.meta.duration >= 300 {
+        for session in watchWeek where session.meta.trainingDuration >= 300 {
             let sessionDayKey = Self.localDateKey(for: session.meta.startDate, calendar: calendar)
-            let bonus = session.meta.duration >= 1_200
+            let bonus = session.meta.trainingDuration >= 1_200
             let event = GrowthXPEvent(
                 sourceKey: "watch:\(session.id.uuidString)",
                 localDate: sessionDayKey,
@@ -307,7 +310,9 @@ actor TrainingAnalyticsAdapter: PhoneTrainingAnalytics {
     ) async -> [DailyBodyMetricInput] {
         var byDate: [String: (weight: Double?, fat: Double?, energy: Double?)] = [:]
 
-        if let hkList = try? await healthHistory.dailyExtendedMetrics(in: interval, timeZone: timeZone) {
+        let readings = try? await healthHistory.dailyExtendedMetrics(in: interval, timeZone: timeZone)
+        await bodyMetricsStore.refreshBodyMeasurements(readings, in: interval, timeZone: timeZone)
+        if let hkList = readings {
             for item in hkList {
                 byDate[item.localDate] = (item.weightKg, item.bodyFatPercent, item.activeEnergyKcal)
             }

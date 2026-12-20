@@ -172,15 +172,15 @@ final class WatchConnector: NSObject, WCSessionDelegate {
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `kind` / `v` / `id` | | `"lsStat"` / 1 / 训练 ID |
-| `el` | Double | 已进行时长（秒） |
+| `el` | Double | 扣除暂停后的有效训练时长（秒） |
 | `hr` | Double | 当前心率（次/分），0 表示还没有 |
-| `steps` | Int | 本次训练步数 |
-| `dist` | Double | 计步器距离（米） |
+| `steps` | Int | 跑步或步行的步数，力量模式填 0 表示不适用 |
+| `dist` | Double | 跑步依次取 HealthKit、GPS 轨迹、计步器中首个有效正值（米），力量模式填 0 |
 | `cad` | Double | 步频（步/分） |
 | `kcal` | Double | 活动能量（千卡） |
-| `reps` | Int | 手表实时计次（200 Hz 实时算法，可能与 iPhone 端离线分析略有不同） |
-| `sets` | Int | 手表实时组数 |
-| `inSet` | Bool | 是否正在一组动作中 |
+| `reps` | Int | 已结组的次数合计加当前组有效次数，不含休息期间过滤掉的晃动 |
+| `sets` | Int | 手表已完成组数，包含手动完成的组 |
+| `inSet` | Bool | 当前组是否已有有效次数 |
 
 ### 5.4 `lsRoute` — GPS 路线点（仅跑步）
 
@@ -245,7 +245,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
 | `status` | 只查询状态 | — |
 | `pause` | 暂停训练 | 不在进行中 / 已暂停 |
 | `resume` | 继续训练 | 没有暂停 |
-| `end` | 结束并保存（随后会收到 `lsEnd` 和完整文件） | 没有进行中的训练 |
+| `end` | 结束并保存（随后会收到 `lsEnd` 和完整文件） | 没有进行中的训练、传入的 `id` 非法或与当前会话不符 |
+
+手机在用户确认后先查询 `status`，核对 ID、类型和运行或暂停状态。结束命令格式为 `{"kind":"lsCmd","v":1,"cmd":"end","id":"00000000-0000-4000-8000-000000000002"}`，其中 `id` 为确认时的场次 UUID。手表在主 actor 执行前核对该 ID。仅接受同场 `ok=true` 且处于 `finishing` 或 `summary` 的回复，实际保存结果另看手表总结。超时或失败请手动核对，禁止自动重发。
+
+旧版手机可省略 `id`，旧版手表忽略此字段。任一端使用旧版时，手表仅检查当前状态，无法保证在执行时核对场次。详见[双端接口](../../../../docs/specs/training-interfaces-v1.md)。
 
 ```swift
 WCSession.default.sendMessage(LiveLink.message(.pause), replyHandler: { reply in
@@ -363,11 +367,11 @@ LZFSE，使用 Apple 的 `NSData.compressed(using: .lzfse)` / `decompressed(usin
 | `sampleRate` | Double | 文件中数据的采样率：健身为 15，跑步为 0 |
 | `captureRate` | Double? | 手表实际采集的采样率（约 200 或 100）；旧数据没有 |
 | `sampleCount` | Int | 健身：文件中的帧数；跑步：GPS 点数 |
-| `steps` | Int | 步数 |
-| `distanceMeters` | Double | 距离（米）。跑步依次取 HealthKit、GPS 轨迹、计步器中第一个大于零的值；健身为 0 |
+| `steps` | Int | 跑步或步行结束时按有效运动区间补查，某段查询失败时使用该段最后的实时步数。力量模式填 0 表示不适用 |
+| `distanceMeters` | Double | 距离（米）。依次取已结束的 HealthKit 训练统计、实时 HealthKit、按有效区间累加的 GPS 轨迹、计步器中的首个有效正值。力量模式填 0 |
 | `activeEnergyKcal` | Double | 活动能量 |
 | `averageHeartRate` / `maxHeartRate` | Double? | 心率 |
-| `liveRepCount` | Int | 手表实时计次 |
+| `liveRepCount` | Int | 手表所有已结组次数之和，含结束时收尾的最后一组 |
 | `activeDuration` | Double? | 扣除暂停后的有效时长（秒），旧数据缺失时用 `endDate - startDate` |
 | `setCount` | Int? | 手表自动识别的完成组数，未经确认；旧数据缺失 |
 | `crownTowardHand` | Bool | 表冠是否朝手掌一侧 |
@@ -471,6 +475,7 @@ cd apps/watchos/Packages/MotionKit && swift run -c release lscli fixtures --out 
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-20 | v1（增字段） | 结束命令支持可选的会话 `id`，防止查询与执行之间已换场 |
 | 2026-12-18 | v1（增字段） | 新增 iPhone → 手表的跑步目标距离 context（`lsRunTarget`，字段 `runTargetMeters`）；跑步与步行合并，`.walking` 仍可识别但名称显示「跑步」，不升版本 |
 | 2026-12-18 | v1 | 首个对外版本：`lsStart` / `lsStat` / `lsRoute` / `lsEnd` / 数据块 `LSC1` / 完整文件 / `lsCmd`、`lsStatus`；实时与完整文件统一为 15 Hz；跑步改为 GPS 路线 |
 

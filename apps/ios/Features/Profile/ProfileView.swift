@@ -4,9 +4,6 @@ struct ProfileView: View {
     let records: [SavedSet]?
     let today: Date
     @Environment(FrontendSession.self) private var session
-    #if DEBUG
-    @Environment(PhoneAccount.self) private var account
-    #endif
     @Environment(\.dynamicTypeSize) private var size
     @State private var editing = false
     @State private var name = ""
@@ -18,16 +15,6 @@ struct ProfileView: View {
                 ProfileShowcase()
                 TrainingYearView(records: records, today: today, profileDays: session.profileDays)
                 menu
-                #if DEBUG
-                if case .email = account.identity, ProcessInfo.processInfo.arguments.contains("-test-training-rehearsal") {
-                    NavigationLink {
-                        CloudRehearsalView()
-                    } label: {
-                        Label("云端联测 · 仅模拟数据", systemImage: "applewatch.radiowaves.left.and.right")
-                            .frame(minHeight: 44)
-                    }
-                }
-                #endif
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -187,8 +174,9 @@ struct OutfitPreview: View {
 }
 
 #if DEBUG
-private struct CloudRehearsalView: View {
-    @State private var controller = PairedCloudRehearsal()
+struct LANRehearsalView: View {
+    let connection: LANConnection
+    @State private var controller = PairedLANRehearsal()
     @State private var status = "请在手表上打开 Lymma，保持在首页。"
     @State private var ready = false
     @State private var sent = false
@@ -200,19 +188,19 @@ private struct CloudRehearsalView: View {
                 Label("模拟深蹲 · 8 次", systemImage: "figure.strengthtraining.traditional")
                 Text("这次演练只使用手表生成的固定样本。不会读取你的训练记录或健康数据。")
                 Text(status).foregroundStyle(.secondary).accessibilityIdentifier("rehearsalStatus")
-            } header: { Text("预发布环境") }
+            } header: { Text("局域网联测") }
             Section {
-                Button(sent ? "已核对云端记录" : ready ? "确认上传模拟样本" : "接收手表样本") {
+                Button(sent ? "已在 Mac 核对" : ready ? "确认上传模拟样本" : "接收手表样本") {
                     task = Task {
                         defer { task = nil }
                         do {
                             if ready {
-                                status = "正在向 Lymma 测试服务提交并从云端读回…"
-                                let result = try await controller.confirmNative()
+                                status = "正在向 Lymma 测试服务提交并从 Mac 读回…"
+                                let result = try await controller.confirmNative(connection)
                                 switch result {
                                 case .sent:
                                     sent = true
-                                    status = "已从云端读回 1 组、8 次。演练编号 " + (controller.replay?.run ?? "")
+                                    status = "已从 Mac 读回 1 组、8 次。演练编号 " + (controller.replay?.run ?? "")
                                 case .waiting:
                                     status = "请确认 Mac 在线且在同一局域网，稍后重试同一样本。"
                                 case .exhausted:
@@ -226,7 +214,7 @@ private struct CloudRehearsalView: View {
                                 ready = true
                                 status = "收到 0、4、8 次三个阶段。演练编号 " + data.run
                             }
-                        } catch NativeTrainingClient.Failure.pairing, NativeTrainingClient.Failure.login {
+                        } catch LANConnection.Failure.pairing, LANConnection.Failure.login {
                             status = "本机测试配对缺失或已过期，请通过 Mac 更新联测配置。"
                         } catch {
                             status = ready ? "尚未核对成功。请检查局域网权限和 Mac 服务，再重试同一样本。" : "未收到演练样本。请确认手表在前台，并使用最新测试版。"
@@ -235,10 +223,10 @@ private struct CloudRehearsalView: View {
                 }
                 .disabled(task != nil || sent)
             } footer: {
-                Text("手机和 Mac 需在同一局域网。确认后，Lymma 使用独立测试账号将模拟样本写入 AtomHouse。退出页面会结束本次联测。")
+                Text("手机和 Mac 需在同一局域网。确认后，Lymma 使用独立测试账号将模拟样本写入 已配对的 Mac。退出页面会结束本次联测。")
             }
         }
-        .navigationTitle("云端联测")
+        .navigationTitle(" Mac 联测")
         .onDisappear {
             task?.cancel()
             Task { await controller.close() }

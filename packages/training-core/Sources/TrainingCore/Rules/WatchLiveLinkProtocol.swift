@@ -866,8 +866,10 @@ public enum WatchLiveLink {
         }
     }
 
-    public static func message(_ command: Command) -> [String: Any] {
-        ["kind": "lsCmd", "v": version, "cmd": command.rawValue]
+    public static func message(_ command: Command, session: UUID? = nil) -> [String: Any] {
+        var payload: [String: Any] = ["kind": "lsCmd", "v": version, "cmd": command.rawValue]
+        if command == .end, let session { payload["id"] = session.uuidString }
+        return payload
     }
 
     public static func parseCommand(_ message: [String: Any]) -> Command? {

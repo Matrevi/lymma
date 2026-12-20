@@ -254,9 +254,19 @@ final class FrontendTests: XCTestCase {
         XCTAssertFalse(app.buttons["newPost"].exists)
         XCTAssertTrue(app.buttons["圈子"].isSelected)
         XCTAssertTrue(app.staticTexts["运动圈"].waitForExistence(timeout: 4))
+        let chat = app.buttons["communityChat"]
+        XCTAssertTrue(chat.isHittable && joined.isHittable)
+        XCTAssertGreaterThanOrEqual(joined.frame.minY, chat.frame.maxY)
+        XCTAssertFalse(chat.frame.intersects(app.buttons["socialProfile"].frame))
         capture(app, "circles")
         joined.tap()
         XCTAssertTrue(app.staticTexts["还没有加入圈子"].waitForExistence(timeout: 4))
+        XCTAssertTrue(joined.isHittable && joined.isSelected && chat.isHittable)
+        chat.tap()
+        XCTAssertTrue(app.buttons["strangerMessages"].waitForExistence(timeout: 4))
+        app.buttons["closeChat"].tap()
+        XCTAssertTrue(joined.waitForExistence(timeout: 4) && joined.isSelected)
+        XCTAssertEqual(chat.value as? String, "有陌生人发来新消息")
         app.buttons["查看全部圈子"].tap()
         cycling.tap()
         let membership = app.buttons["circleMembership"]
@@ -399,7 +409,11 @@ final class FrontendTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["closeChat"].tap()
         XCTAssertTrue(chat.waitForExistence(timeout: 4))
-        XCTAssertNotEqual(chat.value as? String, "有陌生人发来新消息")
+        for scope in ["关注", "圈子", "推荐"] {
+            app.buttons[scope].tap()
+            XCTAssertTrue(chat.isHittable)
+            XCTAssertNotEqual(chat.value as? String, "有陌生人发来新消息")
+        }
     }
 
     @MainActor func testScrolledStoryReturnsInPlace() {

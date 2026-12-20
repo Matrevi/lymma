@@ -21,8 +21,12 @@ struct MealPhoto: View {
 
 struct NutritionView: View {
     var inProfile = false
+    var today = Date.now
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.scenePhase) private var phase
+    @State private var backgroundDay: String?
+    @State private var refreshID = UUID()
     @State private var panel: Panel?
 
     private enum Panel: Identifiable {
@@ -45,16 +49,34 @@ struct NutritionView: View {
     }
 
     var body: some View {
+        let intake = IntakeHistory(endingAt: today, food: session.food).day(today)
+        let title = intake.incomplete ? "已统计摄入" : "今日摄入"
+        let loading = session.mealLoadState == .loading && intake.total.kcal == nil
         ScrollView {
             VStack(spacing: 14) {
-                header
-                IntakeSummary(total: session.food.total, goal: session.food.goal) { panel = .goal }
-                logging
-                records
-                recommendation
-                if !session.food.aiDailyMealRecommendations.isEmpty {
-                    aiMealRecommendationsCard
+                header(title)
+                if loading {
+                    ProgressView("正在读取摄入").frame(maxWidth: .infinity, minHeight: 110)
+                } else {
+                    IntakeSummary(title: title, total: intake.total, goal: session.food.goal) { panel = .goal }
                 }
+                if session.mealLoadState == .failed {
+                    HStack {
+                        Text("餐食记录未能同步").foregroundStyle(Palette.muted)
+                        Spacer(minLength: 6)
+                        Button("重试") {
+                            Task { await session.reloadMealsFromNutritionStore(today: today) }
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("retryMeals")
+                    }
+                }
+                logging
+                records(intake)
+                MealRecommendationCard(today: today, open: { panel = .recipe($0) },
+                                       filters: { panel = .filters }, catalog: { panel = .catalog })
+                let meals = session.food.dailyMealRecommendations(on: today)
+                if !meals.isEmpty { aiMealRecommendationsCard(meals) }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -63,7 +85,18 @@ struct NutritionView: View {
         .background(Palette.homeCanvas.ignoresSafeArea())
         .navigationTitle(inProfile ? "饮食记录" : "")
         .toolbar(inProfile ? .visible : .hidden, for: .navigationBar)
-        .task { await session.reloadMealsFromNutritionStore() }
+        .task(id: SportDates.key(today) + refreshID.uuidString) {
+            await session.reloadMealsFromNutritionStore(today: today)
+        }
+        .onChange(of: phase) {
+            if phase == .background {
+                backgroundDay = SportDates.key(today)
+            } else if phase == .active {
+                // 跨日已有日期触发的读取；同日从后台回来也要刷新。
+                if backgroundDay == SportDates.key(.now) { refreshID = UUID() }
+                backgroundDay = nil
+            }
+        }
         .sheet(item: $panel) { item in
             NavigationStack {
                 sheetContent(item)
@@ -82,8 +115,13 @@ struct NutritionView: View {
         switch item {
         case .goal: IntakeGoalEditor(goal: session.food.goal)
         case .record: MealEditor(entry: MealEntry(slot: .current)) { panel = nil }
-        case .entry(let entry): MealEditor(entry: entry, editing: true) { panel = nil }
-        case .water: HydrationPlanEditor(plan: session.waterPlan)
+        case .entry(let entry):
+            if entry.unloadedPhotoNames.isEmpty {
+                MealEditor(entry: entry, editing: true) { panel = nil }
+            } else {
+                StoredMealEditor(entry: entry) { panel = nil }
+            }
+        case .water: HydrationPlanEditor(plan: session.waterPlan, today: today)
         case .calendar: MealPlanner(servings: session.preferences.servings)
         case .shopping: ShoppingList()
         case .filters: MealFilters()
@@ -92,11 +130,18 @@ struct NutritionView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            Text(session.food.records.contains { $0.base.kcal == nil } ? "已统计摄入" : "今日摄入").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
+    private func header(_ title: String) -> some View {
+        let stacked = size.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+        return layout {
+            Text(title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !stacked { Spacer(minLength: 4) }
             HStack(spacing: 0) {
+                NavigationLink(value: PhoneRoute.mealDay(today)) {
+                    Label("摄入历史", systemImage: "clock.arrow.circlepath")
+                        .labelStyle(.iconOnly).frame(width: 48, height: 44)
+                }.accessibilityIdentifier("intakeHistory")
+                Divider().frame(height: 20)
                 Button { panel = .calendar } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")
@@ -118,6 +163,7 @@ struct NutritionView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .actionSurface()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var logging: some View {
@@ -128,19 +174,21 @@ struct NutritionView: View {
         .accessibilityIdentifier("recordMeal")
     }
 
-    private var records: some View {
-        VStack(spacing: 0) {
-            // 两条常规餐食的高度，新增记录和大字号可自然扩展。
+    private func records(_ intake: IntakeHistory.Day) -> some View {
+        let records = session.food.records(on: today)
+        return VStack(spacing: 0) {
             VStack(spacing: 0) {
-                if session.food.records.isEmpty {
+                if !records.isEmpty { mealRows(records) }
+                if !intake.independentPortions.isEmpty {
+                    if !records.isEmpty { Divider() }
+                    IntakeBreakdown(intake: intake, compact: true, independentOnly: true)
+                } else if records.isEmpty && session.mealLoadState == .ready {
                     Label("暂无餐食记录", systemImage: "fork.knife")
                         .font(.body).foregroundStyle(Palette.muted)
                         .accessibilityIdentifier("emptyMeals")
-                } else {
-                    mealRows
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 140)
+            .frame(maxWidth: .infinity, minHeight: intake.portions.isEmpty ? 0 : 140)
             Divider()
             waterControls
         }
@@ -148,8 +196,8 @@ struct NutritionView: View {
         .background(Palette.group, in: .rect(cornerRadius: 20))
     }
 
-    private var mealRows: some View {
-        let meals = MealSlot.allCases.flatMap { slot in session.food.records.filter { $0.slot == slot } }
+    private func mealRows(_ records: [MealEntry]) -> some View {
+        let meals = MealSlot.allCases.flatMap { slot in records.filter { $0.slot == slot } }
         return ForEach(meals) { entry in
             Button { panel = .entry(entry) } label: {
                 HStack(spacing: 12) {
@@ -184,41 +232,43 @@ struct NutritionView: View {
     }
 
     private var waterControls: some View {
+        let amount = session.food.hydration.reading(on: today, endingAt: today)
+        let label = amount.map { "\($0) mL" } ?? "—"
         let stacked = size >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         return layout {
             Button { panel = .water } label: {
                 HStack(spacing: 12) {
-                    WaterGlass(amount: session.food.water, plan: session.waterPlan, showsLevel: session.hasWaterPlan)
+                    WaterGlass(amount: amount ?? 0, plan: session.waterPlan, showsLevel: amount != nil)
                         .frame(width: 58)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text("饮水").font(.headline)
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Palette.muted)
                         }
-                        Text("\(session.food.water.formatted(.number.grouping(.never))) mL")
+                        Text(verbatim: label)
                             .font(.subheadline).foregroundStyle(Palette.muted).monospacedDigit()
-                            .rollingNumber(session.food.water)
+                            .rollingNumber(amount)
                     }
                 }
                 .frame(minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("饮水计划")
-            .accessibilityValue(Text(verbatim: "\(session.food.water) mL"))
+            .accessibilityValue(Text(verbatim: label))
             .accessibilityHint("设置每日目标和提醒时间")
             .accessibilityIdentifier("waterPlan")
             if !stacked { Spacer(minLength: 0) }
             HStack(spacing: 0) {
-                Button { session.food.drink(250) } label: {
+                Button { session.food.addWater(250, today: today) } label: {
                     Text("+250 mL").font(.subheadline.weight(.semibold))
                         .frame(minHeight: 44).padding(.horizontal, 12)
                 }
                 .accessibilityIdentifier("water250")
                 Menu {
-                    Button("增加 500 mL") { session.food.drink(500) }
-                    Button("撤销上次饮水") { session.food.undoDrink() }
-                        .disabled(!session.food.hydration.hasDrink(on: .now))
+                    Button("增加 500 mL") { session.food.addWater(500, today: today) }
+                    Button("撤销上次饮水") { session.food.undoDrink(on: today) }
+                        .disabled(!session.food.hydration.hasDrink(on: today))
                     Button("饮水计划") { panel = .water }
                 } label: {
                     Image(systemName: "chevron.down").font(.subheadline.weight(.semibold))
@@ -234,85 +284,11 @@ struct NutritionView: View {
         .padding(.vertical, 9)
     }
 
-    private var recommendation: some View {
-        @Bindable var session = session
-        let slot = session.food.selectedSlot
-        let dish = session.food.recommendation
-        return VStack(spacing: 6) {
-            Button {
-                if let dish { panel = .recipe(dish) }
-                else { panel = .catalog }
-            } label: {
-                let vertical = size >= .xxLarge
-                let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-                layout {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(dish == nil ? slot.label : slot.label + "推荐")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
-                        if let dish {
-                            Text(dish.name).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
-                            Text("\(dish.minutes) 分钟 · \(dish.base.energy) 大卡").font(.subheadline)
-                            Label(dish.warning, systemImage: "info.circle").font(.subheadline)
-                                .foregroundStyle(Palette.muted)
-                        } else {
-                            Text("暂无推荐").font(.title3.bold())
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Group {
-                        if let dish {
-                            MealPhoto(dish: dish)
-                        } else {
-                            Color.secondary.opacity(0.06).overlay {
-                                Image(systemName: "fork.knife.circle").font(.system(size: 46, weight: .light))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .accessibilityHidden(true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: vertical ? 186 : 138)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .background(Palette.group)
-            .clipShape(.rect(cornerRadius: 20))
-            .accessibilityIdentifier("mealRecommendation")
-            .accessibilityHint(dish == nil ? "浏览菜谱库" : "查看菜谱")
-            HStack {
-                Menu {
-                    Picker("推荐餐次", selection: $session.food.selectedSlot) {
-                        ForEach(MealSlot.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    Button("按当前时间") { session.food.selectedSlot = .current }
-                } label: {
-                    Label(slot.label, systemImage: "clock").frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("mealSlot")
-                Spacer()
-                Button { panel = .filters } label: {
-                    Label("筛选", systemImage: "slider.horizontal.3").frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("foodFilters")
-                Spacer()
-                Button { panel = .catalog } label: {
-                    Label("菜谱库", systemImage: "book").frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("catalog")
-            }
-            .font(.subheadline.weight(.medium))
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, 6)
-        }
-    }
-
-    private var aiMealRecommendationsCard: some View {
-        let meals = session.food.aiDailyMealRecommendations
-        let total = session.food.aiMealsTotalNutrients
+    private func aiMealRecommendationsCard(_ meals: [ScheduledDish]) -> some View {
+        let total = Nutrients.sum(meals.map { $0.dish.base.scaled(by: Double($0.servings)) })
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Label("墨驰定制早中晚餐推荐", systemImage: "sparkles")
+                Label("今日排餐与推荐", systemImage: "sparkles")
                     .font(.headline)
                 Spacer(minLength: 4)
                 if total.kcal != nil {
@@ -324,7 +300,7 @@ struct NutritionView: View {
                 }
             }
             if total.kcal != nil {
-                Text("三餐汇总：蛋白质 \(Nutrients.grams(total.protein)) · 碳水 \(Nutrients.grams(total.carbs)) · 脂肪 \(Nutrients.grams(total.fat))")
+                Text("蛋白质 \(Nutrients.grams(total.protein)) · 碳水 \(Nutrients.grams(total.carbs)) · 脂肪 \(Nutrients.grams(total.fat))")
                     .font(.caption)
                     .foregroundStyle(Palette.muted)
             }
@@ -391,7 +367,47 @@ struct NutritionView: View {
     }
 }
 
+/// 重启后列表只保留附件名。旧照片未读全时不开放保存，避免编辑文字时覆盖附件。
+struct StoredMealEditor: View {
+    let entry: MealEntry
+    let finish: () -> Void
+    @Environment(FrontendSession.self) private var session
+    @State private var loaded: MealEntry?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let loaded {
+                MealEditor(entry: loaded, editing: true, finish: finish)
+            } else if failed {
+                ContentUnavailableView {
+                    Label("未能读取这餐的照片", systemImage: "photo")
+                } actions: {
+                    Button("重试") { attempt += 1 }
+                        .accessibilityIdentifier("retryMealPhotos")
+                }
+            } else {
+                ProgressView("正在读取这餐的照片")
+            }
+        }
+        .task(id: attempt) {
+            guard loaded == nil else { return }
+            failed = false
+            do {
+                let ready = try await session.mealForEditing(entry)
+                guard !Task.isCancelled else { return }
+                loaded = ready
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+        .onChange(of: ObjectIdentifier(session)) { finish() }
+    }
+}
+
 private struct IntakeSummary: View {
+    let title: String
     let total: Nutrients
     let goal: Int?
     let edit: () -> Void
@@ -402,8 +418,8 @@ private struct IntakeSummary: View {
         let target = goal.map { "/" + String($0) } ?? ""
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(total.energy).font(.system(size: numberSize, weight: .heavy, design: .rounded))
-                    .rollingNumber(Int(total.energy))
+                Text(verbatim: total.energy).font(.system(size: numberSize, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
                 if goal != nil { Text(target).font(.title2.bold()) }
                 Text("大卡").font(.headline)
             }
@@ -428,18 +444,18 @@ private struct IntakeSummary: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("intakeGoal")
-            .accessibilityLabel("今日摄入 \(total.energy) 大卡")
+            .accessibilityLabel(Text(verbatim: title + " " + total.energy + " 大卡"))
             .accessibilityValue(Text(verbatim: goal.map { "目标 " + String($0) + " 大卡" } ?? "未设置目标"))
-            Capsule().fill(.white.opacity(0.22)).frame(height: 9)
-                .overlay(alignment: .leading) {
-                    if let goal, let energy = total.kcal {
+            if let goal, goal > 0, let energy = total.kcal {
+                Capsule().fill(.white.opacity(0.22)).frame(height: 9)
+                    .overlay(alignment: .leading) {
                         GeometryReader { proxy in
                             Capsule().fill(Palette.sun)
                                 .frame(width: proxy.size.width * min(1, energy / Double(goal)))
                         }
                     }
-                }
-                .accessibilityHidden(true)
+                    .accessibilityHidden(true)
+            }
             let vertical = size >= .xxLarge
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {

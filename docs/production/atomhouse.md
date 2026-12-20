@@ -1,10 +1,12 @@
 # Lymma 在 AtomHouse 上的部署与上线规则
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](mac-lan.md)。
+
 同事在各自 Mac 上使用本人的官方 CLI 账号。参见[团队跨网络联测和五应用统一发布](network-qa.md)。
 
 2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
 
-[生产路线图](README.md) · [本次规格与验收](../specs/atomhouse-deployment.md) · [服务契约](services.md) · [预发布工具](../../tools/atomhouse/deploy.py)
+[生产路线图](README.md) · [本次规格与验收](../specs/atomhouse-deployment.md) · [服务契约](services.md) · 预发布工具（已移除）
 
 [全后端实施记录](cloud-rollout.md)包含新增的合成应用、两端发布入口和实际验收证据。下文单函数命令只针对知识库。
 
@@ -53,7 +55,7 @@ python3 -m tools.atomhouse.deploy --apply
 python3 -m tools.atomhouse.deploy --verify
 ```
 
-编辑[知识卡来源](../specs/community-seed-v1.md)或[查询函数](../../tools/atomhouse/knowledge.js)后运行检查及发布。卡片数量、编号、列数或来源域变化须先审阅并更新校验。版本由模板和投放内容共同计算。重复部署同版本跳过写入，仍执行回读。脚本固定目标，不能发布生产或自动同步其他服务。
+编辑[知识卡来源](../specs/community-seed-v1.md)或查询函数（已移除）后运行检查及发布。卡片数量、编号、列数或来源域变化须先审阅并更新校验。版本由模板和投放内容共同计算。重复部署同版本跳过写入，仍执行回读。脚本固定目标，不能发布生产或自动同步其他服务。
 
 ### 调用约定
 

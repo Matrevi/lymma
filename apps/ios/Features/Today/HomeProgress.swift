@@ -68,21 +68,6 @@ struct WeekProgress {
     }
 }
 
-/// 活动能量与日记分开。没有读数时不按动作或训练组估算。
-enum EnergyReading: Equatable {
-    case sample
-    case manual(day: Date, calories: Int)
-    case unavailable
-
-    func value(on date: Date) -> Int? {
-        switch self {
-        case .sample: 335
-        case .manual(let day, let calories): Calendar.current.isDate(day, inSameDayAs: date) ? calories : nil
-        case .unavailable: nil
-        }
-    }
-}
-
 struct EnergyProgress {
     let consumed: Int?
     let goal: Int

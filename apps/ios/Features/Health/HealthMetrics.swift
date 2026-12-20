@@ -12,9 +12,13 @@ struct HealthMetrics: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var size
 
+    static func intakeRoute(for date: Date, isToday: Bool) -> PhoneRoute {
+        isToday ? .meals : .mealDay(date)
+    }
+
     var body: some View {
         let stacked = size >= .xxLarge
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 14))
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
         VStack(spacing: 14) {
             layout {
                 NavigationLink(value: PhoneRoute.training) {
@@ -24,18 +28,30 @@ struct HealthMetrics: View {
                 .accessibilityIdentifier("healthTraining")
                 .accessibilityHint("打开训练工具和身体指标")
                 if !stacked { Divider().frame(height: 76) }
-                NavigationLink(value: PhoneRoute.meals) {
+                NavigationLink(value: Self.intakeRoute(for: day.date, isToday: today)) {
                     reading(day.incomplete ? "已统计摄入" : "饮食摄入", symbol: "fork.knife",
-                            value: day.intake, goal: session.food.goal, color: Self.berry)
+                            value: day.intake, goal: session.food.goal, color: Self.berry,
+                            showsProgress: (session.food.goal ?? 0) > 0)
                 }
                 .accessibilityIdentifier("healthNutrition")
-                .accessibilityHint("打开今日饮食、菜谱和排餐")
+                .accessibilityHint(today ? "打开今日饮食、菜谱和排餐" : "查看当天摄入和各餐热量")
+            }
+            if day.energy != nil {
+                let sources = [day.watchEnergy.map { "手表 \($0) 大卡" },
+                               day.additionalEnergy.map { "额外运动 \($0) 大卡" }]
+                Text(sources.compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote).monospacedDigit().foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("healthEnergySources")
             }
             Divider()
             Button(action: waterPlan) {
                 VStack(spacing: 8) {
                     layout {
-                        Label("饮水", systemImage: "drop.fill").labelStyle(MetricLabel(color: .blue))
+                        HStack(spacing: 8) {
+                            WaterGlass(amount: day.water ?? 0, plan: session.waterPlan, showsLevel: day.water != nil)
+                            Text("饮水").font(.headline)
+                        }
                         if !stacked { Spacer() }
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text(day.water.map(String.init) ?? "—").font(.title3.bold()).rollingNumber(day.water)
@@ -46,14 +62,16 @@ struct HealthMetrics: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .accessibilityLabel("饮水计划")
+            .disabled(!today && day.water == nil)
+            .accessibilityLabel(today ? "饮水计划" : "当天饮水")
             .accessibilityValue((day.water.map(String.init) ?? "未记录") + (day.water == nil ? "" : " 毫升"))
             .accessibilityIdentifier("healthWater")
         }
         .buttonStyle(.plain).healthGroup()
     }
 
-    private func reading(_ title: String, symbol: String, value: Int?, goal: Int?, color: Color) -> some View {
+    private func reading(_ title: String, symbol: String, value: Int?, goal: Int?, color: Color,
+                         showsProgress: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 Label(title, systemImage: symbol).labelStyle(MetricLabel(color: color))
@@ -67,7 +85,7 @@ struct HealthMetrics: View {
                 Text("大卡").font(.subheadline.weight(.medium))
             }
             .lineLimit(1).minimumScaleFactor(0.65)
-            if today { gauge(value, goal: goal, color: color) }
+            if today && showsProgress { gauge(value, goal: goal, color: color) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         .accessibilityElement(children: .ignore).accessibilityLabel(title)

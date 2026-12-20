@@ -8,6 +8,8 @@ struct LiveCameraCoachView: View {
     let journal: any PhoneJournal
     let watchNotice: String
     let didSave: (SavedSet) -> Void
+    let ending: PhoneWorkoutEnding
+    let bridge: (any PhoneWatchBridge)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -25,8 +27,9 @@ struct LiveCameraCoachView: View {
     @State private var failure: String?
     @State private var preview: AVCaptureSession?
     @State private var review: ReviewRequest?
+    @State private var confirmingEnd = false
     @State private var resumeID: UUID?
-    @State private var confirmExit = false
+    @State private var endingAfterReview = false
     @State private var saved = false
 
     var body: some View {
@@ -43,17 +46,18 @@ struct LiveCameraCoachView: View {
             }
             LinearGradient(colors: [.black.opacity(0.76), .clear, .black.opacity(0.85)],
                            startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            ViewThatFits(in: .vertical) {
-                panel
-                ScrollView { panel }
+            VStack(spacing: 16) {
+                ViewThatFits(in: .vertical) {
+                    panel
+                    ScrollView { panel }
+                }
+                // 计数和提示换行时，退出位置与确认框保持稳定。
+                controls
             }
+            .padding(22)
         }
         .foregroundStyle(.white)
-        .interactiveDismissDisabled(completedReps > 0)
-        .confirmationDialog("退出后，当前这组不会保存。", isPresented: $confirmExit, titleVisibility: .visible) {
-            Button("退出计次", role: .destructive) { dismiss() }
-            Button("继续训练", role: .cancel) {}
-        }
+        .interactiveDismissDisabled()
         .task { await observe() }
         .task {
             let overlays = await counter.poseOverlays()
@@ -72,12 +76,21 @@ struct LiveCameraCoachView: View {
                 await speaker?.stop()
             }
         }
-        .sheet(item: $review, onDismiss: afterReview) { request in
-            ReviewSheet(request: request, journal: journal, resume: { resumeID = request.draft.setID }) { item in
+        .sheet(item: presentedReview, onDismiss: afterReview) { request in
+            ReviewSheet(request: request, journal: journal, lastSet: endingAfterReview,
+                        resume: endingAfterReview ? nil : { resumeID = request.draft.setID },
+                        endWorkout: endingAfterReview ? nil : CameraWorkoutEndButton(
+                            ending: ending, bridge: bridge, camera: counter, finishCamera: finishCamera
+                        )) { item in
                 saved = true
                 didSave(item)
             }
         }
+    }
+
+    // 确认期间自动核对可能已经冻结末组。保留同一份草稿，等用户作出选择再展示。
+    private var presentedReview: Binding<ReviewRequest?> {
+        Binding(get: { confirmingEnd ? nil : review }, set: { review = $0 })
     }
 
     private var panel: some View {
@@ -110,7 +123,7 @@ struct LiveCameraCoachView: View {
                     .accessibilityLabel(muted ? "取消静音" : "静音")
                 }
             }
-            Label(watchNotice, systemImage: "applewatch")
+            Label(ending.notice ?? watchNotice, systemImage: "applewatch")
                 .font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
             if failure == nil {
                 overlayStatusBadge
@@ -135,30 +148,32 @@ struct LiveCameraCoachView: View {
                     .monospacedDigit().foregroundStyle(Palette.sun)
             }
             Text(failure ?? status).font(.headline).multilineTextAlignment(.center)
-            if failure == nil {
-                Button("结束并核对") { Task { await counter.finishSet() } }
-                    .buttonStyle(PrimaryAction()).disabled(completedReps == 0)
+            if failure == nil && completedReps > 0 {
+                Button("核对本组") { Task { await counter.finishSet() } }
+                    .buttonStyle(PrimaryAction()).disabled(ending.busy)
                     .accessibilityIdentifier("reviewCameraSet")
             }
-            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
-            layout {
-                Button("退出计次") {
-                    if completedReps > 0 { confirmExit = true } else { dismiss() }
+        }
+    }
+
+    private var controls: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+        return layout {
+            CameraWorkoutEndButton(ending: ending, bridge: bridge, camera: counter, finishCamera: finishCamera,
+                                   onConfirmationChange: { confirmingEnd = $0 })
+                .disabled(endingAfterReview)
+            if !size.isAccessibilitySize { Spacer(minLength: 0) }
+            if failure == nil {
+                Button(discomfort ? "恢复提示" : "略感不适，暂停提示") {
+                    discomfort.toggle()
+                    if discomfort { clearFeedback() }
+                    Task {
+                        await counter.setUserReportedDiscomfort(discomfort)
+                        await speaker?.setUserReportedDiscomfort(discomfort)
+                    }
                 }.frame(minHeight: 44)
-                Spacer(minLength: 0)
-                if failure == nil {
-                    Button(discomfort ? "恢复提示" : "略感不适，暂停提示") {
-                        discomfort.toggle()
-                        if discomfort { clearFeedback() }
-                        Task {
-                            await counter.setUserReportedDiscomfort(discomfort)
-                            await speaker?.setUserReportedDiscomfort(discomfort)
-                        }
-                    }.frame(minHeight: 44)
-                }
             }
         }
-        .padding(22)
     }
 
     private var overlayStatusBadge: some View {
@@ -271,10 +286,32 @@ struct LiveCameraCoachView: View {
         return Exercise.allCases.first { $0.cameraExerciseID == id }
     }
 
+    private func finishCamera() async {
+        endingAfterReview = true
+        clearFeedback()
+        // 核对页已经拿到冻结草稿，保留用户修改的次数，保存或放弃后直接退出。
+        guard review == nil else { return }
+        await speaker?.stop()
+        guard let draft = await counter.finishWorkout() else {
+            dismiss()
+            return
+        }
+        guard review == nil else { return }
+        guard let match = Exercise.allCases.first(where: { $0.cameraExerciseID == draft.exerciseID }) else {
+            endingAfterReview = false
+            failure = "未能读取最后一组，请核对计次。"
+            return
+        }
+        review = ReviewRequest(exercise: match, draft: draft)
+    }
+
     private func afterReview() {
         if let resumeID {
             self.resumeID = nil
+            endingAfterReview = false
             Task { await counter.resume(setID: resumeID) }
+        } else if endingAfterReview {
+            dismiss()
         } else {
             completedReps = 0
             exercise = nil

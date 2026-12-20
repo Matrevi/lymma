@@ -783,8 +783,8 @@ actor PhoneConnectivityAdapter: PhoneWatchConnectivity {
 
     func launchWatchWorkout(kind: WorkoutActivityKind) async throws(TrainingFailure) {
         guard !closed else { throw .interrupted }
-        guard transport.isSupported, transport.isPaired, transport.isWatchAppInstalled else {
-            lastErrorMessage = "未检测到已配对并安装 Lymma 的 Apple Watch。"
+        guard transport.isSupported, transport.isActivated, transport.isPaired, transport.isWatchAppInstalled else {
+            // 配对与安装状态由联动页实时展示，避免把尚未激活写成持续的安装错误。
             publishSnapshot()
             throw .unavailable
         }

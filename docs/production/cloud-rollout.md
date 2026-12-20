@@ -1,5 +1,7 @@
 # Lymma 全后端落地计划
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](mac-lan.md)。
+
 2026-12-20 最新核验见[全量后端盘点、手机演示和自动回归](app-backends.md)。下文保留各阶段设计和历史基线。
 
 [执行规格](../specs/atomhouse-core.md) · [单平台方案](atomhouse.md) · [业务数据与接口](services.md) · [运维基线](operations.md) · [用例](verification.md)

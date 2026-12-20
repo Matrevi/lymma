@@ -124,13 +124,13 @@ struct SportDashboard: View {
             .buttonStyle(.plain).accessibilityIdentifier("editSportToday")
             .accessibilityHint("编辑今日计划")
             if !stacked { Spacer(minLength: 0) }
-            WorkoutMenu {
-                Label("开练", systemImage: "play.fill")
+            WorkoutMenu { title, icon in
+                Label(title, systemImage: icon)
                     .frame(minWidth: stacked ? nil : 96)
             }
             .buttonStyle(PrimaryAction(fillsWidth: stacked))
             .fixedSize(horizontal: !stacked, vertical: true)
-            .accessibilityIdentifier("startSportToday")
+            .accessibilityIdentifier(session.workoutEnding.showsEnd ? "endSportToday" : "startSportToday")
         }
     }
 }

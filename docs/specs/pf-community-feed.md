@@ -1,6 +1,6 @@
 # Lymma · 社群训练分享
 
-普通安装不展示[云端联测](atomhouse-app-audit.md)入口。内置 Jason 账号的聊天、关注和圈子按[社交与个人主页](jason-social-profile.md)预置。
+正常安装保留离线体验。Debug 从墨驰单独打开[局域网联测](mac-lan-backend.md)。内置 Jason 账号的聊天、关注和圈子按[社交与个人主页](jason-social-profile.md)预置。
 
 涉及范围 `apps`
 
@@ -165,7 +165,7 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 
 ### 需求与边界
 
-- 首行右上角移除「只看收藏」和「＋」，换成「我的帖子」和聊天两个入口。聊天按钮在有陌生人发来未看过的消息时显示红点，进入「陌生人消息」后消失。
+- 首行右上角保留聊天和个人中心两个入口，三个分区的布局相同。聊天按钮在有陌生人发来未看过的消息时显示红点，进入「陌生人消息」后消失。
 - 撰写入口移到右下角，是浮在内容上方的黄色大加号，跟随关注、推荐和圈子内页。圈子目录页不显示。列表底部留出空白，避免遮住末行。
 - 点加号直接进入新建动态页，不再弹出选择菜单。页面包含：配图缩略图一排（带序号、可删除，末尾「＋」可从相册选择或用相机拍摄，最多 9 张）、标题、正文、话题与 @ 快捷插入、「谁可以看」。底部是「存草稿」与「发布动态」。草稿只保留在本次打开期间。
 - 「发布动态」进入发布预览，预览页右上角「完成」直接发布并关闭，左上角返回修改。预览不再显示去向按钮，发布后出现在当前所在分区或圈子的首位。
@@ -183,7 +183,7 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 
 ### 验收条件
 
-1. 右上角无收藏与加号，有「我的帖子」和聊天。右下角为黄色加号，圈子目录页无加号。
+1. 右上角无收藏与加号，有聊天和个人中心。右下角为黄色加号，圈子目录页无加号。
 2. 点加号直接进入新建页。选图、拍照、删图、标题、正文、存草稿、返回恢复草稿、预览、完成发布和返回修改均可操作，发布后帖子出现在当前范围首位。
 3. 设为私密的帖子不出现在关注、推荐和圈子，在「我的帖子」带锁图标，长按可改为其他范围。
 4. 圈子目录只有运动圈，可加入、筛选已加入和退出。
@@ -204,3 +204,17 @@ xcodebuild -project apps/lymma.xcodeproj -scheme lymma \
 - `6c81cb3` 上用 iPhone 18 Pro Max 模拟器重跑 `PhoneTests`、`testCircleMembershipAndStories` 和 `testShareInOneCircle`，Xcode 在测试运行前返回 `TEST INTERRUPTED`。随后 `xcrun simctl list runtimes` 与设备清单均为空。用 iOS Simulator SDK 对 `apps/ios/UITests/*.swift` 执行 Swift 6 严格并发类型检查通过。修订后的圈子断言尚未在模拟器重新执行。
 - 后续按本机真机规则核对 iPhone 15 Pro Max（iOS 27.4）。既有签名缺少 PhoneUITests 运行器描述文件，真机未执行。跟进 `18599a0` 后，通用 iOS 目标 `build-for-testing` 未签名编译、测试包与 Watch 嵌入验证通过。运行结果仍待真机或 CI 节点补齐。
 - 2026-12-19 22:23，`a57351f` 在 iPhone 15 Pro Max（iOS 27.4）补齐真机复测。使用 Xcode 27.3 自动签名运行器和独立测试日记，`testCircleMembershipAndStories` 与 `testShareInOneCircle` 均通过。此次检查覆盖本地合成数据的页面隔离，未连接线上社区。见[真机交接](main-device-handoff.md)。
+
+
+## 2026-12-20 · 圈子目录的聊天与筛选
+
+- 「关注」「推荐」「圈子」三项在首行同一位置显示聊天与个人中心。切到圈子时，原「只看已加入的圈子」按钮移到目录内「运动圈」的标题行，保留 `joinedOnly`、选中态和辅助名称。空列表仍可用同一按钮或「查看全部圈子」切回。圈子目录不显示发帖加号。
+- 三个分段和圈子详情沿用 `ChatEntryButton` 和同一会话的 `CommunityChatStore`。进入聊天不改变筛选，按原规则进入陌生人消息才消除提示红点。关闭后返回原分段或圈子详情。不添加网络、账号或消息权限。
+- 验收用真实 SwiftUI 组件托管合成会话，查看三个分段、筛选空态、圈子详情和大字布局。聊天与筛选均能单独操作，不遮挡头像、分段或内容。未读红点位于材质上层，不截获触控；核对明暗模式的实际红色像素和已读后消失。UI 测试检查聊天开关、未读状态和返回路径。渲染检查与实际点按结果分开记录。
+- 用可写绑定执行实际按钮的打开聊天和切换筛选动作，检查两个状态互不覆盖，关闭聊天绑定后保留目录的筛选和分段。
+
+### 入口验证记录
+
+- 2026-12-20，iPhone 17 Pro Max（iOS 27.3）使用 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test -only-testing:PhoneTests/communityChatAppearsInAllScopesAndEmptyCircleDirectory`，首轮托管布局通过。检查六张真实 SwiftUI 组件的隔离截图，三个首行与圈子详情均显示聊天，目录筛选在下一行，大字空目录仍能返回全部。初版未读点在玻璃材质内显示白色，已移到材质上方并关闭其触控。
+- 同机执行 `-only-testing:PhoneUITests/FrontendTests/testCircleMembershipAndStories`，XCUITest 在执行断言前与 IDE 断开（状态码 74），未验证实际点按、进入聊天和返回。使用 iPhoneOS SDK、Swift 6 对 `FrontendTests.swift`、`HealthSocialTests.swift` 和 `V3Navigation.swift` 执行 `xcrun swiftc -typecheck` 通过。
+- 同一真机和配置复测 `PhoneTests/communityChatAppearsInAllScopesAndEmptyCircleDirectory` 及 `PhoneTests/circleChatAndJoinedFilterPreserveIndependentBindings`，2 项通过。核对最终 6 张 `Layout-Chat` 附件及明暗模式红色像素，三个分段和圈内未读点均为红色，查看陌生人消息后红点消失。可写绑定执行真实按钮动作，开关聊天不改变筛选或圈子分段，筛选也不改变聊天状态。未收发真实消息，`git diff --check` 通过。

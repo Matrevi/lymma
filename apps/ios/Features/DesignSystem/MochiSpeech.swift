@@ -68,18 +68,81 @@ struct MochiCurve: Decodable {
     }
 }
 
+struct MochiGreetings {
+    struct Line: Sendable {
+        let text: String
+        let rate: Float
+    }
+
+    static let lines: [Line] = [
+        .init(text: "今天练点啥？", rate: 0.48),
+        .init(text: "走，跑两圈？", rate: 0.49),
+        .init(text: "我陪你热个身。", rate: 0.48),
+        .init(text: "来，碰个拳！", rate: 0.50),
+        .init(text: "慢慢来，别着急。", rate: 0.47),
+        .init(text: "先活动下肩膀？", rate: 0.49),
+        .init(text: "水带了吗？", rate: 0.47),
+        .init(text: "要不，伸个懒腰？", rate: 0.49)
+    ]
+
+    private var order = lines.indices.shuffled()
+    private var index = 0
+    var current: Line { Self.lines[order[index]] }
+
+    mutating func advance() {
+        let last = order[index]
+        index += 1
+        if index == order.count {
+            order.shuffle()
+            index = 0
+            if order[0] == last { order.swapAt(0, 1) }
+        }
+    }
+
+    static func rank(language: String, gender: AVSpeechSynthesisVoiceGender,
+                     quality: AVSpeechSynthesisVoiceQuality, traits: AVSpeechSynthesisVoice.Traits = []) -> Int? {
+        guard language == "zh-CN" || language == "zh-TW",
+              !traits.contains(.isPersonalVoice), !traits.contains(.isNoveltyVoice) else { return nil }
+        return (gender == .male ? 100 : 0) + (language == "zh-CN" ? 10 : 0) + quality.rawValue
+    }
+
+    static func systemVoice() -> AVSpeechSynthesisVoice? {
+        AVSpeechSynthesisVoice.speechVoices().compactMap { voice -> (AVSpeechSynthesisVoice, Int)? in
+            guard voice.identifier.hasPrefix("com.apple."),
+                  let score = rank(language: voice.language, gender: voice.gender,
+                                   quality: voice.quality, traits: voice.voiceTraits) else { return nil }
+            return (voice, score)
+        }.max(by: { $0.1 < $1.1 })?.0
+    }
+
+    static func faded(_ samples: [Int16], rate: Int) -> [Int16]? {
+        guard rate > 0, let first = samples.firstIndex(where: { abs(Int($0)) > 100 }),
+              let last = samples.lastIndex(where: { abs(Int($0)) > 100 }) else { return nil }
+        var clip = Array(samples[max(0, first - rate / 40)..<min(samples.count, last + rate / 15)])
+        // 只平滑首尾的几毫秒，保留句中停顿与原始语速。
+        let ramp = min(clip.count / 2, rate / 100)
+        for offset in 0..<ramp {
+            let gain = (1 - cos(.pi * Double(offset) / Double(ramp))) / 2
+            let tail = clip.count - 1 - offset
+            clip[offset] = Int16(Double(clip[offset]) * gain)
+            clip[tail] = Int16(Double(clip[tail]) * gain)
+        }
+        return clip
+    }
+}
+
 @MainActor final class MochiSpeech {
-    static let line = "今天也要加油哦！"
+    private static var greetings = MochiGreetings()
     typealias Receiver = @MainActor @Sendable ([Int16], Int) -> Void
-    typealias StartSynthesis = @Sendable (@escaping Receiver) async -> Bool
+    typealias StartSynthesis = @Sendable (MochiGreetings.Line, @escaping Receiver) async -> Bool
 
     private let startSynthesis: StartSynthesis
     private let timeout: Duration
     private var request: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
 
-    init(timeout: Duration = .seconds(5), startSynthesis: @escaping StartSynthesis = { receive in
-        await MochiVoiceWriter.shared.start(receive)
+    init(timeout: Duration = .seconds(5), startSynthesis: @escaping StartSynthesis = { line, receive in
+        await MochiVoiceWriter.shared.start(line, receive)
     }) {
         self.timeout = timeout
         self.startSynthesis = startSynthesis
@@ -92,22 +155,20 @@ struct MochiCurve: Decodable {
 
     private(set) var preparing = false
     private var samples: [Int16] = []
-    private var curve: MochiCurve?
-    private var player: MochiPlayback?
+    private struct Clip {
+        let line: String
+        let curve: MochiCurve
+        let player: MochiPlayback
+    }
+    private var next: Clip?
+    private var current: Clip?
+    var preparedDuration: Double? { next?.curve.duration }
     private var preparation = 0
 
     func prepare() {
-        guard player == nil && !preparing else { return }
-        let name = "mochi-greeting-v1"
-        if let url = Bundle.main.url(forResource: name, withExtension: "m4a") {
-            guard let audio = try? AVAudioPlayer(contentsOf: url), audio.duration <= 3 else { return }
-            if let json = Bundle.main.url(forResource: name, withExtension: "json"),
-               let data = try? Data(contentsOf: json),
-               let decoded = try? JSONDecoder().decode(MochiCurve.self, from: data),
-               decoded.matches(audio.duration) { curve = decoded }
-            player = MochiPlayback(audio)
-            return
-        }
+        let line = Self.greetings.current
+        guard next?.line != line.text && !preparing else { return }
+        next = nil
         preparing = true
         preparation += 1
         let token = preparation
@@ -117,10 +178,10 @@ struct MochiCurve: Decodable {
         }
         request = Task { [weak self, startSynthesis] in
             guard !Task.isCancelled else { return }
-            let started = await startSynthesis { [weak self] chunk, rate in
+            let started = await startSynthesis(line) { [weak self] chunk, rate in
                 guard let self, self.preparation == token else { return }
                 if chunk.isEmpty {
-                    self.finishPreparation(rate: rate)
+                    self.finishPreparation(line: line, rate: rate)
                 } else if self.samples.count + chunk.count <= rate * 6 {
                     self.samples.append(contentsOf: chunk)
                 } else {
@@ -151,16 +212,13 @@ struct MochiCurve: Decodable {
         }
     }
 
-    private func finishPreparation(rate: Int) {
+    private func finishPreparation(line: MochiGreetings.Line, rate: Int) {
         defer { cancelPreparation() }
-        guard rate > 0, let first = samples.firstIndex(where: { abs(Int($0)) > 100 }),
-              let last = samples.lastIndex(where: { abs(Int($0)) > 100 }) else { return }
-        let trimmed = Array(samples[max(0, first - rate / 50)..<min(samples.count, last + rate / 20)])
-        guard let envelope = MochiCurve.envelope(trimmed, rate: rate), envelope.duration <= 3,
+        guard let trimmed = MochiGreetings.faded(samples, rate: rate),
+              let envelope = MochiCurve.envelope(trimmed, rate: rate), envelope.duration <= 3,
               let audio = try? AVAudioPlayer(data: Self.wave(trimmed, rate: rate)),
               envelope.matches(audio.duration) else { return }
-        curve = envelope
-        player = MochiPlayback(audio)
+        next = Clip(line: line.text, curve: envelope, player: MochiPlayback(audio))
     }
 
     // 本机内存里的单声道 PCM16 数据加上 WAVE 文件头，复用正式配音播放器及其时钟。
@@ -185,14 +243,31 @@ struct MochiCurve: Decodable {
         return data
     }
 
-    func play() { player?.play() }
-
-    func opening() -> Double {
-        guard let (time, duration) = player?.position else { return 0 }
-        return curve?.open(at: time) ?? MochiCurve.fallback(at: time, duration: duration)
+    func announce() -> String {
+        let line = Self.greetings.current.text
+        Self.greetings.advance()
+        return line
     }
 
-    func stop() { player?.stop() }
+    func play() {
+        guard let clip = next, clip.line == Self.greetings.current.text else { prepare(); return }
+        current?.player.stop()
+        current = clip
+        next = nil
+        Self.greetings.advance()
+        clip.player.play()
+        prepare()
+    }
+
+    func opening() -> Double {
+        guard let current, let (time, _) = current.player.position else { return 0 }
+        return current.curve.open(at: time)
+    }
+
+    func stop() {
+        current?.player.stop()
+        current = nil
+    }
 
     func cancelPreparation() {
         request?.cancel()
@@ -212,13 +287,12 @@ private actor MochiVoiceWriter {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private lazy var writer = AVSpeechSynthesizer()
 
-    func start(_ receive: @escaping MochiSpeech.Receiver) async -> Bool {
-        guard !Task.isCancelled, let voice = AVSpeechSynthesisVoice(language: "zh-CN"),
-              !Task.isCancelled, !voice.voiceTraits.contains(.isPersonalVoice) else { return false }
-        let utterance = AVSpeechUtterance(string: "今天，也要加油哦！")
+    func start(_ line: MochiGreetings.Line, _ receive: @escaping MochiSpeech.Receiver) async -> Bool {
+        guard !Task.isCancelled, let voice = MochiGreetings.systemVoice(), !Task.isCancelled else { return false }
+        let utterance = AVSpeechUtterance(string: line.text)
         utterance.voice = voice
-        utterance.rate = 0.49
-        utterance.pitchMultiplier = 1.13
+        utterance.rate = line.rate
+        utterance.pitchMultiplier = voice.gender == .male ? 1 : 0.84
         guard !writer.isSpeaking, !Task.isCancelled else { return false }
         writer.write(utterance, toBufferCallback: MochiSpeech.collect(receive))
         return true

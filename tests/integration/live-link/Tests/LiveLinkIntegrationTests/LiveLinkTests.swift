@@ -63,3 +63,19 @@ private let date = Date(timeIntervalSince1970: 1_700_000_000)
     let reply = try #require(WatchLiveLink.WatchStatus(message: status.message))
     #expect(reply.ok && reply.state == .paused && reply.session == id && reply.elapsed == 5)
 }
+
+@Test func phoneEndTargetsConfirmedWatchSession() throws {
+    let wire = WatchLiveLink.message(.end, session: id)
+    #expect(wire["cmd"] as? String == "end")
+    #expect(wire["id"] as? String == id.uuidString)
+    let received = try #require(LiveLink.parseCommandRequest(wire))
+    #expect(received.command == .end && received.session == id)
+    let legacy = try #require(LiveLink.parseCommandRequest(WatchLiveLink.message(.end)))
+    #expect(legacy.command == .end && legacy.session == nil)
+    #expect(WatchLiveLink.message(.status, session: id)["id"] == nil)
+    var malformed = WatchLiveLink.message(.end)
+    malformed["id"] = "invalid"
+    #expect(LiveLink.parseCommand(malformed) == nil)
+    malformed["id"] = 5
+    #expect(LiveLink.parseCommand(malformed) == nil)
+}

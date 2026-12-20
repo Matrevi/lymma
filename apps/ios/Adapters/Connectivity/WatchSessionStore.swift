@@ -17,6 +17,8 @@ actor WatchSessionStore {
         let minWriterSchema: Int
         var generation: Int64
         var sessions: [UUID: WatchStoredSessionSummary]
+        // 仅在删除后写入。旧索引无需迁移，补发的摘要或文件不会使记录复活。
+        var deletedIDs: Set<UUID>?
 
         init(
             schema: Int = WatchSessionStore.currentSchema,
@@ -36,6 +38,7 @@ actor WatchSessionStore {
             minWriterSchema = try container.decodeIfPresent(Int.self, forKey: .minWriterSchema) ?? 1
             generation = try container.decodeIfPresent(Int64.self, forKey: .generation) ?? 0
             sessions = try container.decode([UUID: WatchStoredSessionSummary].self, forKey: .sessions)
+            deletedIDs = try container.decodeIfPresent(Set<UUID>.self, forKey: .deletedIDs)
         }
     }
 
@@ -142,6 +145,38 @@ actor WatchSessionStore {
 
     // MARK: - Ingestion (Provisional Live Save & Authoritative Final File)
 
+    /// lsEnd 已提供本场指标。临时文件只写实际收到的样本，迟到的摘要复用断联时已保存的数据。
+    func saveEndSummary(
+        meta: WatchSessionMeta,
+        samples: [WatchMotionSample],
+        points: [WatchRoutePoint],
+        journal: LocalJournal?
+    ) async throws(TrainingFailure) -> WatchStoredSessionSummary? {
+        guard !meta.isDemo, pending[meta.id]?.isFinalFile != true else { return nil }
+        let index = try readIndex()
+        guard index.deletedIDs?.contains(meta.id) != true else { return nil }
+        let existing = index.sessions[meta.id]
+        if let existing {
+            guard !existing.isFinalFile else { return nil }
+            guard existing.meta.resolvedKind == meta.resolvedKind else { throw .damagedStore }
+        }
+        var local = meta
+        let storedCount = existing?.meta.sampleCount ?? 0
+        let receivedCount = meta.resolvedKind == .motion ? samples.count : points.count
+        local.sampleCount = max(storedCount, receivedCount)
+        guard existing?.meta != local else { return nil }
+        switch meta.resolvedKind {
+        case .motion:
+            let frames = storedCount > receivedCount ? try loadSamples(sessionID: meta.id) : samples
+            local.sampleCount = frames.count
+            return try await saveProvisionalMotion(meta: local, samples: frames, journal: journal)
+        case .route:
+            let route = storedCount > receivedCount ? try loadRoute(sessionID: meta.id) : points
+            local.sampleCount = route.count
+            return try await saveProvisionalRoute(meta: local, points: route, journal: journal)
+        }
+    }
+
     /// 落盘临时实时健身样本（若同 ID 已有完整文件则跳过，不覆盖权威版）。
     @discardableResult
     func saveProvisionalMotion(
@@ -235,6 +270,8 @@ actor WatchSessionStore {
     func deleteSession(sessionID: UUID) throws(TrainingFailure) {
         var box = try readIndex()
         box.sessions[sessionID] = nil
+        if box.deletedIDs == nil { box.deletedIDs = [] }
+        box.deletedIDs?.insert(sessionID)
         try writeIndex(&box)
         pending[sessionID] = nil
         for url in [dataURL(sessionID), routeURL(sessionID), metaURL(sessionID), reportURL(sessionID)] {
@@ -323,6 +360,7 @@ actor WatchSessionStore {
         // 所有异步计算完成后重新读索引，写入期间不让出 actor。
         var box = try readIndex()
         guard box.generation < Int64.max else { throw .damagedStore }
+        guard box.deletedIDs?.contains(meta.id) != true else { throw .staleRevision }
         if let previous = box.sessions[meta.id] {
             guard previous.meta.resolvedKind == meta.resolvedKind else { throw .damagedStore }
             if previous.isFinalFile && !isFinalFile { return previous }

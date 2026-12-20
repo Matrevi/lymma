@@ -3,16 +3,20 @@ import SwiftUI
 struct WeeklyPlanView: View {
     @Environment(FrontendSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
+    private let today: Date
     @State private var showEnergy = false
     @State private var date: Date
     @Binding private var records: [SavedSet]?
     init(day: Date, records: Binding<[SavedSet]?>) {
+        today = day
         _date = State(initialValue: day)
         _records = records
     }
 
     var body: some View {
-        let focus = records.map { WeekProgress($0, on: .now, goals: session.goals).focus }
+        let focus = records.map { WeekProgress($0, on: today, goals: session.goals).focus }
+        let summary = HealthDiary(today: today, session: session, records: nil).day(today)
+        let total = summary.energy.map { "\($0) 大卡" }
         List {
             Section {
                 NavigationLink(value: PhoneRoute.goals) {
@@ -24,12 +28,15 @@ struct WeeklyPlanView: View {
                 }.accessibilityIdentifier("weekGoals")
                 Button { showEnergy = true } label: {
                     LabeledContent {
-                        Text(session.energy.value(on: .now).map { "\($0) 大卡" } ?? "—")
+                        Text(total ?? "—")
                             .monospacedDigit()
                     } label: {
                         Label("今日消耗", systemImage: "flame")
                     }
                 }
+                .accessibilityLabel("今日消耗")
+                .accessibilityValue(total ?? "暂无读数")
+                .accessibilityHint("编辑手表未记录的额外运动")
                 .accessibilityIdentifier("editEnergy")
             }
             DatePicker("选择日期", selection: $date, displayedComponents: .date)
@@ -56,7 +63,7 @@ struct WeeklyPlanView: View {
         }
         .navigationTitle("周计划")
         .sheet(isPresented: $showEnergy) {
-            EnergyEditor(day: .now, reading: session.energy)
+            EnergyEditor(day: summary)
                 .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
         }
     }

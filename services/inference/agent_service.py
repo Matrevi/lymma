@@ -2,7 +2,7 @@
 
 核心工程机制（对齐 simplexai-labs/linger 与 Lymma 隐私红线）：
 - 轻量分级优先级调度器：P0 实时对话 > P1 主动关怀 > P2 Dreaming / 异步周复盘；
-- 严格 4.5 s 文本交互超时预算，上游不可用或超时自动无缝降级为确定性教练建议；
+- 文本交互采用有上限的超时预算，上游不可用或超时自动无缝降级为确定性教练建议；
 - 零直接写库权：任何计划调整只输出带版本号与过期时间的结构化 DecisionCard；
 - 支持 SSE 分阶段流式输出（retrieving_memory -> reasoning -> validating_card -> text_delta -> card_proposed -> completed/degraded）；
 - 完整支持 Proactive 主动评估（同日去重、静默时段、不适熔断、每日至多 1 条）与 Dreaming 规则自进化（显式 1 次 / 隐式 2 次，上限 20 条）。
@@ -10,8 +10,11 @@
 
 from __future__ import annotations
 
+import hashlib
+from functools import wraps
 import heapq
 import itertools
+import logging
 import json
 import os
 import re
@@ -24,8 +27,14 @@ from typing import Any, Iterator
 
 from .agent_guardrail import (
     AgentProblem,
+    LOAD_COLORS,
+    MUSCLE_ZONE_LABELS,
+    asks_about_plateau,
     assemble_cache_friendly_messages,
     enforce_no_forbidden_privacy_keys,
+    is_valid_local_date,
+    muscle_load_context,
+    plateau_context,
     sanitize_assistant_text,
     validate_calendar_plans,
     validate_card_operations,
@@ -43,6 +52,7 @@ from .service import CURATED_EXERCISE_IDS, CURATED_RECIPE_CATALOG, DailyQuotaLim
 PRIORITY_LIVE_TURN = 0
 PRIORITY_PROACTIVE = 1
 PRIORITY_BACKGROUND = 2
+PLATEAU_TOOL = 'analyze_fat_loss_plateau'
 
 VALID_SCENES: frozenset[str] = frozenset({'general', 'plan_coach', 'post_workout', 'nutrition', 'weekly_review'})
 VALID_CARD_DECISIONS: frozenset[str] = frozenset({'applied', 'rejected', 'conflict_dropped'})
@@ -123,6 +133,15 @@ class PriorityScheduler:
                 self._cond.notify_all()
 
 
+def serialized(method):
+    """同一成员的请求与回执按顺序处理，不阻塞其他成员的 SQLite 访问。"""
+    @wraps(method)
+    def call(self, subject_id, *args, **kwargs):
+        with self.member_lock(subject_id):
+            return method(self, subject_id, *args, **kwargs)
+    return call
+
+
 class PersonalAgentService:
     """Lymma P4 Personal Agent 业务服务内核（零第三方依赖，可被单测直接驱动）。"""
 
@@ -133,7 +152,11 @@ class PersonalAgentService:
         daily_cap: int | None = None,
         max_concurrency: int = 4,
         default_timeout_seconds: float | None = None,
+        paired: bool = False,
+        online_timeout_seconds: float | None = None,
     ) -> None:
+        self.paired = paired
+        self.online_timeout_seconds = online_timeout_seconds
         self.store = store
         self.provider = provider or OpenAICompatibleProvider()
         resolved_cap = daily_cap if daily_cap is not None else int(os.environ.get('LYMMA_AGENT_DAILY_CAP', '120'))
@@ -144,6 +167,7 @@ class PersonalAgentService:
             float(env_timeout) if env_timeout else TEXT_TIMEOUT_SECONDS
         )
         self.default_timeout_seconds = max(0.3, min(30.0, float(raw_timeout)))
+        self._locks = [threading.RLock() for _ in range(128)]
         self._active_threads: list[threading.Thread] = []
 
     @property
@@ -154,12 +178,17 @@ class PersonalAgentService:
     # 1. 多轮对话与 SSE 编排 (/v1/agent/turns, /v1/agent/runs/{id})
     # ------------------------------------------------------------------
 
+    def member_lock(self, subject_id: str):
+        return self._locks[hash(subject_id) % len(self._locks)]
+
+    @serialized
     def handle_turn(
         self,
         subject_id: str,
         payload: dict[str, Any],
         *,
         idempotency_key: str | None = None,
+        device: str | None = None,
     ) -> dict[str, Any]:
         """同步或异步执行一轮 Personal Agent 对话，返回标准 JSON 载荷。"""
         enforce_no_forbidden_privacy_keys(payload)
@@ -167,9 +196,19 @@ class PersonalAgentService:
         idem = _resolve_idempotency_key(idempotency_key or payload.get('idempotencyKey'))
 
         # 幂等重放：相同 Idempotency-Key 直接返回已有 Run 结果，绝不重复写消息
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        if self.store.retired(clean_subject, idem):
+            raise AgentProblem(409, 'retired', 'Conflict', '会话已清除')
+        allowed = not self.paired or payload.get('allowExternalModel') is True
+        if self.paired and not self.store.bind_origin(clean_subject, idem, device, allowed):
+            raise AgentProblem(409, 'turn_origin', 'Conflict', '请求失效或来自其他设备')
         existing_run = self.store.get_run_by_idempotency(clean_subject, idem)
         if existing_run:
+            if self.store.request_digest(clean_subject, idem) not in (None, digest):
+                raise AgentProblem(409, 'turn_conflict', 'Conflict', '请为新问题使用新编号')
             cards = self.store.get_cards_by_ids(clean_subject, existing_run['cardIds'])
+            if self.paired:
+                cards = [c for c in cards if c['status'] == 'pending' and c['expiresAt'] > utc_now_iso()]
             return {
                 'run': existing_run,
                 'sessionId': existing_run['sessionId'],
@@ -191,38 +230,37 @@ class PersonalAgentService:
         client_context = payload.get('clientContext') if isinstance(payload.get('clientContext'), dict) else {}
         local_date = str(client_context.get('localDate') or datetime.now(timezone.utc).strftime('%Y-%m-%d'))[:10]
         time_budget_ms = int(payload.get('timeBudgetMs') or int(self.default_timeout_seconds * 1000))
-        timeout_sec = max(0.3, min(self.default_timeout_seconds, time_budget_ms / 1000.0))
+        limit = self.default_timeout_seconds
+        if self.paired and allowed and time_budget_ms >= 10000 and self.online_timeout_seconds is not None:
+            limit = min(self.online_timeout_seconds, 8.0)
+        timeout_sec = max(0.3, min(limit, time_budget_ms / 1000.0))
         async_review = bool(payload.get('asyncReview', False)) or scene == 'weekly_review'
 
-        session_id = self.store.get_or_create_session(clean_subject, payload.get('sessionId'))
-        user_msg = self.store.append_message(
-            session_id=session_id,
-            subject_id=clean_subject,
-            idempotency_key=f'user:{idem}',
-            role='user',
-            input_kind=input_kind,
-            scene=scene,
-            content=user_message[:1200],
-        )
-        self.store.index_conversation_chunk(
-            subject_id=clean_subject,
-            local_date=local_date,
-            source_ref=f'msg:{user_msg["messageId"]}',
-            content=user_message[:600],
-        )
-        self._sync_profile_from_context(clean_subject, client_context)
+        with self.store.writing_turn():
+            if self.store.retired(clean_subject, idem):
+                raise AgentProblem(409, 'retired', 'Conflict', '已取消本轮')
+            session_id = self.store.get_or_create_session(clean_subject, payload.get('sessionId'))
+            self.store.append_message(
+                session_id=session_id,
+                subject_id=clean_subject,
+                idempotency_key=f'user:{idem}',
+                role='user',
+                input_kind=input_kind,
+                scene=scene,
+                content=user_message[:1200],
+            )
+            priority = PRIORITY_BACKGROUND if async_review else PRIORITY_LIVE_TURN
+            run = self.store.create_run(
+                session_id=session_id,
+                subject_id=clean_subject,
+                idempotency_key=idem,
+                scene=scene,
+                status='queued' if async_review else 'running',
+                priority=priority,
+                request_digest=digest,
+            )
 
-        priority = PRIORITY_BACKGROUND if async_review else PRIORITY_LIVE_TURN
-        run = self.store.create_run(
-            session_id=session_id,
-            subject_id=clean_subject,
-            idempotency_key=idem,
-            scene=scene,
-            status='queued' if async_review else 'running',
-            priority=priority,
-        )
-
-        if async_review and payload.get('runInBackground', False):
+        if not self.paired and async_review and payload.get('runInBackground', False):
             worker = threading.Thread(
                 target=self._execute_run_safe,
                 args=(clean_subject, session_id, run['runId'], idem, scene, user_message, client_context, local_date, timeout_sec, priority),
@@ -250,6 +288,7 @@ class PersonalAgentService:
             local_date=local_date,
             timeout_sec=timeout_sec,
             priority=priority,
+            allowed=allowed,
         )
 
     def stream_turn_events(
@@ -299,16 +338,20 @@ class PersonalAgentService:
                 },
             }
 
-    def get_run(self, subject_id: str, run_id: str) -> dict[str, Any]:
+    def get_run(self, subject_id: str, run_id: str, device=None) -> dict[str, Any]:
         clean_subject = _require_subject(subject_id)
+        if self.paired and not self.store.owns_run(clean_subject, run_id, device):
+            raise AgentProblem(404, 'run_not_found', 'Not Found', '未找到任务')
         run = self.store.get_run(clean_subject, run_id)
         if not run:
             raise AgentProblem(404, 'run_not_found', 'Run Not Found', f'未找到任务 {run_id}')
         cards = self.store.get_cards_by_ids(clean_subject, run['cardIds'])
         return {'run': run, 'cards': cards}
 
-    def cancel_run(self, subject_id: str, run_id: str) -> dict[str, Any]:
+    def cancel_run(self, subject_id: str, run_id: str, device=None) -> dict[str, Any]:
         clean_subject = _require_subject(subject_id)
+        if self.paired and not self.store.owns_run(clean_subject, run_id, device):
+            raise AgentProblem(404, 'run_not_found', 'Not Found', '未找到任务')
         run = self.store.cancel_run(clean_subject, run_id)
         if not run:
             raise AgentProblem(404, 'run_not_found', 'Run Not Found', f'未找到任务 {run_id}')
@@ -318,20 +361,33 @@ class PersonalAgentService:
     # 2. 类型化决策卡审批回执 (/v1/agent/cards/{card_id}/decide)
     # ------------------------------------------------------------------
 
+    @serialized
     def decide_card(
         self,
         subject_id: str,
         card_id: str,
         payload: dict[str, Any],
         *,
+        device: str | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         enforce_no_forbidden_privacy_keys(payload)
         clean_subject = _require_subject(subject_id)
         idem = _resolve_idempotency_key(idempotency_key or payload.get('idempotencyKey'))
 
+        try:
+            card_id = str(uuid.UUID(card_id))
+        except ValueError:
+            pass
+        if self.paired:
+            target = self.store.get_card(clean_subject, card_id)
+            if not target or not self.store.owns_run(clean_subject, target['runId'], device):
+                raise AgentProblem(404, 'card_not_found', 'Not Found', '未找到卡片')
         cached = self.store.get_card_decision_receipt(clean_subject, idem)
         if cached is not None:
+            if (cached['cardId'] != card_id or cached['status'] != payload.get('decision')
+                    or cached['feedbackSignal'] != payload.get('feedbackSignal', 'none')):
+                raise AgentProblem(409, 'decision_conflict', 'Conflict', '回执编号已使用')
             return cached
 
         card = self.store.get_card(clean_subject, card_id)
@@ -347,6 +403,8 @@ class PersonalAgentService:
             feedback = 'none'
 
         # 对齐 Linger typedcard: 所属 Run 已被用户取消或卡片已过期时，严禁批准落盘
+        if decision != 'applied' and card['status'] != 'pending':
+            raise AgentProblem(409, 'card_not_pending', 'Conflict', '卡片已经处理')
         if decision == 'applied':
             if card.get('runId'):
                 run = self.store.get_run(clean_subject, str(card['runId']))
@@ -571,6 +629,7 @@ class PersonalAgentService:
         new_rev, merged = res
         return {'profileRevision': new_rev, 'profile': merged}
 
+    @serialized
     def delete_memory(self, subject_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         clean_subject = _require_subject(subject_id)
         if payload.get('clearAll') is True:
@@ -624,6 +683,7 @@ class PersonalAgentService:
         local_date: str,
         timeout_sec: float,
         priority: int,
+        allowed: bool = True,
     ) -> dict[str, Any]:
         started_at = time.monotonic()
         with self.scheduler.acquire(priority, timeout=timeout_sec):
@@ -637,7 +697,8 @@ class PersonalAgentService:
                 alternates=alternates,
                 as_of_date=local_date,
             )
-            recent_history = self.store.recent_messages(subject_id, session_id, limit=8)
+            recent_history = (self.store.authorized_history(subject_id) if self.paired
+                              else self.store.recent_messages(subject_id, session_id, limit=8)[:-1])
 
             allowed_ids = _resolve_allowed_ids(client_context.get('allowedExerciseIDs'))
             safe_recipe_ids = _resolve_safe_recipe_ids(client_context.get('safeCandidateRecipeIDs'))
@@ -650,37 +711,156 @@ class PersonalAgentService:
             elapsed = time.monotonic() - started_at
             remaining_timeout = timeout_sec - elapsed
 
-            if self.provider.is_configured and remaining_timeout > 0.25:
+            nutrition = self.paired and (scene == 'nutrition' or _requests_meals(user_message))
+            training = None if nutrition else _training_request(user_message, recent_history)
+            load = muscle_load_context(client_context) if not nutrition else {}
+            plateau = asks_about_plateau(user_message)
+            meal_request = _meal_request(user_message) if nutrition or (plateau and _requests_meals(user_message)) else None
+            plateau_question = plateau and not training and not meal_request
+            meal_date = _relative_date(user_message, local_date) if meal_request == 'daily' else None
+            mode = 'auto'
+            if self.paired or plateau_question:
+                mode = 'meal' if meal_request else 'training' if training else 'answer'
+                # 未投影候选和筛选后为空都不能放开到整个目录。
+                safe_recipe_ids = (safe_recipe_ids or frozenset()).intersection(CURATED_RECIPE_CATALOG)
+            finding = tool_trace = native_id = None
+            if plateau_question:
+                if allowed and self.provider.is_configured and remaining_timeout > 0.8:
+                    try:
+                        native_id = self.provider.request_readonly_tool(
+                            name=PLATEAU_TOOL, description='核对本次减脂趋势、样本覆盖和热量档位，给出调整建议，无参数。',
+                            question=user_message, timeout=min(2.5, remaining_timeout * 0.35))
+                    except ProviderError:
+                        # 调用意图请求失败，仍由本机执行同一个工具。
+                        pass
+                inputs = {k: client_context[k] for k in PLATEAU_INPUTS if k in client_context}
+                finding = analyze_fat_loss_plateau(inputs)
+                tool_trace = dict(name=PLATEAU_TOOL, callId='analysis_' + uuid.uuid4().hex,
+                                  invokedBy='model' if native_id else 'server',
+                                  **{k: v for k, v in finding.items() if k != 'summary'})
+                remaining_timeout = timeout_sec - (time.monotonic() - started_at)
+            parsed = None
+            if allowed and self.provider.is_configured and remaining_timeout > 0.25:
                 try:
+                    context = client_context
+                    if mode == 'meal':
+                        context = dict(client_context, safeCandidateRecipeIDs=sorted(safe_recipe_ids or ()),
+                                       mealDate=meal_date)
+                    elif mode != 'auto':
+                        context = dict(client_context, safeCandidateRecipeIDs=[])
                     llm_messages = assemble_cache_friendly_messages(
                         profile=profile,
                         learned_rules=active_rules,
                         retrieved_memory=recalled,
                         tracking_items=open_tracking,
-                        recent_history=recent_history[:-1],
-                        client_context=client_context,
+                        recent_history=recent_history,
+                        client_context=context,
                         scene=scene,
                         user_message=user_message,
+                        response_mode=mode,
+                        plateau_result=None if native_id else finding,
                     )
-                    schema = _agent_turn_json_schema()
+                    if native_id:
+                        llm_messages.extend([
+                            dict(role='assistant', content=None, tool_calls=[dict(id=native_id, type='function',
+                                 function=dict(name=PLATEAU_TOOL, arguments='{}'))]),
+                            dict(role='tool', tool_call_id=native_id, content=json.dumps(finding, ensure_ascii=False)),
+                        ])
+                    if mode == 'answer':
+                        schema_name = 'personal_agent_reply'
+                        schema = {'type': 'object', 'properties': {'reply': {'type': 'string'}},
+                                  'required': ['reply'], 'additionalProperties': False}
+                    elif mode == 'meal':
+                        schema_name = 'personal_meal_turn'
+                        schema = _agent_turn_json_schema(meal_only=True)
+                    else:
+                        schema_name = 'personal_training_turn' if mode == 'training' else 'personal_agent_turn'
+                        schema = _agent_turn_json_schema(training_only=mode == 'training')
                     resp = self.provider.complete_structured(
-                        schema_name='personal_agent_turn',
+                        schema_name=schema_name,
                         json_schema=schema,
                         messages=llm_messages,
                         is_vision=False,
                         timeout=remaining_timeout,
                     )
-                    parsed = resp.parsed
+                    parsed = {'reply': resp.parsed.get('reply')} if mode == 'answer' else resp.parsed
+                except ProviderError as exc:
+                    reason = exc.code if exc.code in ('upstream_timeout', 'invalid_upstream_json') else 'upstream_error'
+                    logging.getLogger('lymma.agent').info('fallback=%s', reason)
+                    run_status = 'degraded'
+
+            with self.store.writing_turn():
+                if self.store.retired(subject_id, idem):
+                    raise AgentProblem(409, 'retired', 'Conflict', '请求已取消或对话已清除')
+                current_run = self.store.get_run(subject_id, run_id)
+                if not current_run or current_run['status'] == 'canceled':
+                    raise AgentProblem(409, 'retired', 'Conflict', '请求已取消或对话已清除')
+                if allowed:
+                    message = self.store.recent_messages(subject_id, session_id, limit=1)[0]
+                    self.store.index_conversation_chunk(subject_id=subject_id, local_date=local_date,
+                        source_ref=f'msg:{message["messageId"]}', content=user_message[:600])
+                    self._sync_profile_from_context(subject_id, client_context)
+                if parsed is not None:
+                    if not isinstance(parsed.get('reply'), str) or not parsed['reply'].strip():
+                        logging.getLogger('lymma.agent').info('fallback=missing_reply')
+                        parsed = None
+                        run_status = 'degraded'
+                if parsed is not None:
                     safe_reply, violated = sanitize_assistant_text(str(parsed.get('reply', '')))
                     reply_text = safe_reply
                     source_mode = 'cloud_personalized'
                     if violated:
                         run_status = 'degraded'
+                        if self.paired:
+                            source_mode = 'local_tier1'
+                            parsed = {}
+                            allowed = False
                     clean_ops, _ = validate_card_operations(parsed.get('operations'), allowed_ids)
                     clean_calendar_plans, _ = validate_calendar_plans(parsed.get('calendarPlans'), allowed_ids)
                     clean_meal_plans, _ = validate_meal_plans(parsed.get('mealPlans'), safe_recipe_ids)
-                    raw_card_kind = str(parsed.get('cardKind', 'plan_diff')).strip()
-                    if clean_meal_plans and (raw_card_kind in ('meal_plan', 'meal_swap') or (not clean_calendar_plans and not clean_ops)):
+                    raw_card_kind = str(parsed.get('cardKind', 'none')).strip()
+                    if finding and not violated:
+                        if _unusable_analysis(reply_text) or _conflicts_with_plateau(reply_text, finding):
+                            source_mode = 'local_tier1'
+                            reply_text = finding['summary']
+                            parsed = {}
+                    elif load and not violated:
+                        adjustment = None
+                        calendar_ready = raw_card_kind == 'calendar_plan' and clean_calendar_plans
+                        plan_ready = raw_card_kind in ('plan_diff', 'deload_suggestion') and clean_ops
+                        explanation = ' '.join(str(parsed.get(k, '')) for k in ('reply', 'cardTitle', 'cardRationale'))
+                        if training in ('calendar', 'context') and calendar_ready:
+                            adjustment = _align_muscle_load(user_message, client_context, load, clean_calendar_plans,
+                                                            [], local_date, explanation)
+                        elif training in ('plan', 'context') and raw_card_kind == 'plan_diff' and clean_ops:
+                            adjustment = _align_muscle_load(user_message, client_context, load, [], clean_ops,
+                                                            local_date, explanation)
+                        elif (not training and _asks_about_load(user_message)
+                              and _unusable_load_text(reply_text, load)):
+                            adjustment = _describe_load(user_message, load, client_context)
+                        if adjustment:
+                            source_mode = 'local_tier1'
+                            reply_text = adjustment
+                            parsed = dict(cardTitle='训练安排待确认', cardRationale=adjustment)
+                        elif load['muscleLoadSource'] == 'reference':
+                            parsed.pop('memorySummary', None)
+                        if (not adjustment and _asks_about_load(user_message) and not _edits_training(user_message)
+                                and not re.search(r'吗|[?？]|不适|疼|受伤|伤病', user_message)
+                                and ((training == 'calendar' and not calendar_ready)
+                                     or (training == 'plan' and not plan_ready))):
+                            parsed = {}
+                            raw_card_kind = 'none'
+                            reply_text = ''
+                            run_status = 'degraded'
+                    if meal_date and not violated:
+                        # 不能把一段文字、错日或缺餐的卡当成已完成的一日三餐。
+                        clean_meal_plans = _complete_day(clean_meal_plans, meal_date)
+                        if not clean_meal_plans or raw_card_kind != 'meal_plan':
+                            clean_meal_plans = []
+                            reply_text = ''
+                            run_status = 'degraded'
+                            parsed = {}
+                    if clean_meal_plans and raw_card_kind in ('meal_plan', 'meal_swap') and not training:
                         card_title, _ = sanitize_assistant_text(str(parsed.get('cardTitle', '待确认健康餐排餐')))
                         card_rationale, _ = sanitize_assistant_text(str(parsed.get('cardRationale', reply_text)))
                         proposed_cards.append(
@@ -699,7 +879,7 @@ class PersonalAgentService:
                                 source_mode='cloud_personalized',
                             )
                         )
-                    elif clean_calendar_plans and (raw_card_kind == 'calendar_plan' or not clean_ops):
+                    elif clean_calendar_plans and raw_card_kind == 'calendar_plan' and training in ('calendar', 'context'):
                         card_title, _ = sanitize_assistant_text(str(parsed.get('cardTitle', '待确认健康日历排期')))
                         card_rationale, _ = sanitize_assistant_text(str(parsed.get('cardRationale', reply_text)))
                         proposed_cards.append(
@@ -714,10 +894,10 @@ class PersonalAgentService:
                                 calendar_plans=clean_calendar_plans,
                                 action_label='确认写入日历',
                                 client_context=client_context,
-                                source_mode='cloud_personalized',
+                                source_mode=source_mode,
                             )
                         )
-                    elif clean_ops and raw_card_kind in ('plan_diff', 'deload_suggestion'):
+                    elif clean_ops and raw_card_kind in ('plan_diff', 'deload_suggestion') and training in ('plan', 'context'):
                         card_kind = raw_card_kind
                         card_title, _ = sanitize_assistant_text(str(parsed.get('cardTitle', '待确认计划建议')))
                         card_rationale, _ = sanitize_assistant_text(str(parsed.get('cardRationale', reply_text)))
@@ -731,7 +911,7 @@ class PersonalAgentService:
                                 rationale=card_rationale[:240],
                                 operations=clean_ops,
                                 client_context=client_context,
-                                source_mode='cloud_personalized',
+                                source_mode=source_mode,
                             )
                         )
                     raw_summary = str(parsed.get('memorySummary', '') or '').strip()
@@ -739,120 +919,116 @@ class PersonalAgentService:
                         safe_sum, sum_violated = sanitize_assistant_text(raw_summary)
                         if not sum_violated:
                             summary_note = safe_sum[:200]
-                except ProviderError:
-                    run_status = 'degraded'
 
-            if not reply_text:
-                reply_text, fallback_ops, fallback_calendar, fallback_meals = _deterministic_agent_reply(
+                if not reply_text and finding:
+                    reply_text = finding['summary']
+                    source_mode = 'local_tier1'
+                if not reply_text:
+                    reply_text, fallback_ops, fallback_calendar, fallback_meals = _deterministic_agent_reply(
+                        scene=scene,
+                        user_message=user_message,
+                        client_context=client_context,
+                        training=training,
+                        online_nutrition=nutrition and not plateau_question,
+                        meal_date=meal_date,
+                        allowed_ids=allowed_ids,
+                        safe_recipe_ids=safe_recipe_ids,
+                        local_date=local_date,
+                    )
+                    source_mode = 'local_tier1'
+                    if load and (fallback_calendar or fallback_ops):
+                        adjustment = _align_muscle_load(user_message, client_context, load, fallback_calendar, fallback_ops, local_date)
+                        if adjustment:
+                            reply_text = adjustment
+                    if fallback_meals:
+                        proposed_cards.append(
+                            self._persist_card(
+                                subject_id=subject_id,
+                                run_id=run_id,
+                                idem=f'{idem}:card:fallback_meals',
+                                kind='meal_plan',
+                                title=f'{meal_date} 三餐草案' if meal_date else '今日健康餐草案',
+                                rationale='根据本机饮食筛选生成，确认后才写入一周排餐。',
+                                operations=[],
+                                meal_plans=fallback_meals,
+                                meal_swap=fallback_meals[0] if len(fallback_meals) == 1 else None,
+                                action_label='确认写入排餐',
+                                client_context=client_context,
+                                source_mode='local_tier1',
+                            )
+                        )
+                    elif fallback_calendar:
+                        proposed_cards.append(
+                            self._persist_card(
+                                subject_id=subject_id,
+                                run_id=run_id,
+                                idem=f'{idem}:card:fallback_calendar',
+                                kind='calendar_plan',
+                                title='健康日历排期草案' if load else '未来 7 天健康日历排期草案',
+                                rationale=reply_text if load else '按你的训练频率、器械环境与近 48 小时恢复状态生成的日历安排，确认后立即同步到健康日历。',
+                                operations=[],
+                                calendar_plans=fallback_calendar,
+                                action_label='确认写入日历',
+                                client_context=client_context,
+                                source_mode='local_tier1',
+                            )
+                        )
+                    elif fallback_ops:
+                        proposed_cards.append(
+                            self._persist_card(
+                                subject_id=subject_id,
+                                run_id=run_id,
+                                idem=f'{idem}:card:fallback',
+                                kind='plan_diff',
+                                title='本机平衡训练草案',
+                                rationale=reply_text if load else '根据你当前的器械与近期肌群负荷生成的待确认建议。',
+                                operations=fallback_ops,
+                                client_context=client_context,
+                                source_mode='local_tier1',
+                            )
+                        )
+
+                card_ids = [c['cardId'] for c in proposed_cards]
+                assistant_msg = self.store.append_message(
+                    session_id=session_id,
+                    subject_id=subject_id,
+                    idempotency_key=f'assistant:{idem}',
+                    role='assistant',
+                    input_kind='text',
                     scene=scene,
-                    user_message=user_message,
-                    client_context=client_context,
-                    recalled=recalled,
-                    allowed_ids=allowed_ids,
-                    safe_recipe_ids=safe_recipe_ids,
-                    local_date=local_date,
+                    content=reply_text,
+                    source_mode=source_mode,
+                    card_ids=card_ids,
                 )
-                source_mode = 'local_tier1'
-                if fallback_meals:
-                    proposed_cards.append(
-                        self._persist_card(
-                            subject_id=subject_id,
-                            run_id=run_id,
-                            idem=f'{idem}:card:fallback_meals',
-                            kind='meal_plan',
-                            title='今日安全健康餐排餐草案',
-                            rationale='严格按你的过敏原偏好与训练目标筛出的高蛋白健康餐，确认后立即同步到一周排餐与采购单。',
-                            operations=[],
-                            meal_plans=fallback_meals,
-                            meal_swap=fallback_meals[0] if len(fallback_meals) == 1 else None,
-                            action_label='确认写入排餐',
-                            client_context=client_context,
-                            source_mode='local_tier1',
-                        )
-                    )
-                elif fallback_calendar:
-                    proposed_cards.append(
-                        self._persist_card(
-                            subject_id=subject_id,
-                            run_id=run_id,
-                            idem=f'{idem}:card:fallback_calendar',
-                            kind='calendar_plan',
-                            title='未来 7 天健康日历排期草案',
-                            rationale='按你的训练频率、器械环境与近 48 小时恢复状态生成的日历安排，确认后立即同步到健康日历。',
-                            operations=[],
-                            calendar_plans=fallback_calendar,
-                            action_label='确认写入日历',
-                            client_context=client_context,
-                            source_mode='local_tier1',
-                        )
-                    )
-                elif fallback_ops:
-                    proposed_cards.append(
-                        self._persist_card(
-                            subject_id=subject_id,
-                            run_id=run_id,
-                            idem=f'{idem}:card:fallback',
-                            kind='plan_diff',
-                            title='本机平衡训练草案',
-                            rationale='根据你当前的器械与近期肌群负荷生成的待确认建议。',
-                            operations=fallback_ops,
-                            client_context=client_context,
-                            source_mode='local_tier1',
-                        )
+
+                if allowed and (summary_note or scene in ('post_workout', 'weekly_review')):
+                    summary_text = summary_note or f'[{scene}] {user_message[:60]} -> {reply_text[:90]}'
+                    self.store.add_memory_summary(
+                        subject_id=subject_id,
+                        period_kind='weekly' if scene == 'weekly_review' else 'session',
+                        local_date=local_date,
+                        summary_text=summary_text,
+                        source_refs=[f'msg:{assistant_msg["messageId"]}'],
                     )
 
-            # 若请求中途被用户取消，不再覆盖终态
-            current_run = self.store.get_run(subject_id, run_id)
-            if current_run and current_run['status'] == 'canceled':
+                final_run = self.store.update_run(
+                    subject_id,
+                    run_id,
+                    status=run_status,
+                    response_text=reply_text,
+                    source_mode=source_mode,
+                    card_ids=card_ids,
+                    tool_trace=tool_trace,
+                )
+                assert final_run is not None
                 return {
-                    'run': current_run,
+                    'run': final_run,
                     'sessionId': session_id,
-                    'reply': '',
+                    'reply': reply_text,
                     'sourceMode': source_mode,
-                    'cards': [],
+                    'cards': proposed_cards,
                     'replayed': False,
                 }
-
-            card_ids = [c['cardId'] for c in proposed_cards]
-            assistant_msg = self.store.append_message(
-                session_id=session_id,
-                subject_id=subject_id,
-                idempotency_key=f'assistant:{idem}',
-                role='assistant',
-                input_kind='text',
-                scene=scene,
-                content=reply_text,
-                source_mode=source_mode,
-                card_ids=card_ids,
-            )
-
-            if summary_note or scene in ('post_workout', 'weekly_review'):
-                summary_text = summary_note or f'[{scene}] {user_message[:60]} -> {reply_text[:90]}'
-                self.store.add_memory_summary(
-                    subject_id=subject_id,
-                    period_kind='weekly' if scene == 'weekly_review' else 'session',
-                    local_date=local_date,
-                    summary_text=summary_text,
-                    source_refs=[f'msg:{assistant_msg["messageId"]}'],
-                )
-
-            final_run = self.store.update_run(
-                subject_id,
-                run_id,
-                status=run_status,
-                response_text=reply_text,
-                source_mode=source_mode,
-                card_ids=card_ids,
-            )
-            assert final_run is not None
-            return {
-                'run': final_run,
-                'sessionId': session_id,
-                'reply': reply_text,
-                'sourceMode': source_mode,
-                'cards': proposed_cards,
-                'replayed': False,
-            }
 
     def _persist_card(
         self,
@@ -926,12 +1102,12 @@ def _resolve_safe_recipe_ids(raw: Any) -> frozenset[str] | None:
     return None
 
 
-def _agent_turn_json_schema() -> dict[str, Any]:
-    return {
+def _agent_turn_json_schema(*, training_only: bool = False, meal_only: bool = False) -> dict[str, Any]:
+    schema = {
         'type': 'object',
         'properties': {
             'reply': {'type': 'string'},
-            'cardKind': {'type': 'string', 'enum': ['plan_diff', 'deload_suggestion']},
+            'cardKind': {'type': 'string', 'enum': ['none', 'calendar_plan', 'plan_diff', 'deload_suggestion', 'meal_plan', 'meal_swap']},
             'cardTitle': {'type': 'string'},
             'cardRationale': {'type': 'string'},
             'operations': {
@@ -996,6 +1172,18 @@ def _agent_turn_json_schema() -> dict[str, Any]:
         'required': ['reply', 'cardKind', 'cardTitle', 'cardRationale', 'operations', 'calendarPlans', 'mealPlans', 'memorySummary'],
         'additionalProperties': False,
     }
+    if meal_only:
+        for key in ('operations', 'calendarPlans', 'memorySummary'):
+            del schema['properties'][key]
+            schema['required'].remove(key)
+        schema['properties']['cardKind']['enum'] = ['none', 'meal_plan', 'meal_swap']
+        slots = sorted({r['slot'] for r in CURATED_RECIPE_CATALOG.values()})
+        schema['properties']['mealPlans']['items']['properties']['slot']['enum'] = slots
+    elif training_only:
+        del schema['properties']['mealPlans']
+        schema['required'].remove('mealPlans')
+        schema['properties']['cardKind']['enum'] = ['none', 'calendar_plan', 'plan_diff', 'deload_suggestion']
+    return schema
 
 
 def _build_deterministic_calendar_week(
@@ -1072,15 +1260,6 @@ def _build_deterministic_calendar_week(
     return result
 
 
-MUSCLE_ZONE_LABELS: dict[str, str] = {
-    'mat_chest': '胸部',
-    'mat_shoulders': '肩部',
-    'mat_back': '背部',
-    'mat_abs': '核心',
-    'mat_legs': '腿部',
-    'mat_arms': '手臂',
-}
-
 WEAK_ZONE_SUGGESTED_EXERCISE: dict[str, tuple[str, int, int, str]] = {
     'mat_legs': ('bodyweight-squat', 3, 12, '针对近阶段偏薄弱的腿部肌群补充复合下肢刺激'),
     'mat_back': ('single_arm_dumbbell_row', 3, 10, '针对偏薄弱的背部肌群补充单臂划船拉类动作'),
@@ -1106,7 +1285,7 @@ def _build_deterministic_meal_plan(
         return []
     prefer_lower_kcal = goal in ('fat_loss', 'toning')
     result: list[dict[str, Any]] = []
-    for slot in ('breakfast', 'lunch', 'dinner'):
+    for slot in _MAIN_MEALS:
         candidates = [
             (rid, meta)
             for rid, meta in CURATED_RECIPE_CATALOG.items()
@@ -1192,6 +1371,311 @@ def _detect_muscle_focus(clause: str) -> str | None:
     return None
 
 
+def _asks_about_load(text: str) -> bool:
+    return _asks_about_weakness(text) or bool(re.search(
+        r'训练度|训练负荷|肌群均衡|(?:肌群|肌肉|部位)(?:颜色|分布|负荷|训练量)', text))
+
+
+def _asks_about_weakness(text: str) -> bool:
+    return bool(re.search(r'薄弱|弱项|短板|补强|练得?(?:比较|相对|最|偏|太)?(?:少|不够|不足)'
+                          r'|(?:肌群|部位|肌肉).{0,8}(?:较弱|最弱|偏弱|落后|欠缺|需要加强)'
+                          r'|undertrained|weak\s*muscle', text, re.I))
+
+
+def _unusable_analysis(text: str) -> bool:
+    if re.search(r'参考(?:配色|色|数据|分布)|(?:示例|展示|演示|模拟)数据|仅(?:供参考|用于.{0,6}排序)|不代表(?:实际|真实)', text):
+        return True
+    return bool(re.search(r'没有.{0,10}(?:记录|数据)|(?:数据|记录).{0,4}(?:不足|缺失)|(?:无法|不能|没法).{0,6}(?:判断|分析|获取|评估)', text)
+                and not re.search(r'\d+\s*[%％组次]', text))
+
+
+def _unusable_load_text(text: str, load: dict[str, Any]) -> bool:
+    if _unusable_analysis(text):
+        return True
+    return not load.get('muscleLoadSets') and load['muscleLoadSource'] == 'reference' and bool(
+        re.search(r'(?:已(?:经)?练|完成了|练了).{0,8}[一二三四五六七八九十百\d]组', text))
+
+
+def _edits_training(text: str) -> bool:
+    return bool(re.search(r'调整|修改|更新|优化|删除|取消|减量|换掉|移除', text))
+
+
+PLATEAU_WINDOWS = {'trackedBodyDaysLast28': 28, 'activeTrainingDaysLast14': 14, 'trackedIntakeDaysLast7': 7}
+PLATEAU_INPUTS = ('plateauStatus', 'calorieBalanceBand', *PLATEAU_WINDOWS)
+
+
+def analyze_fat_loss_plateau(context: dict[str, Any]) -> dict[str, Any]:
+    """只读复核端侧趋势。未传天数兼容旧客户端，传入矛盾或无效样本时收紧结论。"""
+    status, band = plateau_context(context)
+    days = {key: context[key] for key, maximum in PLATEAU_WINDOWS.items()
+            if type(context.get(key)) is int and 0 <= context[key] <= maximum}
+    if 'trackedBodyDaysLast28' in context and days.get('trackedBodyDaysLast28', 0) < 4:
+        status = 'insufficient_data'
+    if status == 'suspected_plateau' and 'activeTrainingDaysLast14' in context:
+        if 'activeTrainingDaysLast14' not in days:
+            status = 'insufficient_data'
+        elif days['activeTrainingDaysLast14'] < 3:
+            status = 'rebounding'
+    if 'trackedIntakeDaysLast7' in context and days.get('trackedIntakeDaysLast7', 0) < 2:
+        band = 'unknown'
+
+    if status == 'suspected_plateau':
+        recommendation = {'deficit': 'review_recovery', 'unknown': 'track_intake'}.get(band, 'review_portions')
+    else:
+        recommendation = {'insufficient_data': 'track_trend', 'progressing': 'maintain_routine',
+                          'rebounding': 'stabilize_routine'}[status]
+    return dict(plateauStatus=status, calorieBalanceBand=band, recommendation=recommendation,
+                summary=_describe_plateau(status, band), **days)
+
+
+def _conflicts_with_plateau(text: str, finding: dict[str, Any]) -> bool:
+    if finding['plateauStatus'] != 'suspected_plateau':
+        return bool(re.search(r'(?<!没)(?<!未)(?<!无)(?<!没有)(?:进入了?|处于|出现了?)(?:减脂)?平台期|疑似平台期', text))
+    return bool(re.search(r'没有(?:进入)?平台期|未进入平台期|已(?:经)?突破平台期|仍在稳步下降', text))
+
+
+def _describe_plateau(status: str, band: str) -> str:
+    if status == 'insufficient_data':
+        return '先在固定时间记录两周晨重或体脂，再比较前后两周的均值，看看下降趋势有没有放缓。'
+    trend = {
+        'suspected_plateau': '近两周的减脂趋势趋平，可能进入了平台期。',
+        'progressing': '近期趋势仍在下降，暂时没有明显的平台期迹象。',
+        'rebounding': '近期趋势有些波动，先把每周的训练节奏稳定下来。',
+    }[status]
+    next_step = {
+        'deficit': '近期摄入已低于目标，先保持现有节奏，把睡眠和日常活动也记下来。',
+        'near_maintenance': '近期摄入接近目标，这周把饮料、加餐和烹调用油也记上，核对实际份量。',
+        'surplus': '近期摄入略高于目标，先核对加餐、含糖饮料和酱料的份量。',
+        'unknown': '这周固定时间记录晨重和三餐，把饮料和加餐也算上。',
+    }[band]
+    return trend + next_step + '一周后再比较两周均值，看趋势有没有变化。'
+
+
+def _describe_load(text: str, load: dict[str, Any], context: dict[str, Any]) -> str:
+    levels = load['muscleLoadLevels']
+    percentages = load.get('muscleLoadPercentages', {})
+    bands = dict(zip(LOAD_COLORS, ('轻量', '适中', '较高', '高')))
+
+    def name(zone: str) -> str:
+        value = f'{percentages[zone]}%' if zone in percentages else bands[levels[zone]]
+        return f'{MUSCLE_ZONE_LABELS[zone]} {value}'
+
+    if not _asks_about_weakness(text):
+        ordered = sorted(levels, key=lambda z: (LOAD_COLORS.index(levels[z]), percentages.get(z, 101)))
+        return '当前各部位训练度从低到高依次为' + '、'.join(map(name, ordered)) + '。'
+
+    candidates = [z for z in load['muscleLoadPriority'] if z not in load['highLoadZones48h']
+                  and levels[z] in ('green', 'yellow')]
+    if not candidates:
+        return '考虑到当前训练度、近期负荷和回避部位，今天先休息，不额外加练。'
+    movements = {
+        'mat_abs': '卷腹 2 组，每组 10 次',
+        'mat_back': '单臂哑铃划船 2 组，每侧 10 次',
+        'mat_arms': '哑铃弯举 2 组，每组 10 次',
+        'mat_legs': '徒手深蹲 2 组，每组 10 次',
+        'mat_shoulders': '哑铃侧平举 2 组，每组 10 次',
+        'mat_chest': '俯卧撑 2 组，每组 8 次',
+    }
+    if context.get('equipmentEnvironment') in ('bodyweight', 'bodyweight_only'):
+        movements.update(mat_back='俯卧 W 字抬臂 2 组，每组 8 次', mat_arms='窄距墙壁俯卧撑 2 组，每组 8 次',
+                         mat_shoulders='靠墙滑臂 2 组，每组 10 次')
+    targets = candidates[:3]
+    result = '训练度较低的部位依次是' + '、'.join(map(name, targets)) + '。'
+    for zone, step in zip(targets, ('先练', '下次补', '最后练')):
+        result += f'{step}{MUSCLE_ZONE_LABELS[zone]}，做{movements[zone]}。'
+    return result
+
+
+_EXERCISE_ZONES = {
+    exercise: zone for zone in MUSCLE_ZONE_LABELS
+    for exercise, _, _ in MUSCLE_FOCUS_SPECS[zone[4:]][1]
+}
+_EXERCISE_ZONES.update(dumbbell_romanian_deadlift='mat_legs', dumbbell_shoulder_press='mat_shoulders',
+                       plank='mat_abs', jumping_jack='mat_legs', high_knees='mat_legs', jump_rope='mat_legs')
+
+
+def _fit_load_calendar(text: str, local_date: str, context: dict[str, Any],
+                       days: list[dict[str, Any]], weekdays: dict[int, str]) -> bool:
+    """补齐明确委托的整周，保留模型在目标周期内给出的有效日期和休息日。"""
+    if not days or _edits_training(text) or not is_valid_local_date(local_date):
+        return False
+    start = datetime.fromisoformat(local_date)
+    full_week = re.search(r'一周|七天|7天|下周(?![一二三四五六日天1-7])', text)
+    if '下周' in text:
+        start += timedelta(days=8-start.isoweekday())
+    if full_week:
+        dates = [(start + timedelta(days=i)).date().isoformat() for i in range(7)]
+    elif weekdays:
+        dates = [(start + timedelta(days=i)).date().isoformat() for i in range(7 if '下周' in text else 14)
+                 if (start + timedelta(days=i)).isoweekday() in weekdays]
+        if '下周' not in text and set(weekdays) <= {datetime.fromisoformat(d['localDate']).isoweekday() for d in days}:
+            return False
+    else:
+        explicit = re.findall(r'\d{4}-\d{2}-\d{2}|今天|明天|后天', text)
+        if len(explicit) != 1:
+            return False
+        day = explicit[0]
+        target = _relative_date(day, local_date) if day.endswith('天') else day if is_valid_local_date(day) else None
+        if not target:
+            return False
+        dates = [target]
+
+    by_date = {d['localDate']: d for d in days if d['localDate'] in dates}
+    active = {i for i, dt in enumerate(dates) if dt in by_date and not by_date[dt]['isRestDay']}
+    missing = {i for i, dt in enumerate(dates) if dt not in by_date}
+    for i, dt in enumerate(dates):
+        requested = weekdays.get(datetime.fromisoformat(dt).isoweekday())
+        if requested == 'rest':
+            active.discard(i)
+            missing.discard(i)
+        elif requested:
+            active.add(i)
+            missing.discard(i)
+    if full_week:
+        count = context.get('daysPerWeek')
+        count = min(6, max(2, count)) if isinstance(count, int) else 3
+        if not active and not missing and not re.search(r'整周休息|全部休息|只休息', text):
+            active.update(i for i in ((7 * n) // count for n in range(count))
+                          if weekdays.get(datetime.fromisoformat(dates[i]).isoweekday()) != 'rest')
+        if len(active) == 7 and not re.search(r'每天|天天|不休息', text):
+            for i in range(6, -1, -1):
+                if datetime.fromisoformat(dates[i]).isoweekday() not in weekdays:
+                    active.discard(i)
+                    break
+        while missing and len(active) < count:
+            idx = max(sorted(missing), key=lambda i: min((abs(i-j) for j in active), default=0))
+            active.add(idx)
+            missing.remove(idx)
+    elif not weekdays and not re.search('休息|恢复', text):
+        active.add(0)
+    result = []
+    for i, dt in enumerate(dates):
+        existing = by_date.get(dt)
+        rest = i not in active
+        if existing and existing['isRestDay'] == rest:
+            result.append(existing)
+        else:
+            result.append(dict(localDate=dt, title='', note='', isRestDay=rest, items=[]))
+    changed = days != result
+    days[:] = result
+    return changed
+
+
+def _align_muscle_load(text: str, context: dict[str, Any], load: dict[str, Any],
+                       days: list[dict[str, Any]], operations: list[dict[str, Any]],
+                       local_date: str, explanation: str = '') -> str | None:
+    """只调整已有的训练日或新增动作，不将咨询、删除、减量或休息日改成加练。"""
+    if _edits_training(text):
+        return None
+    bodyweight = context.get('equipmentEnvironment') in ('bodyweight_only', 'bodyweight')
+    avoid = set(load['avoidZones'])
+    high = set(load['highLoadZones48h'])
+    levels = load['muscleLoadLevels']
+    muscle = r'(?:胸肩|背臂|胸|肩|背|腿|手臂|臂|核心|腰腹|腹|下肢|臀|二头|三头)(?:部|肌)?'
+    for mention in re.findall(r'(?:避开|跳过|不练|别练|不做|避免)(?:训练|练)?(' + muscle + ')', text):
+        avoid.update('mat_' + part for part in _detect_muscle_focus(mention).split('_'))
+    # 状态描述和避开部位不等于点名加练。只认带主动动作的要求。
+    direct = re.search(r'(?<![不别勿])(?:练|加强|补强|主攻|锻炼|安排)(' + muscle + r')(?!是|为|红|橙|过|了)', text)
+    focus = _detect_muscle_focus(direct.group(1)) if direct else None
+    weekdays = _parse_weekday_muscle_schedule(text)
+    if not weekdays and re.search(r'(?:安排|练|跑)(?:一次)?(?:有氧|跑步|跳绳)', text):
+        return None
+    changed = _fit_load_calendar(text, local_date, context, days, weekdays)
+    choices = {}
+    for zone in MUSCLE_ZONE_LABELS:
+        if zone in avoid:
+            continue
+        for exercise, sets, reps in MUSCLE_FOCUS_SPECS[zone[4:]][1]:
+            if bodyweight and 'dumbbell' in exercise:
+                continue
+            choices[zone] = (exercise, min(sets, 3), reps)
+            break
+    order = [zone for zone in load['muscleLoadPriority'] if zone in choices]
+    lower = [zone for zone in order if zone not in high and levels[zone] in ('green', 'yellow')]
+    targets = lower or [zone for zone in order if zone not in high] or order
+    reason = '按各部位当前的训练度安排。'
+    changed |= _unusable_load_text(explanation, load)
+    for day in days:
+        if _unusable_load_text(day['note'], load) or _unusable_load_text(day['title'], load):
+            day['title'] = '' if day['isRestDay'] else '训练'
+            day['note'] = reason
+            changed = True
+    for op in operations:
+        if _unusable_load_text(op['reason'], load):
+            op['reason'] = reason
+            changed = True
+    conflict = '当前器械或回避部位与这些动作不匹配。请确认可训练的部位。'
+    scheduled: list[str] = []
+
+    def align(items: list[dict[str, Any]], requested: str | None, weekday: int | None = None,
+              *, plan: bool = False) -> list[dict[str, Any]]:
+        if requested in ('rest', 'cardio'):
+            return items
+        forced = ['mat_' + part for part in requested.split('_')] if requested else []
+        if any(zone not in choices for zone in forced) or not (forced or targets):
+            return []
+        allowed = forced or targets
+        keep = [item for item in items if _EXERCISE_ZONES.get(item['exerciseId']) in allowed
+                and not (bodyweight and 'dumbbell' in item['exerciseId'])]
+        priority = sorted(allowed, key=lambda zone: scheduled.count(zone))
+        first = priority[0]
+        for item in keep:
+            zone = _EXERCISE_ZONES[item['exerciseId']]
+            percentages = load.get('muscleLoadPercentages', {})
+            if (not forced and scheduled.count(zone) == scheduled.count(first) and levels[zone] == levels[first]
+                    and percentages.get(zone) == percentages.get(first)):
+                first = zone
+                break
+        scheduled.append(first)
+        leading = []
+        for zone in forced or [first]:
+            original = next((item for item in keep if _EXERCISE_ZONES[item['exerciseId']] == zone), None)
+            if original:
+                keep.remove(original)
+                leading.append(original)
+                continue
+            exercise, sets, reps = choices[zone]
+            if zone in high or levels.get(zone) in ('orange', 'red'):
+                sets = min(sets, 2)
+            if plan:
+                leading.append(dict(op='add', exerciseId=exercise, targetSets=sets, targetReps=reps,
+                                    weekday=weekday, reason=reason))
+            else:
+                leading.append(dict(exerciseId=exercise, targetSets=sets, targetRepsMin=max(1, reps-2), targetRepsMax=reps))
+        limit = 6 - len(operations) + len(items) if plan else 8
+        return (leading + keep)[:limit]
+
+    for day in sorted(days, key=lambda item: item['localDate']):
+        if day['isRestDay']:
+            continue
+        requested = weekdays.get(datetime.fromisoformat(day['localDate']).isoweekday()) if weekdays else focus
+        updated = align(day['items'], requested)
+        if not updated:
+            days.clear()
+            return conflict
+        if updated != day['items']:
+            changed = True
+            zones = dict.fromkeys(_EXERCISE_ZONES[item['exerciseId']] for item in updated)
+            day['title'] = '、'.join(MUSCLE_ZONE_LABELS[z] for z in zones) + '训练'
+            day['note'] = reason
+            day['items'] = updated
+    for wd in dict.fromkeys(op.get('weekday') for op in operations if op['op'] == 'add'):
+        indices = [i for i, op in enumerate(operations) if op['op'] == 'add' and op.get('weekday') == wd]
+        original = [operations[i] for i in indices]
+        updated = align(original, weekdays.get(wd) if weekdays else focus, wd, plan=True)
+        if not updated:
+            operations.clear()
+            return conflict
+        if updated != original:
+            changed = True
+            for i in reversed(indices):
+                operations.pop(i)
+            operations[indices[0]:indices[0]] = updated
+    if changed and scheduled:
+        return f'{reason}首个训练日先练{MUSCLE_ZONE_LABELS[scheduled[0]]}，确认后才会写入。'
+    return None
+
+
 def _parse_weekday_muscle_schedule(text: str) -> dict[int, str]:
     """解析用户对话中的「星期几 → 对应肌群」映射（例如：周一练胸、周三练背、周五练腿）。"""
     matches = list(re.finditer(r'(?:星期|礼拜|周)([一二三四五六日天1-7])', text))
@@ -1265,50 +1749,137 @@ def _build_weekday_muscle_calendar(
     return result
 
 
+_MAIN_MEALS = ('breakfast', 'lunch', 'dinner')
+_THREE_MEALS = re.compile(r'[三3]餐|[三3]顿饭|早[、,，]?中[、,，]?晚|早(?:餐|饭).{0,6}[中午](?:餐|饭).{0,6}晚(?:餐|饭)')
+
+
+def _requests_meals(text: str) -> bool:
+    text = re.sub(r'\s+', '', text.lower())
+    return bool(_THREE_MEALS.search(text)) or any(k in text for k in (
+        '健康餐', '减脂餐', '增肌餐', '排餐', '餐单', '吃什么', '饮食计划', '换菜', '食谱', '菜谱',
+        '早餐', '午餐', '晚餐', 'meal', 'diet', 'recipe'))
+
+
+def _meal_request(text: str) -> str | None:
+    """话题只用于分流。明确的单日委托才允许规则重建，其余排餐交给模型判断范围。"""
+    text = re.sub(r'\s+', '', text.lower())
+    if re.search(r'不要|不用|别(?:帮|给|排|制定|定制|安排|推荐)|不想|不需要|取消|先不|无需|只想问|先问|怎么|如何|为什么|为何'
+                 r'|有什么|有啥|制定了|定制了|能否查看|没办法|触发不了|不能触发|无法触发|在哪里|什么原因'
+                 r'|能不能吃|哪里|在哪|合理吗|合适吗|好吗|评价|分析|看看|解释|介绍|已经|制定过|是什么'
+                 r"|don['’]?t|howto|why", text):
+        return None
+    if not re.search(r'制定|定制|安排|排餐|排个|排下|排一|排好|帮我排|写入|生成|设计|规划|搭配|配一|推荐'
+                     r'|来一|来个|给我|帮我做|帮我列|我想要|我需要|换个|换菜|替换|mealplan|planmymeals', text):
+        return None
+    if re.search(r'周|星期|礼拜|[两二三四五六七八九2-9]天|\d{2,}天|每天|每日|多日|[月号]|\d{4}-\d{2}-\d{2}|换菜|替换|加餐|夜宵'
+                 r'|只[要做排吃].{0,4}[早午晚]餐|今天.{0,6}明天|明天.{0,6}后天', text):
+        return 'custom'
+    if _THREE_MEALS.search(text) or ('健康餐' in text and '写入排餐' in text):
+        return 'daily'
+    return 'custom'
+
+
+def _relative_date(text: str, local_date: str) -> str | None:
+    if not is_valid_local_date(local_date):
+        return None
+    offset = 3 if '大后天' in text else 2 if '后天' in text else 1 if re.search('明天|明日', text) else 0
+    date = datetime.strptime(local_date, '%Y-%m-%d') + timedelta(days=offset)
+    return date.strftime('%Y-%m-%d') if date.year <= 2100 else None
+
+
+def _complete_day(meals: list[dict[str, Any]], day: str) -> list[dict[str, Any]]:
+    by_slot = {m['slot']: m for m in meals if m['localDate'] == day
+               and CURATED_RECIPE_CATALOG[m['recipeId']]['slot'] == m['slot']}
+    if len(meals) != 3 or set(by_slot) != set(_MAIN_MEALS):
+        return []
+    return [by_slot[slot] for slot in _MAIN_MEALS]
+
+
+def _training_request(text: str, history: list[dict[str, Any]]) -> str | None:
+    """限制可提议的动作。话题、旧请求和单纯的星期描述均不能单独开启排表。"""
+    text = re.sub(r'\s+', '', text.lower())
+    if _requests_meals(text) or re.search(
+        r'(?:不要|不用|不想|不需要|无需|别|取消|停止|不必|先不|不让).{0,12}(?:排|计划|日历|制定|生成|写|改)'
+        r'|只(?:想|是|要|需)?(?:问|聊|了解|咨询|看看|分析|解释|建议|给建议)'
+        r'|为什么|为何|怎么(?:总|又|老|查看|看|排|安排|调整|改)|如何|是否|合理吗|合适吗|怎么样|好不好|可行吗'
+        r'|是什么|在哪|哪里|(?:帮我|给我|请|麻烦)(?:问|查|看|评价|评估|解释|总结|回顾|检查|介绍|解读)'
+        r"|don['’]?t|donot|no(?:plan|schedule)|how(?:do|can|to)|why", text
+    ):
+        return None
+
+    # 历史只用于理解本轮的动作指代。“这个安排不错”并未要求继续执行。
+    weekday_plan = bool(_parse_weekday_muscle_schedule(text))
+    refers_back = re.search(r'刚才|之前|上面|那个|这个|这样|这么|说的|照旧|排吧|scheduleit', text)
+    if refers_back and not weekday_plan and re.search(r'(?<!安)排|写进|加入|添加|修改|生成|制定|schedule', text):
+        if any(re.search(r'训练|日历|计划|练[胸背腿肩臂腹]|周[一二三四五六日天]|workout|training', m['content'], re.I)
+               for m in history[-4:]):
+            return 'context'
+        return None
+
+    # 只有明确的训练委托允许规则兜底。日期本身不能把普通行程识别为健身日历。
+    workout = re.search(r'训练|练[胸背腿肩臂腹]|分化|动作|加练|补强|健身|workout|training', text)
+    calendar = weekday_plan or re.search(r'日历|排表|排期|排课|周计划|训练表|课表|calendar', text)
+    if not (workout or calendar or re.search(r'计划|plan', text)):
+        return None
+    if re.search(r'会议|旅行|行程|工作计划|学习计划', text) and not workout:
+        return None
+    dated = re.search(r'本周|这周|下周|一周|七天|7天|周[一二三四五六日天]|schedule|今天|明天|后天|\d{4}-\d{2}-\d{2}', text)
+    verb = r'安排|排进|排到|排入|排上|写入|写进|加到|加入|放入|放进|生成|制定|定制|编排|设计|创建|优化|更新|调整|修改|添加|加练|规划|排个|排一|排下|排表|排课|(?:做|列|写|拟)(?:一|份)'
+    requested = re.search(
+        rf'^(?:{verb}|schedule|planmy|create|build|make|add)'
+        r'|(?:按|根据)(?:我的)?(?:肌群)?训练度(?:来)?(?:安排|制定|生成|排一)'
+        rf'|(?:帮我|给我|替我|请|麻烦|帮忙|想让你)(?:{verb}|排|拟)'
+        r'|(?:帮我|请|给我).{1,24}(?:制定|生成|写入|排进|写进|加入|调整|修改|优化|排到)'
+        r'|(?:排进|排到|写进|写入|加入)(?:我的|健康)?日历[吧。！!]*$', text)
+    if requested:
+        return 'calendar' if calendar or dated else 'plan'
+    if _asks_about_load(text):
+        return None
+    # 较含蓄的请求让模型结合语义选择具体动作或 none，不交给规则猜测。
+    if re.search(r'我想要|我需要|我想请|能否|可不可以|帮我|替我|给我|为我|请为|能给|能帮|想做一|想安排|来个|拟一|couldyou|canyou', text):
+        if re.search(r'看看|分析|评价|检查|回顾|解释', text) and not re.search(verb, text.replace('安排', '')):
+            return None
+        return 'context'
+    return None
+
+
 def _deterministic_agent_reply(
     *,
     scene: str,
     user_message: str,
     client_context: dict[str, Any],
-    recalled: dict[str, list[dict[str, Any]]],
+    training: str | None,
+    online_nutrition: bool,
+    meal_date: str | None,
     allowed_ids: frozenset[str],
     safe_recipe_ids: frozenset[str] | None,
     local_date: str,
 ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     lowered = user_message.lower()
-    high_load = client_context.get('highLoadZones48h') or []
     goal = str(client_context.get('goal') or 'maintain').lower()
     ops: list[dict[str, Any]] = []
+    load = muscle_load_context(client_context) if not online_nutrition else {}
+    if load and not training and _asks_about_load(user_message):
+        return _describe_load(user_message, load, client_context), [], [], []
+    if training and load and _edits_training(user_message):
+        return '暂时无法确认要修改的训练内容，原计划保持不变。', [], [], []
 
-    if any(k in lowered for k in ('平台期', '掉秤慢', '体重不动', '瘦不下来', '卡住', 'plateau')):
-        plateau_status = str(client_context.get('plateauStatus') or 'insufficient_data').lower()
-        cal_band = str(client_context.get('calorieBalanceBand') or 'unknown').lower()
+    if online_nutrition:
+        if not meal_date:
+            return '暂时无法完成这次饮食请求，请稍后再试。', [], [], []
         meals = _build_deterministic_meal_plan(
-            local_date=local_date,
-            goal='fat_loss',
-            safe_recipe_ids=safe_recipe_ids,
-        )
-        if plateau_status == 'suspected_plateau':
-            band_hint = (
-                '近期摄入接近维持热量，建议先核对酱料与主食份量微调约 150–250 大卡缺口。'
-                if cal_band in ('near_maintenance', 'surplus')
-                else '当前已保持热量缺口，建议每天增加 2000 步日常步行并微调力量动作刺激。'
-            )
-            reply = f'结合你近两周脱敏体征趋势，确实存在疑似减脂平台期信号。{band_hint} 我也按你的安全食谱筛好了高蛋白低脂三餐，点击下方卡片可一键排餐。'
-            return reply, [], [], meals
-        if plateau_status == 'progressing':
-            reply = '好消息：从近两周趋势看你其实正在稳步推进，还没进入真正平台期。继续保住高蛋白饮食和规律力量训练即可，无需激进节食。'
-            return reply, [], [], meals
-        if plateau_status == 'rebounding':
-            reply = '近期体征均值有轻微波动回升，常见原因是外食高盐储水、隐形热量或睡眠不足。建议先连续记录 7 天清晰饮食与步数，我先为你准备了清爽高蛋白三餐草案。'
-            return reply, [], [], meals
-        reply = '目前近 28 天体征样本还不足以确认是否进入平台期（建议至少记录 4 天以上晨重或体脂）。先保持固定早晨记录并搭配高蛋白三餐，我已为你整理好今日安全健康餐草案。'
-        return reply, [], [], meals
+            local_date=meal_date, goal='fat_loss' if '减脂' in lowered else goal, safe_recipe_ids=safe_recipe_ids)
+        if len(meals) != 3:
+            return '当前饮食筛选下无法配齐早、午、晚三餐，请检查可用菜谱。', [], [], []
+        names = '、'.join(CURATED_RECIPE_CATALOG[m['recipeId']]['name'] for m in meals)
+        return f'{meal_date} 的三餐建议为{names}。确认后才会写入一周排餐。', [], [], meals
 
-    if any(k in lowered for k in ('薄弱', '练得少', '短板', '肌群均衡', '哪块', 'undertrained', 'weak')):
+    if not load and any(k in lowered for k in ('薄弱', '练得少', '短板', '肌群均衡', '哪块', 'undertrained', 'weak')):
         undertrained = [str(z) for z in (client_context.get('undertrainedZones') or []) if str(z) in MUSCLE_ZONE_LABELS]
         if undertrained:
             labels = '、'.join(MUSCLE_ZONE_LABELS[z] for z in undertrained[:3])
+            if training != 'plan':
+                return f'从近 30 天肌群组数分布看，训练相对较少的是「{labels}」。', [], [], []
             for z in undertrained[:2]:
                 eid, sets, reps, reason = WEAK_ZONE_SUGGESTED_EXERCISE[z]
                 if eid in allowed_ids:
@@ -1327,7 +1898,7 @@ def _deterministic_agent_reply(
         reply = '近 30 天各主要肌群训练分布整体比较均衡，或者累计有效组数尚在积累中。你可以继续保持推、拉、腿交替训练。'
         return reply, [], [], []
 
-    if scene == 'nutrition' or any(k in lowered for k in ('健康餐', '减脂餐', '增肌餐', '排餐', '餐单', '吃什么', '饮食计划', '换菜', 'meal', 'diet', 'recipe')):
+    if not training and (scene == 'nutrition' or _requests_meals(lowered)):
         meals = _build_deterministic_meal_plan(
             local_date=local_date,
             goal='fat_loss' if '减脂' in lowered else ('muscle_gain' if '增肌' in lowered else goal),
@@ -1340,7 +1911,7 @@ def _deterministic_agent_reply(
         reply = '当前饮食筛选条件较严格，暂无同时匹配的安全菜谱。可以在「饮食筛选」适当放宽用时或排除项后再让我排餐。'
         return reply, [], [], []
 
-    weekday_schedule = _parse_weekday_muscle_schedule(user_message)
+    weekday_schedule = _parse_weekday_muscle_schedule(user_message) if training == 'calendar' else {}
     if weekday_schedule:
         calendar_plans = _build_weekday_muscle_calendar(
             local_date=local_date,
@@ -1358,7 +1929,7 @@ def _deterministic_agent_reply(
             )
             return reply, [], calendar_plans, []
 
-    if any(k in lowered for k in ('日历', '排期', '排课', '一周计划', '本周计划', '下周计划', '生成一周', '安排这周', 'calendar', 'schedule')):
+    if training == 'calendar':
         calendar_plans = _build_deterministic_calendar_week(
             local_date=local_date,
             client_context=client_context,
@@ -1368,7 +1939,7 @@ def _deterministic_agent_reply(
         reply = f'好，我已经按每周 {train_days} 练的节奏为你排好未来 7 天的健康日历草案。点击下方卡片确认后，会立即写入并同步到你的健康日历。'
         return reply, [], calendar_plans, []
 
-    if any(k in lowered for k in ('哑铃', '计划', '安排', '练什么', 'plan', '加练', '20分钟', '二十分钟')):
+    if training == 'plan':
         if client_context.get('equipmentEnvironment') != 'bodyweight' and 'single_arm_dumbbell_row' in allowed_ids:
             ops.append(
                 {
@@ -1394,24 +1965,15 @@ def _deterministic_agent_reply(
         reply = '好，我按你手头的器械整理了一份精简计划草案。点击下方卡片确认后才会写入日程。'
         return reply, ops, [], []
 
+    if training == 'context':
+        return '我暂时无法确认你指的是哪项安排。可以再说一下日期和训练内容吗？', [], [], []
+
     if scene == 'weekly_review':
-        active_days = client_context.get('activeTrainingDaysLast7', 0)
-        recall_hint = ''
-        if recalled.get('summaries'):
-            recall_hint = f' 结合你近期记录（{recalled["summaries"][0]["content"][:36]}），'
-        reply = f'近 7 天你完成了 {active_days} 个有效训练日。{recall_hint}下周建议保持稳步节奏，高负荷部位留足 48 小时恢复。'
-        return reply, [], [], []
+        active_days = client_context.get('activeTrainingDaysLast7')
+        if isinstance(active_days, int):
+            return f'近 7 天你完成了 {active_days} 个有效训练日。', [], [], []
 
-    if high_load:
-        reply = f'近 48 小时「{"、".join(high_load[:2])}」负荷偏高，今天建议以低冲击或交替部位为主，避免过度叠加。'
-        return reply, [], [], []
-
-    if recalled.get('summaries') or recalled.get('items'):
-        hint = (recalled.get('summaries') or recalled.get('items'))[0]['content'][:40]
-        reply = f'我记得你之前提过「{hint}」。今天想安排多久的训练？告诉我时长和器械，我帮你起草方案。'
-        return reply, [], [], []
-
-    return '收到！告诉我今天有多少时间和手头器械，我来帮你起草一份可一键确认的训练草案。', [], [], []
+    return '我暂时没能回答这个问题，请稍后再试。', [], [], []
 
 
 def _render_learned_rule_text(kind_key: str, feedback: str, time_window: str | None) -> str:

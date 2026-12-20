@@ -10,6 +10,7 @@ import TrainingCore
 /// 4. 校验 `expectedPlanRevision` 乐观锁后原子写入 `LocalPlanStore` 或 `LocalNutritionStore`；
 /// 5. 更新本地卡片终态并将反馈入队 `feedback_outbox.json` 待回报云端 Dreaming。
 actor DecisionCardExecutor {
+    private var deciding = Set<UUID>()
     private let accountKey: String
     private let planStore: any PhonePlanStore
     private let nutritionStore: any PhoneNutritionStore
@@ -34,8 +35,13 @@ actor DecisionCardExecutor {
         _ card: AgentDecisionCard,
         feedback: CardFeedbackSignal = .none
     ) async throws(TrainingFailure) -> DecisionCardApplyOutcome {
+        guard deciding.insert(card.id).inserted else { throw .staleRevision }
+        defer { deciding.remove(card.id) }
         guard card.accountKey == accountKey else {
             throw .denied
+        }
+        if let stored = try await agentStore.allCards().first(where: { $0.id == card.id }), stored.status != .pending {
+            throw .staleRevision
         }
         guard card.status == .pending else {
             throw .staleRevision
@@ -113,7 +119,7 @@ actor DecisionCardExecutor {
                     throw .staleRevision
                 }
             }
-            let updatedBook = try await planStore.saveCalendarPlans(normalizedPlans)
+            let updatedBook = try await planStore.saveCalendarPlans(normalizedPlans, expectedRevision: card.expectedCalendarRevision)
             outcome = .appliedCalendarSchedule(updatedBook)
 
         case .mealPlan:
@@ -132,17 +138,7 @@ actor DecisionCardExecutor {
                     throw .invalidInput
                 }
             }
-            var scheduledAll: [PlannedMealSlot] = []
-            scheduledAll.reserveCapacity(drafts.count)
-            for draft in drafts {
-                let scheduled = try await nutritionStore.schedulePlannedMeal(
-                    localDate: draft.localDate,
-                    slot: draft.slot,
-                    recipeID: draft.recipeID,
-                    servings: draft.servings
-                )
-                scheduledAll.append(scheduled)
-            }
+            let scheduledAll = try await nutritionStore.scheduleAgentMeals(drafts, cardID: card.id)
             outcome = .appliedMealPlan(scheduledAll)
 
         case .mealSwap:
@@ -156,12 +152,9 @@ actor DecisionCardExecutor {
                 // 端侧过敏原/素食二次硬过滤：不在本机安全候选集中的菜谱一律拦截
                 throw .invalidInput
             }
-            let scheduled = try await nutritionStore.schedulePlannedMeal(
-                localDate: draft.localDate,
-                slot: draft.slot,
-                recipeID: draft.recipeID,
-                servings: draft.servings
-            )
+            guard let scheduled = try await nutritionStore.scheduleAgentMeals([draft], cardID: card.id).first else {
+                throw .invalidInput
+            }
             outcome = .appliedMealSwap(scheduled)
 
         case .proactiveCheck:
@@ -206,8 +199,14 @@ actor DecisionCardExecutor {
         _ card: AgentDecisionCard,
         feedback: CardFeedbackSignal = .notNeeded
     ) async throws(TrainingFailure) {
+        guard deciding.insert(card.id).inserted else { throw .staleRevision }
+        defer { deciding.remove(card.id) }
         guard card.accountKey == accountKey else {
             throw .denied
+        }
+        guard card.status == .pending,
+              try await agentStore.allCards().first(where: { $0.id == card.id })?.status == .pending else {
+            throw .staleRevision
         }
         try await agentStore.updateCardStatus(id: card.id, status: .rejected)
         try await agentStore.enqueueFeedback(

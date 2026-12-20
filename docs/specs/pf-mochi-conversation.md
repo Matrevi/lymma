@@ -13,7 +13,7 @@
 ### 本次交付
 
 - 首页采用三项控件与独立摘要，沿用现有小屋，开练使用原生悬浮菜单。使用[本地材质](pf-iphone-liquid-glass.md)，参考 [DawnUI 菜单](https://dawnuix.vercel.app/components/?type=menus) 的 Bottom Sheet 吸附、Mic Mute 符号过渡、Badge 与 New Messages 提示收放。把回弹用于录音按压和取消，把展开用于设定时间，把未读变化留在原位。减弱动态时直接切换。
-- 按住使用本机中文语音转写，首次长按才申请麦克风和语音识别，拒绝或不支持时可继续打字。回复优先使用可用且支持中文的 [Apple 端侧语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)，否则用本机训练问答规则。仅使用对话内容，不请求健康资料，不传音频或消息给服务器。没有网络请求时，离线可直接回答。
+- 点按或按住麦克风时按需申请权限，使用本机中文语音转写。拒绝或不支持时可继续打字。配置服务后普通提问默认在线回答，详见[自动会话规格](mac-lan-backend.md)。未部署服务时使用可用的端侧语言模型或本机规则。录音不上传。
 - 对话、草稿、未读与提醒设置按登录账号保存在本机保护文件内，真机 Jason 使用独立本机文件。只有合成预览初始提供一条合成留言。每日留言默认关闭，前台到点写入，晚打开只补当天。可选本地通知用通用文案，退出时撤销。只给建议，不写日程。服务端推送、云同步、跨日后台生成及计划草案留待后续联调。
 - 真机以旧版默认字号小屋边界为对照，辅助字号优先完整阅读和滚动。验收覆盖开练、输入和收起、已读、按住与上滑、取消后不发送、改时与跨日去重、切页和退出隔离。
 
@@ -29,8 +29,8 @@
 | --- | --- | --- |
 | 小屋下沿外侧 | 有新消息时显示一行摘要、未读标记和右箭头。全文留在对话里 | 整行可点，打开文字窗，定位第一条未读 |
 | 左侧 | 线框气泡 `text.bubble` 与「写消息」，无留言时仍可见 | 打开同一对话，聚焦输入框，方便在公共场所打字 |
-| 正中 | 日光黄圆形麦克风 `mic.fill` 与「按住说话」 | 长按开始说话，松开发送，上滑取消 |
-| 右侧 | 轻量的播放图标 `play.fill` 与「开练」 | 原地打开 Apple Watch 菜单，只列「开始训练」和「开始跑步」 |
+| 正中 | 日光黄圆形麦克风 `mic.fill` 与「按住说话」 | 按住说话，松开发送，上滑取消。也可轻点开始、再点发送 |
+| 右侧 | 空闲时 `play.fill` 与「开练」，运动中 `pause.fill` 与「结束」 | 开练菜单只列「开始训练」和「开始跑步」。运动中点击打开结束确认 |
 
 点摘要先**读**，点「写消息」直接**写**。读留言时键盘不会盖住第一条消息。保留「开练」能让已经准备好训练的人直接开始，无需先和助手对话。
 
@@ -74,11 +74,11 @@
 
 | 用户动作或事件 | 反馈 | 结果 |
 | --- | --- | --- |
-| 轻点或手指掠过 | 短暂提示「按住说话」 | 不申请权限，不开始录音 |
-| 首次长按，缺少必要权限 | 说明仅在主动说话时使用麦克风，按需请求权限 | 本次手势结束，授权后提示「再按住说话」。拒绝后可直接「写消息」或去系统设置 |
-| 从圆内持续按住约 0.25 秒 | 音频就绪后给一次轻触反馈，图标切换为真实输入波形，显示「松开发送，上滑取消」 | 先停掉当前问候或朗读，再开始本次采集。就绪前松手则取消，不能延迟开始录音 |
+| 轻点麦克风 | 录音中显示转写，可再点一次发送或取消 | 结束前不提交。主动结束时按下方正常松手规则处理 |
+| 首次点按或按住，缺少必要权限 | 说明仅在主动说话时使用麦克风，按需请求权限 | 本次手势结束，授权后提示重新触发。拒绝后可直接「写消息」或去系统设置 |
+| 从圆内按下 | 音频就绪后给一次轻触反馈，显示「松开发送，上滑取消」 | 先停掉当前问候或朗读，再开始本次采集。按住至少 0.25 秒后松手结束，短按进入点按录音模式 |
 | 向上滑约 56 pt | 变为取消图标和「松开取消」，滑回圆内可继续 | 在取消状态松手即丢弃，转写迟到也不发送 |
-| 正常松手 | 立即停止采集，短暂显示「正在转文字…」 | 只发送有效转写文本一次。没有听清时允许重说或打字。达到 60 秒则停止并转为可编辑草稿，等本人发送 |
+| 正常松手 | 立即停止采集，短暂显示「正在转文字…」 | 只发送有效转写文本一次。没有听清时允许重说或打字。达到 60 秒上限或结束后 3 秒仍无最终结果则停止并提示未发送 |
 | 回复到达 | 上方显示第一行，整段回答留在文字窗 | 朗读时可以停止或按住打断。未开启朗读、离开首页或音频输出切换时不自动出声 |
 | 来电、锁屏、进入后台、切账号或切页 | 结束录音和播放，丢弃未提交的声音 | 回来后不自动续录、补播或发送。已提交的回复按原账号归入原对话 |
 
@@ -137,7 +137,7 @@
 
 - 浅色用暖白画布、墨色正文。深色用墨黑画布、暖白正文。两套外观只把日光黄大面积用在麦克风，未读用小标记配合字重和读屏提示。摘要、对话、失败原因始终在稳定底色上阅读。
 - 支持新版 SDK 的 iOS 26 及以上优先试原生带色玻璃圆按钮。按下变蜜橙，采集开始时图标短暂过渡到波形，松开后还原。系统底栏和 sheet 工具栏沿用原生材质。iOS 18、降低透明度或对比不足时改用实底。开启减弱动态效果后用静态图标和文字切换。触感跟随个人偏好。
-- VoiceOver 顺序为小屋、留言、写消息、按住说话、开练。麦克风另提供「开始说话」「结束并发送」「取消」辅助操作，不强制持续按压。读屏开启时避免自动朗读回复与系统语音重叠。关闭窗口后焦点回到原入口。大字模式允许摘要换行、按钮纵排，完整消息始终可读。
+- VoiceOver 顺序为小屋、留言、写消息、按住说话、开练或结束运动。麦克风另提供「开始说话」「结束并发送」「取消」辅助操作，不强制持续按压。读屏开启时避免自动朗读回复与系统语音重叠。关闭窗口后焦点回到原入口。大字模式允许摘要换行、按钮纵排，完整消息始终可读。
 
 ### 6. 实施顺序与数据边界
 
@@ -160,7 +160,7 @@
 | --- | --- |
 | 01 · 比例 | 同设备、字号、方向和安全区下，记录改版前后 `homeMochi` 的四边与底栏上沿，各项偏差不超过 1 pt。比较无消息、有未读、按住、收起窗口和跨日，均不跳动 |
 | 02 · 布局 | 在 iPhone 15 Pro Max、17 Pro Max 和窄屏分别检查浅深色、大字、隐藏形象。首页没有旧四行，默认竖屏操作不被底栏挡住，其他情况可滚动到达 |
-| 03 · 开练 | 无计划、休息日、单动作、多动作都显示「开练」。原地打开两个选项，点空白取消。逐项核对手表模式，复测健康页同一菜单和自动计次 |
+| 03 · 开练 | 空闲时不论有无计划都显示「开练」。原地打开两个选项，点空白取消。逐项核对手表模式，复测健康页同一菜单、自动计次和已开练时原位结束 |
 | 04 · 读写 | 准备跨天三条未读。点摘要不弹键盘且落到首条。上翻时收到新回复不跳动。收起后点「写消息」能找回草稿，键盘不压住发送键 |
 | 05 · 语音 | 轻点、首次拒绝、授权后长按、上滑取消、滑回发送、无声、超时都可恢复。取消零发送，正常松开只生成一条用户消息，语音和打字可连续追问 |
 | 06 · 打断 | 播放问候时按住、来电、拔耳机、锁屏、退后台、前后台快速切换。未提交声音丢弃，离开后无录音、补播或旧回调。原有角色旋转和页面手势正常 |
@@ -196,3 +196,84 @@
 - 拒绝授权、未配对、未安装或通信错误时留在首页，说明原因和恢复方法。已退出的连接不可发起新训练。预览和隔离测试不能唤醒真实手表。选择不修改日程。真机本机账号（含 Jason）选择「开始训练」时联动前置相机，流程见[双模式与自动识别](two-workout-modes.md)。
 - 验收覆盖原地打开和取消、两项文案及请求映射、错误恢复、无手表可达性时的冷启动请求和退出保护。用合成数据做界面与适配器验证。配对与构建、系统实际开始训练和健康写入分别记录，自动测试不制造真实训练记录。
 - 开练菜单、自动识别与配对只读验证的结果及手测边界见[双模式验证记录](two-workout-modes.md#验证结果)。
+
+## 2026-12-20 已配置服务的使用方式
+
+依照[自动会话规格](mac-lan-backend.md#登录后自动使用服务2026-12-20-修订)，手机登录后后台获取服务会话，原窗口直接交谈。已配置的墨驰默认在线。移除在线开关和首次确认弹窗，在空对话里用普通文字说明对话保存及通义千问处理范围。用户主动发送即请求在线回答，忽略旧关闭偏好。未连接成功时保留草稿并提示重试，不切回本机代答。语音正常结束后自动发送本次完整转写。保持现有首页、草稿、每日留言及卡片写入规则，服务故障不可假报发送成功。无部署配置时仍支持完整本机流程。
+
+2026-12-20，iPhone 17 Pro Max（iOS 27.3）执行 `xcodebuild test-without-building`，仅选 `automaticLoginAndRestore()` 和 `unavailableServiceKeepsQuestionForRetry()`，2 项通过。旧关闭偏好不影响直接在线提问，单次请求取得通义千问回复，连接失败保留草稿。未自动化点击界面。详见[默认在线验证记录](mac-lan-backend.md#默认在线验证记录)。
+
+### 2026-12-20 草案归属
+
+按[日历意图规格](pb-p4-agent-calendar-sync.md#2026-12-20-按对话意图触发训练草案)验收。卡片显示在提出草案的回复下，后续普通消息下方不重复出现旧卡。回读历史使用服务返回的轮次关联，原有忽略与确认操作保留。本机旧存档没有关联信息时单独保留待办。
+
+2026-12-20 排表验证通过。服务端两组定向 pytest 各 7 项通过。iPhone 17 Pro Max（iOS 27.3）用 `xcodebuild test-without-building` 验证三轮对话只在明确委托的一轮出现训练卡，单独复测本机误触发也通过。未自动化点击界面。[命令和结果](pb-p4-agent-calendar-sync.md#本轮验证结果)。
+
+### 2026-12-20 语音直发与对话开练
+
+本节替代旧版轻点仅提示、语音转写后再次点发送、回复正文附模型名的行为。适用于运动首页和墨驰窗口。
+
+- 首页与对话框均可按住麦克风说话，松手时结束，或轻点开始、再点结束。录音中显示状态，可上滑取消或主动取消。正常结束后本机只发送本次完整转写一次，不弹确认、不与已有草稿混发、不清除原有文字。语音输入保留语音标识。首次系统授权后需重新主动录音，禁止静默续录。
+- 尚未结束、没有有效最终结果、识别错误、超时、取消、进入后台、离开页面或账号失效均不得发送或启动训练。丢弃过期回调，不能提交部分识别结果。录音和转写期间防止并发操作。原始音频留在本机，普通提问继续使用已有在线服务。
+- 文字和成功转写中明确要求立即开始训练或跑步时，在手机本地走[已有开练流程](two-workout-modes.md)。支持礼貌用语、墨驰称呼及句尾标点。否定、疑问、引述、未来计划、含糊或复合请求保持普通对话。只处理本人主动提交的当前输入，历史、旧消息重试、未发送草稿、模型回复和每日留言都不能触发。开练命令不交给模型、不生成排表卡、不重复请求。
+- 在线回复和历史回读直接显示回答正文，朗读与预览一致。回答、预览、朗读、卡片不加“通义千问”或“规则回复”等来源标签，保留真实来源字段与规则降级标志。空会话的数据用途说明照旧。
+- 验收仅覆盖这三项改动。用合成转写核对正常结束、取消与迟到回调、文字草稿隔离、训练/跑步触发与防误触、实时回答及回读。只在 iPhone 17 Pro Max 用隔离数据验证，不实际开始训练、采集真实声音或写健康数据。
+
+#### 2026-12-20 开练位置随运动状态切换
+
+运动首页下方维持写消息、麦克风、开练三项。空闲时最右侧为 `play.fill` 和「开练」。通过菜单、文字、语音或手表开练后，原位显示 `pause.fill` 和「结束」，读屏名称为「结束运动」。不增加顶部操作栏。点击仅请求确认，取消继续，确认后核对并结束本场，绝不发送暂停命令。详见[原位结束运动](two-workout-modes.md#2026-12-20-原位结束运动)。
+
+进行中或等待手表回应时，文字及语音命令沿用原来的防重反馈，不得再请求启动、打开另一场相机或转交模型。聊天窗口收起时复核当前状态。普通对话和语音取消手势保持可用。验收覆盖三项布局、已有场次时失败保留结束入口、未取回场次时查询超时恢复开练、结束后恢复原生菜单、重复命令和切换场次。
+
+原位结束验证采用合成会话。对 `PhoneRoot.swift`、`MochiControls.swift`、`WorkoutMenu.swift`、`WorkoutPlan.swift`、`SportDashboard.swift`、`LiveCameraCoachView.swift` 与 `WatchLinkView.swift` 执行 `xcrun swiftc -frontend -parse` 通过。相关路径 `git diff --check` 通过。
+
+2026-12-20，iPhone 17 Pro Max（iOS 27.3）执行 `xcodebuild test -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO`，按 `-only-testing:PhoneTests/<测试名>` 选取以下 11 项，全部通过。签名构建通过。
+
+- `workoutEndActionFollowsActiveSessionWithoutPausing()` 和 `workoutEndActionRecoversAfterUnconfirmedStartTimeout()` 核对等待、启动防重、已暂停、仅查询不暂停、未确认启动恢复和回执后还原入口。
+- `workoutControlsRenderStartRunAndCameraActions()`、`workoutMenuOffersOnlyTwoIndependentModes()`、`MochiConversationTests/directWorkoutCommandsOnly()` 覆盖三种界面状态、两种运动模式与明确的文字指令。离屏渲染不代表完成实际点按。
+- 4 项 `endingWatchWorkout`、`watchEndCommandRequiresConfirmedSession()`、`finishingWorkoutStopsEmptyCameraAndKeepsLastDraftForReview()` 核对会话 ID、断线补发、换场、失败后恢复和末组核对。未采集真实语音或相机画面，未进行实际手表训练。交互验证范围见[双模式规格](two-workout-modes.md#2026-12-20-原位结束运动)。
+
+#### 语音直发与对话开练验证记录
+
+2026-12-20，核对 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -showdestinations`，使用 iPhone 17 Pro Max（iOS 27.3）。先对旧实现运行 `workoutCommandNeverBecomesAnAgentQuestion()`，复现开练文本被送进问答的问题。更新后对同一台手机执行 `xcodebuild build-for-testing` 与 `xcodebuild test-without-building`，以下 6 项定向测试全部通过。
+
+- `PhoneTests/MochiConversationTests` 仅选择 `workoutCommandNeverBecomesAnAgentQuestion()`、`directWorkoutCommandsOnly()`、`voiceRequiresReleaseAndFinalTranscript()`、`interruptionAndClearNeverRecreateReplies()`。验证明确命令、疑问、否定、计划、重复启动、文字草稿保留、最终识别先后顺序与取消后回调。
+- `PhoneTests/launchWatchWorkoutSupportsStrengthWalkingAndRunning()` 使用模拟唤醒器验证手表活动类型。未打开相机、启动实际训练或写入健康数据。
+- `PhoneTests/LANConnectionTests/automaticLoginAndRestore()` 用隔离账号和合成转写发送一次真实在线提问。09:07，服务端一次 `post_agent_turn` 返回 HTTP 200，耗时 2293 ms。即时朗读回调、聊天记录与服务回复正文一致，保留文字草稿，普通咨询未生成训练卡，已清理合成对话。
+
+普通 Debug 包通过 `codesign --verify --deep --strict`。09:08，使用 `xcrun devicectl device install app` 覆盖安装并启动，服务健康与历史均返回 HTTP 200。`plutil -lint apps/Config/Phone-Info.plist` 和 `git diff --check` 通过。本轮未执行界面自动化、现场录音、系统授权、真实手表唤醒和全量回归，手势与真实中文识别未实测。
+
+### 2026-12-20 语音直发后的回复显示
+
+- 本轮聚焦转写文字或键盘文字已发出后看不到回答的问题。保持首页与会话里的点按和按住手势、权限、录音与识别时序不变。
+- 主页的未读摘要在自动回读历史后仍显示新回复。按本次提问的消息 ID 匹配服务记录，同一回复沿用原 ID 和已读状态。重复刷新不重放、不重复标记。新设备拉到的历史保持已读，不按文本内容猜测同一轮。自动回读若尚无本次记录，保留刚收到的问答，用户主动刷新或清空仍以服务端为准。
+- 只有收到完整在线回答才展示和朗读，不把断流或仅收到的片段当作成功，也不退回本机回答。失败提示保留重试入口，语音直发不得静默丢掉已完成的转写。保持原来的安静默认值。启用朗读时关联到对应回答，播放中可停止，新的录音、切页、后台或中断后不补播。
+- 连接时显示「正在连接墨驰…」，提交后显示「墨驰正在回复…」。未收到完整回复时直接说明失败并提供查看与重试入口。验收使用合成转写和服务历史，检查保留原文字草稿、同文多轮回复、未读摘要、已读后刷新、过期历史及中断。仅运行相关用例，不采集真实声音。
+
+#### 回复可见性验证
+
+- 定位到即时回答已标记未读，紧接着的历史回读会为同一回答另建 ID 并置为已读。首页只展示未读回答，因而很快退回「查看对话」。现以服务返回的提问 ID 关联原回复，保留未读状态、消息定位和朗读关联。
+- iPhone 17 Pro Max（iOS 27.3）通过 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test` 定向执行 `PhoneTests/MochiConversationTests` 下的 `syncedVoiceAnswerPreservesUnreadPreviewAndIdentity()`、`voiceRequiresReleaseAndFinalTranscript()`、`interruptionAndClearNeverRecreateReplies()`，以及 `PhoneTests/LANConnectionTests/unavailableServiceKeepsQuestionForRetry()`，4 项通过。
+- 同机以专用合成配置 `LYMMA_API_DEVICE_CHECK=1` 和 `LYMMA_LAN_MODEL_CHECK=1` 执行 `xcodebuild test-without-building -only-testing:PhoneTests/LANConnectionTests/automaticLoginAndRestore`，4.262 秒通过。使用真实在线模型和隔离账号，核对合成转写发出、收到完整回答、朗读回调、自动同步后首页的未读内容与原回复 ID 一致，读后刷新不重新变为未读，原文字草稿仍保留。
+- 10:33:40，在同一台 iPhone 单独复跑 `syncedVoiceAnswerPreservesUnreadPreviewAndIdentity()`，新增的正在回复、失败提示和同步后清除提示三处状态断言均通过。
+- 10:34，同机执行 `PhoneUITests/MochiConversationUITests/testTapStopsAndSendsWithoutOverwritingDraft` 和结束运动界面测试，测试运行器启动后断开（`Lost pending connection to the test runner after launch`），没有进入点按断言。本轮未运行按住松开发送的界面用例。以上回答状态和在线模型结果来自真机单元测试，未据此推断真实点按或页面显示已验证。
+- `xcrun swiftc -frontend -parse` 对相关实现和单元测试通过。使用 iPhoneOS SDK 执行 Swift 6 类型检查，`MochiConversationUITests.swift` 通过。真机联测使用合成文本，不涉及个人录音。麦克风实录、权限交互、扬声器实际出声与系统打断未实测。
+
+## 薄弱肌群、平台期与回答正文
+
+- 墨驰快捷问句「帮我看看最近哪些肌群比较薄弱，怎么补强？」和运动趋势的补强入口只提问。使用与健康页一致的六部位组数，排除需要避开、近 48 小时高负荷和训练度至少 50% 的部位，按训练度升序取前三个，同分依次取胸、肩、背、腿、腹、手臂。给出动作示例，明确另请安排补强计划时才显示待确认草案。混合问句要识别独立的委托，咨询怎么安排、拒绝排计划或讨论现有计划均不代办。
+- 平台期快捷问句与趋势入口只分析减脂趋势和可先尝试的调整。用户另行要求排餐才生成餐单。保留既有远端错误、重试和卡片确认校验。本机后备优先使用完整的六部位组数，兼容旧版只有近 30 天部位列表的摘要。保留缺测。
+- 在线提问、历史回读、气泡、首页预览和语音一致，来源字段单独保存。旧消息仅在呈现时去掉回答开头的旧标签，保留原存档、引用和用户原话。
+- 合成验收覆盖六区组数、排除部位、平台期、缺测、快捷问句无卡、咨询与明确委托、无关问题、历史消息原文和来源。用同一组数核对首页与分析指向相同的部位。
+
+### 2026-12-20 验证
+
+- iPhone 17 Pro Max（iOS 27.3）用 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test -only-testing:PhoneTests/MochiConversationTests/<测试名>` 定向执行 `repliesKeepSourceWithoutReadingLabels()`、`muscleAnalysisOrdersEligibleZones()` 和 `quickAnalysisDoesNotSchedulePlansOrMeals()`。三项均通过，同批 5 个测试套件共 22 项通过。独立临时目录和离线传输验证初始腹部、背部与手臂的排名、排除与并列、快捷问句仅分析、用户明确委托生成计划或餐单、回读保留来源及旧消息完整性。另有 `P4PersonalAgentTests/scheduleOnlyWhenRequested()` 普通对话与日历回归通过。
+- `xcrun swiftc -frontend -parse` 与 `git diff --check` 通过。这里记录真机合成消息与本机后备验证。实际在线请求见[个人助理](pb-p4-personal-agent.md)与[减脂趋势](pb-p4-meal-plateau-muscles.md)的专项记录，本轮没有实录语音或核对扬声器出声。
+
+### 平台期工具分析依据
+
+- 收到服务端与该轮回答匹配且有效的 `toolTrace` 后，在相应回答内显示「减脂趋势分析」及趋势、摄入档位、可用的统计天数和建议，按实际结果呈现。只有明确返回的分析才展示，不使用用户关键词、标签或客户端等待阶段生成工具调用。普通问答、旧消息、无效调用标识、错误和本机后备不展示结果块。
+- 保存和历史刷新保留真实字段；工具结果仅用于显示，不改变回答正文、朗读、待确认卡或日历。分析时不展示校验计划草案的提示。合成测试覆盖实时消息与历史回读、普通回答、缺字段、错误工具名或无调用 ID，以及只读结果视图。
+
+- 2026-12-20，iPhone 17 Pro Max（iOS 27.3）以 `xcodebuild test -scheme lymma -configuration Debug -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO` 定向运行 `PhoneTests/IntakeHistoryTests/analysisEvidenceRequiresAToolResult()` 与 `PhoneTests/P4PersonalAgentTests/plateauToolTraceSurvivesTurnWithoutValidatingACard()`，两项随首批 14 项通过。合成历史、空调用 ID、未返回工具、用户消息、旧会话与编码恢复均按回执呈现。核对 `Layout-Mochi-PlateauResult` 独立渲染，疑似平台期、摄入接近目标、28 天体征、14 天内 6 个训练日、7 天摄入及核对份量建议均可见。第二轮同机 16 项通过，其中包含上述两项与 `quickAnalysisDoesNotSchedulePlansOrMeals()`。真实服务与模型发起情况以[联测](pb-p4-meal-plateau-muscles.md)为准。

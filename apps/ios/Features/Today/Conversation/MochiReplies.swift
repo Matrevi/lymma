@@ -13,7 +13,7 @@ enum MochiReplies {
                 你是 Lymma 的运动伙伴墨驰。用简体中文自然回应最后一句，每次最多三句。
                 只能依据本次对话，不猜测身体情况，不作医疗建议，不声称已修改计划或写入数据。
                 """)
-            let prompt = context.map { ($0.mine ? "我：" : "墨驰：") + $0.text.prefix(350) }.joined(separator: "\n")
+            let prompt = context.map { ($0.mine ? "我：" : "墨驰：") + $0.displayText.prefix(350) }.joined(separator: "\n")
             if let response = try? await chat.respond(to: prompt) {
                 let answer = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !answer.isEmpty { return answer }

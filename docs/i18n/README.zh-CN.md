@@ -43,6 +43,8 @@
   <sub>简体中文界面 · <a href="#iphone">iPhone</a> 测试截图与录屏帧 · <a href="#apple-watch">Apple&nbsp;Watch</a> 静态预览 · 合成数据与 AI 配图</sub>
 </p>
 
+[Debug 真机配对与 Mac 局域网联测](../production/mac-lan.md)
+
 ## iPhone
 
 「今天只有 20 分钟，怎么练？」在「运动」里给墨驰发消息，或按住麦克风说话。点「开练」开始训练，到「健康」查看训练日历和三餐，再去「社交」看看跑友的训练分享。

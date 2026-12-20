@@ -148,6 +148,44 @@ private actor StubHydrationNotificationCenter: HydrationNotificationCenter {
     #expect(mochi.activity == .mat) // 已完成训练进入恢复待机
 }
 
+@Test func watchAnalyticsExcludePausesAndMirroredJournalTime() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let today = Date(timeIntervalSince1970: 1_797_739_200)
+    let zone = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+    let journal = LocalJournal(folder: root.appending(path: "Journal"), now: { today })
+    let store = WatchSessionStore(folder: root.appending(path: "Sessions"), now: { today })
+    let analytics = TrainingAnalyticsAdapter(
+        journal: journal, watchStore: store,
+        healthHistory: HealthKitHistory(source: StubWorkoutSource(workouts: []),
+                                       extendedSource: StubExtendedHealthSource(samples: [])),
+        bodyMetricsStore: LocalBodyMetricsStore(folder: root.appending(path: "Body"), now: { today }),
+        nutritionStore: LocalNutritionStore(folder: root.appending(path: "Nutrition")),
+        planStore: LocalPlanStore(folder: root.appending(path: "Plans")),
+        profileStore: LocalProfileStore(folder: root.appending(path: "Profile"))
+    )
+    // 旧日记镜像 10 分钟，新文件扣除暂停后仅 2 分钟。另一次力量训练 1 分钟。
+    let run = WatchSessionMeta(startDate: today.addingTimeInterval(-600), endDate: today, sampleRate: 0,
+                               sampleCount: 0, activityName: "跑步", distanceMeters: 300, kind: .route,
+                               activeDuration: 120)
+    var old = run
+    old.activeDuration = nil
+    _ = try await store.saveEndSummary(meta: old, samples: [], points: [], journal: journal)
+    _ = try await store.saveEndSummary(meta: run, samples: [], points: [], journal: nil)
+    let strength = WatchSessionMeta(startDate: today.addingTimeInterval(-1_800),
+                                    endDate: today.addingTimeInterval(-900), sampleRate: 15,
+                                    sampleCount: 0, activityName: "力量训练", liveRepCount: 25,
+                                    kind: .motion, activeDuration: 60, setCount: 3)
+    _ = try await store.saveEndSummary(meta: strength, samples: [], points: [], journal: journal)
+    let trends = try await analytics.trends(today: today, windowDays: 7, timeZone: zone)
+    #expect(trends.headlineValue(for: .duration) == 3)
+    #expect(trends.muscleSets.isEmpty)
+    let avatar = try await analytics.avatarEnhancement(for: today, timeZone: zone)
+    #expect(avatar.watchActiveMinutesToday == 3 && avatar.watchBoostXP7d == 0)
+    let body = try await analytics.bodySnapshot(for: today, timeZone: zone)
+    #expect(body.effectiveTrainingDaysLast7 == 0)
+}
+
 @Test func localProfileStoreAndAchievementDashboardProjectCompleteV3State() async throws {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

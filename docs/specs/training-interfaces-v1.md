@@ -12,6 +12,13 @@
 
 ## 行为与异常
 
+### LiveLink v1 结束指定运动（2026-12-20）
+
+- 手机在本人确认后先用 `status` 核对状态和 UUID。场次身份由 UUID 确定，`lsStat` 缺失运动类型时的暂定值可由同场 `status` 更正，不应阻止结束。沿用即时 `sendMessage` 与回执通道，仅在 `lsCmd` 的 `end` 增加可选字段 `id`，沿用 `lsStatus.id` 的 UUID 字符串格式。新版消息示例为 `{"kind":"lsCmd","v":1,"cmd":"end","id":"00000000-0000-4000-8000-000000000002"}`。不排队、不自动重试，`status`、`pause` 和 `resume` 不变。
+- 手表解码时区分缺少 `id` 和传入非法值。若传入值不是 UUID 字符串，返回 `ok=false`。在主 actor 调用 `end()` 前连续检查当前场次和状态，只有 UUID 匹配且仍处于 `running` 或 `paused` 才受理。拒绝跨场、重复或已结束的请求，保持当前训练。手机只接受同场 `finishing` 或 `summary` 的成功回执，不将其视为保存完成。若同场结束状态、`lsEnd` 或最终文件先到，手机仍按已收尾处理。结束回执丢失可再读一次 `status`，绝不补发 `end`。仅影响手机判断，不修改线上协议。
+- 旧手机发送 `{"kind":"lsCmd","v":1,"cmd":"end"}` 时，新手表保留原状态校验。旧手表忽略新增字段，仍识别普通 `end`，新版手机保留发送前核对及回复校验。任一端使用旧协议时，手表无法保证在执行瞬间核对指定场次。不得因拒绝、超时或回执不匹配再降级补发无 ID 命令。
+- 验收使用合成场次，双端编解码覆盖新旧消息、无效类型与非法 UUID，手表执行前覆盖同场、换场、暂停及重复结束。重连后迟到的开始与结束消息不能屏蔽当前场次，详见[手机结束整场运动](two-workout-modes.md#2026-12-20-手机结束整场运动)。
+
 ### 调用方向与并发
 
 | 对接 | 提供方 → 使用方 | 约定文件 |
@@ -219,3 +226,10 @@ SWIFT
 ## 2026-12-19 主干互通复验
 
 `swift test --package-path tests/integration/live-link` 在 MotionKit 搬迁前后均通过 3 项。校验 UUID 字节序、非对称序号、时间与浮点帧、路线/元数据、跑步目标与四种命令。F 原合成组消息另通过 4 项。两端系统调度与配对真机待 E 验收。
+
+## 2026-12-20 结束指定运动验证
+
+- `swift test --package-path tests/integration/live-link --filter phoneEndTargetsConfirmedWatchSession` 首次复现手表将非法 UUID 字符串和数字都解成普通结束命令。修正后 `swift test --package-path tests/integration/live-link --jobs 3` 全部 4 项通过。新增用例核对新版命令 UUID 往返、旧版省略 ID、非法 ID 拒绝和状态查询原格式。
+- `xcodebuild -project apps/lymma.xcodeproj -scheme lymma-watch -configuration Debug -destination generic/platform=watchOS build-for-testing` 通过。Apple Watch Series 10（watchOS 26.6）蓝牙隧道超时（1034），未执行手表真机测试。临时 macOS 包原样提取 `Phase`、`canEnd` 和 `remoteEndChecksCurrentWorkoutBeforeFinishing()`，运行 `xcrun swift test --filter remoteEndChecksCurrentWorkoutBeforeFinishing` 通过。覆盖运行、暂停、同场、换场、旧手机和结束中重复请求。未操作实际训练、写入 HealthKit 或验证配对设备的传输时序。
+- `swift test --package-path packages/training-core --jobs 3` 通过 78 项。默认 Command Line Tools 找不到 MotionKit 测试需要的 XCTest，改用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test --package-path apps/watchos/Packages/MotionKit --jobs 3` 通过 26 项，未更改系统工具链配置。09:38，iPhone 17 Pro Max（iOS 27.3）结束控制 7 项复测通过，具体命令与范围见[结束控制结果](two-workout-modes.md#断线补发与换场验证)。
+- 手机收尾修复后重新执行 `swift test --package-path tests/integration/live-link --filter phoneEndTargetsConfirmedWatchSession --jobs 3` 通过，双端命令与旧版本字段兼容性不变。临时包的 9 项会话测试通过。手机真机测试、只读配对检查和界面运行器的结果见[统一结束确认与末组核对验证](two-workout-modes.md#统一结束确认与末组核对验证)。手机报告已配对但手表应用不可用，未做真实配对训练的端到端验证。

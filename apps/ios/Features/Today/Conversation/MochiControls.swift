@@ -14,6 +14,7 @@ struct MochiControls: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var window: Window?
     @State private var mayRead = false
+    @State private var deferredWorkout: PhoneWorkoutMode?
 
     private enum Window: Int, Identifiable {
         case read, write
@@ -22,14 +23,13 @@ struct MochiControls: View {
 
     private var status: String? {
         switch voice.state {
-        case .listening: return "松开发送，上滑取消"
+        case .listening:
+            if !voice.transcript.text.isEmpty { return voice.transcript.text }
+            return voice.handsFree ? "再点一次发送" : "松开发送，上滑取消"
         case .cancelling: return "松开取消"
         case .transcribing: return "正在转文字…"
         case .idle:
-            if let note = voice.notice { return note }
-            if chat.busy { return "墨驰正在回复…" }
-            if chat.failedID != nil { return "未发送，点此查看" }
-            return nil
+            return voice.notice ?? chat.replyStatus
         }
     }
 
@@ -42,18 +42,23 @@ struct MochiControls: View {
         VStack(spacing: 18) {
             preview
             layout {
-                Button { window = .write } label: {
-                    sideLabel("写消息", icon: "text.bubble")
+                if voice.handsFree && voice.capturing {
+                    Button { voice.reset() } label: { sideLabel("取消", icon: "xmark") }
+                        .accessibilityIdentifier("mochi.cancel")
+                } else {
+                    Button { window = .write } label: {
+                        sideLabel("写消息", icon: "text.bubble")
+                    }
+                    .disabled(voice.state != .idle)
+                    .accessibilityIdentifier("mochi.write")
                 }
-                .disabled(voice.state != .idle)
-                .accessibilityIdentifier("mochi.write")
                 microphone
-                WorkoutMenu {
-                    sideLabel("开练", icon: "play.fill")
+                WorkoutMenu { title, icon in
+                    sideLabel(title, icon: icon)
                 }
-                .disabled(voice.state != .idle || !usable)
-                .accessibilityValue(plan?.displayTitle ?? "未安排")
-                .accessibilityIdentifier("startWorkout")
+                .disabled(!active || (!session.workoutEnding.showsEnd && (voice.state != .idle || !usable)))
+                .accessibilityValue(session.workoutEnding.showsEnd ? "" : (plan?.displayTitle ?? "未安排"))
+                .accessibilityIdentifier(session.workoutEnding.showsEnd ? "endHomeWorkout" : "startWorkout")
             }
         }
         .padding(.vertical, 14)
@@ -64,10 +69,18 @@ struct MochiControls: View {
             chat.openRequested = false
             window = .read
         }
-        .sheet(item: $window, onDismiss: { voice.reset(); chat.save() }) { mode in
-            MochiChatWindow(chat: chat, voice: voice, composing: mode == .write)
+        .sheet(item: $window, onDismiss: finishWindow) { mode in
+            MochiChatWindow(chat: chat, voice: voice, composing: mode == .write) { workout in
+                guard usable, window != nil, deferredWorkout == nil, session.pendingWorkout == nil,
+                      !session.workoutEnding.showsEnd else { return false }
+                deferredWorkout = workout
+                window = nil
+                return true
+            }
         }
-        .alert("无法使用语音", isPresented: $voice.permissionDenied) {
+        .alert("无法使用语音", isPresented: Binding(
+            get: { window == nil && voice.permissionDenied }, set: { if !$0 { voice.permissionDenied = false } }
+        )) {
             Button("写消息") { window = .write }
             Button("打开设置") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             Button("取消", role: .cancel) {}
@@ -76,6 +89,9 @@ struct MochiControls: View {
             guard voice.notice != nil else { return }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             voice.notice = nil
+        }
+        .onChange(of: chat.error) {
+            if usable, window == nil, chat.error != nil { window = .read }
         }
         .onChange(of: usable) { if !usable { silence() } }
         .onDisappear { silence() }
@@ -108,7 +124,7 @@ struct MochiControls: View {
         } label: {
             HStack(spacing: 9) {
                 if let status {
-                    Text(status).font(.callout.weight(.medium))
+                    Text(status).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.head)
                 } else if let latest = unread.last {
                     if unread.count == 1 {
                         Circle().fill(Palette.honey).frame(width: 9, height: 9)
@@ -119,7 +135,7 @@ struct MochiControls: View {
                             .frame(minHeight: 21).background(Palette.sun, in: Capsule())
                     }
                     Text("墨驰").font(.headline).fixedSize()
-                    Text(latest.text).font(.body).lineLimit(type.isAccessibilitySize ? nil : 1)
+                    Text(latest.displayText).font(.body).lineLimit(type.isAccessibilitySize ? nil : 1)
                         .multilineTextAlignment(.leading)
                 } else {
                     Image(systemName: "bubble.left.and.bubble.right")
@@ -143,7 +159,7 @@ struct MochiControls: View {
 
     private var symbol: some View {
         ZStack {
-            if voice.state == .listening && !reduced {
+            if voice.state == .listening && !voice.handsFree && !reduced {
                 HStack(spacing: 4) {
                     ForEach(0..<5) { i in
                         Capsule().frame(width: 5, height: CGFloat(9.0 + voice.levels[i] * 32.0))
@@ -168,17 +184,13 @@ struct MochiControls: View {
             .animation(reduced ? nil : .spring(duration: 0.29, bounce: 0.27), value: voice.state)
             .contentShape(Circle())
             .reservesHorizontalDrag()
-            .gesture(MochiHold(start: record, move: voice.slide, release: voice.release, cancel: voice.reset))
-            .onTapGesture {
-                if voice.capturing { voice.release() }
-                else if voice.state == .idle { voice.notice = "按住麦克风说话" }
-            }
+            .gesture(MochiHold(voice: voice, start: record))
     }
 
     private var microphone: some View {
         VStack(spacing: 10) {
             recordButton
-            Text(voice.capturing ? (voice.state == .cancelling ? "取消" : "正在听") : "按住说话")
+            Text(voice.capturing ? (voice.state == .cancelling ? "取消" : (voice.handsFree ? "点按发送" : "松开发送")) : "按住说话")
                 .font(.subheadline.weight(.semibold))
         }
         .frame(maxWidth: .infinity)
@@ -189,36 +201,45 @@ struct MochiControls: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(voice.capturing ? "结束并发送" : "开始和墨驰说话")
         .accessibilityIdentifier("mochi.microphone")
-        .accessibilityAction { if voice.capturing { voice.release() } else { record() } }
+        .accessibilityAction {
+            if voice.capturing { voice.release() }
+            else { record(); voice.continueHandsFree() }
+        }
         .accessibilityAction(named: "取消录音") { voice.reset() }
     }
 
     private var micSymbol: String {
         switch voice.state {
         case .idle: "mic.fill"
-        case .listening: "waveform"
+        case .listening: voice.handsFree ? "stop.fill" : "waveform"
         case .cancelling: "xmark"
         case .transcribing: "text.bubble"
         }
     }
 
+    private func finishWindow() {
+        voice.reset()
+        chat.save()
+        let workout = deferredWorkout
+        deferredWorkout = nil
+        // 由系统的关闭回调交接，避免相机面板与对话窗口同时呈现。
+        if usable, let workout { session.requestWorkout(workout) }
+    }
+
     private func silence() {
+        deferredWorkout = nil
         mayRead = false
         voice.reset()
     }
 
     private func record() {
-        guard usable, window == nil else { return }
-        guard !chat.busy, chat.failedID == nil else { window = .read; return }
-        voice.begin { text, draft in
-            if draft {
-                chat.draft = [chat.draft, text].filter { !$0.isEmpty }.joined(separator: "\n")
-                window = .write
-            } else {
-                mayRead = chat.readAloud && !voiceOver
-                chat.send(text, spoken: true) { reply in
-                    if mayRead && window == nil { voice.speak(reply) }
-                }
+        guard usable, window == nil, session.pendingWorkout == nil else { return }
+        guard chat.canSubmit else { window = .read; return }
+        voice.begin { text in
+            guard usable, window == nil else { return }
+            mayRead = chat.readAloud && !voiceOver
+            chat.send(text, spoken: true, startWorkout: session.requestWorkout) { reply in
+                if mayRead && window == nil && chat.readAloud { voice.speak(reply, messageID: chat.messages.last?.id) }
             }
         }
     }

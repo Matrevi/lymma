@@ -72,11 +72,23 @@ struct SportHistory {
     }
 
     init(today: Date, records: [SavedSet]?, calendar: Calendar = SportDates.calendar,
-         fixtures: Bool = true, liveSnapshot: TrainingTrendsSnapshot? = nil) {
+         fixtures: Bool = true, liveSnapshot: TrainingTrendsSnapshot? = nil, fatLossTrend: FatLossTrend? = nil) {
         self.liveSnapshot = liveSnapshot
         journalAvailable = liveSnapshot?.journalAvailable ?? (records != nil)
         let end = calendar.startOfDay(for: today)
         let counts = Self.repetitions(records, through: today, calendar: calendar)
+        // 详情可独立切换天数。体征按日合并，避免离开原快照窗口时清空已经读取的日期。
+        var weight = [String: Double]()
+        var fat = [String: Double]()
+        if let trend = fatLossTrend {
+            for row in trend.including(liveSnapshot) {
+                if let value = row.weightKg { weight[row.localDate] = value }
+                if let value = row.bodyFatPercent { fat[row.localDate] = value }
+            }
+        } else {
+            for point in liveSnapshot?.points(for: .weight) ?? [] { weight[point.startLocalDate] = point.value }
+            for point in liveSnapshot?.points(for: .fat) ?? [] { fat[point.startLocalDate] = point.value }
+        }
         days = (0..<90).reversed().compactMap { offset -> Day? in
             guard let date = calendar.date(byAdding: .day, value: -offset, to: end) else { return nil }
             var day = Day(date: date)
@@ -87,12 +99,17 @@ struct SportHistory {
             #if DEBUG
             if fixtures && liveSnapshot == nil { Self.populate(&day, offset: offset) }
             #endif
+            if fatLossTrend != nil || liveSnapshot != nil {
+                let key = SportDates.key(date, calendar: calendar)
+                day.readings[.weight] = weight[key]
+                day.readings[.fat] = fat[key]
+            }
             return day
         }
     }
 
     func points(_ metric: SportMetric, days range: Int) -> [SportPoint] {
-        if let liveSnapshot, liveSnapshot.windowDays == range {
+        if let liveSnapshot, liveSnapshot.windowDays == range, !metric.isBody {
             let coreMetric: SportTrendMetric = switch metric {
             case .weight: .weight
             case .fat: .fat

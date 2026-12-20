@@ -11,7 +11,9 @@ struct ReviewRequest: Identifiable {
 struct ReviewSheet: View {
     let request: ReviewRequest
     let journal: any PhoneJournal
+    let lastSet: Bool
     let resume: (() -> Void)?
+    let endWorkout: CameraWorkoutEndButton?
     let didSave: (SavedSet) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var input: String
@@ -19,10 +21,13 @@ struct ReviewSheet: View {
     @State private var failure: TrainingFailure?
     @State private var discarding = false
 
-    init(request: ReviewRequest, journal: any PhoneJournal, resume: (() -> Void)? = nil, didSave: @escaping (SavedSet) -> Void) {
+    init(request: ReviewRequest, journal: any PhoneJournal, lastSet: Bool = false, resume: (() -> Void)? = nil,
+         endWorkout: CameraWorkoutEndButton? = nil, didSave: @escaping (SavedSet) -> Void) {
         self.request = request
         self.journal = journal
+        self.lastSet = lastSet
         self.resume = resume
+        self.endWorkout = endWorkout
         self.didSave = didSave
         _input = State(initialValue: request.draft.detectedReps.map(String.init) ?? "")
     }
@@ -81,9 +86,14 @@ struct ReviewSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.canvas)
-            .navigationTitle("核对次数")
+            .navigationTitle(lastSet ? "核对最后一组" : "核对次数")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let endWorkout {
+                    ToolbarItem(placement: .primaryAction) {
+                        endWorkout.disabled(saving)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { discarding = true }.disabled(saving)
                         .confirmationDialog("放弃这一组？", isPresented: $discarding, titleVisibility: .visible) {

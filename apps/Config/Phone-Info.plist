@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>连接同一局域网的 Lymma 测试服务，核对你确认的模拟训练样本。</string>
+    <string>访问所在网络的 Lymma 服务，使用墨驰在线回答和社区功能。</string>
     <key>NSCameraUsageDescription</key>
-    <string>点“开始训练”后，前置相机会在本机识别动作并计次，训练画面不会上传。相机也可用于拍摄头像、餐食、帖子和聊天照片。</string>
+    <string>点选或通过对话发出“开始训练”后，前置相机会在本机识别动作并计次，训练画面不会上传。相机也可用于拍摄头像、餐食、帖子和聊天照片。</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>点按“保存头像”时，将当前头像添加到你的照片图库。</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>主动按住说话时，墨驰通过麦克风听取你的问题。松开即停止，不保存录音。</string>
+    <string>点按或按住麦克风时，墨驰会听取你的话。再点一次或松开后自动发送转写，不保存录音。</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>在本机将你对墨驰说的话转为文字，用于对话。不会上传录音。</string>
+    <string>在本机将你对墨驰说的话转为文字，用于对话或启动训练、跑步。不会上传录音。</string>
 </dict>
 </plist>

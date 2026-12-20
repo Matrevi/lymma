@@ -3,11 +3,26 @@ import TrainingCore
 
 /// 手机确认的组和手表整场数据各有唯一来源。手表的自动候选不计入确认次数。
 struct FitnessReport {
-    struct Movement: Identifiable {
+    struct Movement: Identifiable, Sendable {
         let id: String
         let sets: [SavedSet]
-        var title: String { definition?.displayName ?? Exercise.recordTitle(for: id) }
+        var title: String {
+            definition?.displayName ?? FreeExerciseCatalog.record(forUpstreamID: id)?.displayName ?? Exercise.recordTitle(for: id)
+        }
         var definition: ExerciseDefinition? { ExerciseCatalog.definition(for: id) }
+        var zone: AvatarMuscleZone? { Self.primaryZone(for: id) }
+
+        static func canonicalID(_ id: String) -> String {
+            ExerciseCatalog.frontendJournalID(for: id) ?? FreeExerciseCatalog.canonicalJournalID(for: id)?.id ?? id
+        }
+
+        static func primaryZone(for rawID: String) -> AvatarMuscleZone? {
+            let id = canonicalID(rawID)
+            if let definition = ExerciseCatalog.definition(for: id) {
+                return definition.metricKind == .reps ? definition.primaryZone : nil
+            }
+            return FreeExerciseCatalog.primaryZone(for: id)
+        }
         var demo: Exercise? { Exercise.allCases.first { $0.cameraExerciseID == id } }
         var reviews: [CameraSetReview] { sets.compactMap(\.draft.cameraReview) }
         var reps: Int { sets.reduce(0) { $0 + $1.confirmedReps } }
@@ -17,7 +32,8 @@ struct FitnessReport {
         let id: AvatarMuscleZone
         let movements: [Movement]
         var count: Int { movements.reduce(0) { $0 + $1.sets.count } }
-        var title: String {
+        var title: String { Self.title(for: id) }
+        static func title(for id: AvatarMuscleZone) -> String {
             switch id {
             case .legs: "腿部"
             case .arms: "手臂"
@@ -32,15 +48,58 @@ struct FitnessReport {
     let date: Date
     let sets: [SavedSet]
     let watches: [WatchStoredSessionSummary]
+    private let representedWatchIDs: Set<UUID>
+    private let weeklyProgress: MuscleProgress?
+    var muscleProgress: MuscleProgress {
+        weeklyProgress ?? MuscleProgress(confirmed: sets, day: date, now: date, allowReference: false)
+    }
+
+    init(date: Date, sets: [SavedSet], watches: [WatchStoredSessionSummary], representedWatchIDs: Set<UUID>? = nil,
+         muscleProgress: MuscleProgress? = nil) {
+        self.date = date
+        self.sets = sets
+        self.watches = watches
+        weeklyProgress = muscleProgress
+        self.representedWatchIDs = representedWatchIDs ?? Self.representedSessions(sets: sets, watches: watches)
+    }
+
+    /// 只影响自动计数的展示。旧相机组没有场次 ID，恰在交界时只覆盖刚结束的一场。
+    static func representedSessions(sets: [SavedSet], watches: [WatchStoredSessionSummary]) -> Set<UUID> {
+        guard !sets.isEmpty, !watches.isEmpty else { return [] }
+        let motions = watches.filter { automaticReps($0) > 0 }.sorted { lhs, rhs in
+            if lhs.meta.endDate != rhs.meta.endDate { return lhs.meta.endDate < rhs.meta.endDate }
+            if lhs.meta.startDate != rhs.meta.startDate { return lhs.meta.startDate > rhs.meta.startDate }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        var ids = Set<UUID>()
+        for set in sets {
+            if let linked = set.draft.sessionID {
+                ids.insert(linked)
+            } else {
+                let time = set.draft.finishedAt
+                if let matching = motions.first(where: { $0.meta.startDate <= time && time <= $0.meta.endDate }) {
+                    ids.insert(matching.id)
+                }
+            }
+        }
+        return ids
+    }
+
     var hasTraining: Bool { !sets.isEmpty || !watches.isEmpty }
+    var hasRoute: Bool { watches.contains { $0.meta.resolvedKind == .route } }
     var runningOnly: Bool { sets.isEmpty && !watches.isEmpty && watches.allSatisfy { $0.meta.resolvedKind == .route } }
     var reps: Int { sets.reduce(0) { $0 + $1.confirmedReps } }
-    var movements: [Movement] {
+    var movements: [Movement] { Self.movements(in: sets) }
+    static func movements(in sets: [SavedSet]) -> [Movement] {
         let groups = Dictionary(grouping: sets) { record in
-            let id = record.draft.exerciseID
-            return FreeExerciseCatalog.canonicalJournalID(for: id)?.id ?? id
+            Movement.canonicalID(record.draft.exerciseID)
         }
-        return groups.map { Movement(id: $0.key, sets: $0.value) }.sorted {
+        return groups.map { pair in
+            Movement(id: pair.key, sets: pair.value.sorted {
+                let lhs = $0.draft, rhs = $1.draft
+                return lhs.finishedAt == rhs.finishedAt ? lhs.setID.uuidString < rhs.setID.uuidString : lhs.finishedAt < rhs.finishedAt
+            })
+        }.sorted {
             let a = $0.sets.last?.draft.finishedAt ?? .distantPast
             let b = $1.sets.last?.draft.finishedAt ?? .distantPast
             return a == b ? $0.id < $1.id : a > b
@@ -49,7 +108,7 @@ struct FitnessReport {
     var regions: [Region] {
         let all = movements
         return AvatarMuscleZone.allCases.compactMap { zone -> Region? in
-            let matches = all.filter { FreeExerciseCatalog.primaryZone(for: $0.id) == zone }
+            let matches = all.filter { $0.zone == zone }
             return matches.isEmpty ? nil : Region(id: zone, movements: matches)
         }.sorted { $0.count > $1.count }
     }
@@ -75,19 +134,50 @@ struct FitnessReport {
 
     var watchEnergy: Int? { sum { $0.meta.activeEnergyKcal }.flatMap { Int(exactly: $0.rounded()) } }
     /// 有效时长优先（扣除暂停），旧记录用开始到结束的跨度。
-    var duration: TimeInterval? { sum { $0.meta.trainingDuration } }
+    var duration: TimeInterval? {
+        if let total = sum({ $0.meta.trainingDuration }) { return total }
+        return watches.contains { $0.meta.activeDuration == 0 } ? 0 : nil
+    }
+    var includesLegacyDuration: Bool {
+        watches.contains { watch in
+            guard let active = watch.meta.activeDuration else { return true }
+            return !active.isFinite || active < 0
+        }
+    }
     /// 健身时手腕动作会被计步器误判，只统计跑步 / 步行场次。
     var steps: Int? { sum { $0.meta.resolvedKind == .route ? Double($0.meta.steps) : 0 }.flatMap { Int(exactly: $0) } }
     var meters: Double? { sum { $0.meta.resolvedKind == .route ? $0.preferredDistance : 0 } }
 
-    /// 手表健身场次的自动计数，未经本人确认，只在没有确认组时展示，不进入汇总、奖励或训练部位。
+    var distanceReading: (value: String, unit: String)? {
+        guard let meters else { return nil }
+        if meters < 1 { return ("<1", "米") }
+        if meters < 1_000 { return (meters.formatted(.number.precision(.fractionLength(0))), "米") }
+        return ((meters / 1_000).formatted(.number.precision(.fractionLength(2))), "公里")
+    }
+
+    private static func automaticReps(_ watch: WatchStoredSessionSummary) -> Int {
+        guard watch.meta.resolvedKind == .motion else { return 0 }
+        return watch.meta.liveRepCount > 0 ? watch.meta.liveRepCount : max(0, watch.totalReps)
+    }
+
+    /// 只展示尚未被手机确认组覆盖的场次，不进入正式汇总、奖励或训练部位。
     var watchCount: (sets: Int?, reps: Int)? {
-        let motions = watches.filter { $0.meta.resolvedKind == .motion }
-        let reps = motions.reduce(0) { $0 + max(0, $1.meta.liveRepCount > 0 ? $1.meta.liveRepCount : $1.totalReps) }
+        var reps = 0
+        var sets: Int? = 0
+        for watch in watches where !representedWatchIDs.contains(watch.id) {
+            let count = Self.automaticReps(watch)
+            guard count > 0 else { continue }
+            reps += count
+            let groups = watch.meta.setCount ?? watch.totalSets
+            sets = groups > 0 ? sets.map { $0 + groups } : nil
+        }
         guard reps > 0 else { return nil }
-        let setCounts = motions.map { $0.meta.setCount ?? ($0.totalSets > 0 ? $0.totalSets : nil) }
-        let sets = setCounts.allSatisfy { $0 != nil } ? setCounts.reduce(0) { $0 + max(0, $1 ?? 0) } : nil
-        return (sets.flatMap { $0 > 0 ? $0 : nil }, reps)
+        return (sets, reps)
+    }
+
+    var watchEstimate: String? {
+        guard let count = watchCount else { return nil }
+        return "\(count.sets.map(String.init) ?? "—")组 · \(count.reps)次"
     }
 
     var heartRate: Int? {
@@ -95,9 +185,10 @@ struct FitnessReport {
         var seconds = 0.0
         for watch in watches {
             let meta = watch.meta
-            guard let rate = meta.averageHeartRate, rate.isFinite, rate > 0, meta.duration > 0 else { continue }
-            beats += rate * meta.duration
-            seconds += meta.duration
+            let active = meta.trainingDuration
+            guard let rate = meta.averageHeartRate, rate.isFinite, rate > 0, active > 0 else { continue }
+            beats += rate * active
+            seconds += active
         }
         return seconds > 0 ? Int(exactly: (beats / seconds).rounded()) : nil
     }

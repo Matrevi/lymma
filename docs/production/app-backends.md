@@ -1,5 +1,7 @@
 # Lymma 后端全量检查表
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](mac-lan.md)。
+
 团队使用不同网络时请看[私有联测与个人发布配置](network-qa.md)。统一发布现覆盖五个应用和手机资料。下文的受控 Mac 联测仅适用于原网关方案。
 
 [执行规格](../specs/atomhouse-app-audit.md) · [现有测试网关](native-training-gateway.md) · [生产条件](services.md)

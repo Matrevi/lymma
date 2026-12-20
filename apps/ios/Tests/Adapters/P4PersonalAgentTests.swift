@@ -9,10 +9,12 @@ private actor StubAgentRemoteTransport: AgentRemoteTransport {
     var decidedCardIDs: [UUID] = []
     var remoteReply = "云端墨驰建议先做 3 组划船平衡背部。"
     var remoteCards: [AgentDecisionCard] = []
+    var trace: AgentToolTrace?
 
     func setDelay(_ ns: UInt64) { delayNanoseconds = ns }
     func setOffline(_ offline: Bool) { failOffline = offline }
     func setRemoteCards(_ cards: [AgentDecisionCard]) { remoteCards = cards }
+    func setTrace(_ value: AgentToolTrace?) { trace = value }
 
     func sendTurn(
         sessionID: String?,
@@ -34,7 +36,8 @@ private actor StubAgentRemoteTransport: AgentRemoteTransport {
             sessionID: sessionID ?? "sess_stub_1",
             reply: remoteReply,
             sourceMode: .cloudPersonalized,
-            cards: remoteCards
+            cards: remoteCards,
+            toolTrace: trace
         )
     }
 
@@ -145,6 +148,237 @@ struct P4PersonalAgentTests {
         #expect(!jsonText.contains("heartRate"))
         #expect(!jsonText.contains("bodyFat"))
         #expect(!jsonText.contains("hkWorkoutUUID"))
+    }
+
+    @Test func testMuscleLoadProjectionKeepsReferenceOutOfHistory() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = Date(timeIntervalSince1970: 1_797_739_200)
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let folder = dir.appending(path: "Journal")
+        let journal = LocalJournal(folder: folder, now: { now })
+        let plans = LocalPlanStore(folder: dir.appending(path: "Plans"))
+        let projector = AgentContextProjector(journal: journal, planStore: plans,
+                                              nutritionStore: LocalNutritionStore(folder: dir.appending(path: "Nutrition")),
+                                              now: { now })
+        let empty = try await projector.project(timeZone: zone)
+        #expect(empty.muscleLoadSource == "reference")
+        #expect(empty.muscleLoadLevels == ["mat_chest": "red", "mat_shoulders": "orange", "mat_back": "yellow",
+                                           "mat_legs": "red", "mat_abs": "green", "mat_arms": "yellow"])
+        #expect(empty.muscleLoadSets == ["mat_chest": 9, "mat_shoulders": 6, "mat_back": 4,
+                                         "mat_legs": 10, "mat_abs": 2, "mat_arms": 5])
+        #expect(empty.recent7dMuscleSets.isEmpty && empty.recent30dMuscleSets.isEmpty)
+        #expect(empty.activeTrainingDaysLast7 == 0 && empty.highLoadZones48h.isEmpty)
+        let wire = try JSONEncoder().encode(empty)
+        let object = try JSONSerialization.jsonObject(with: wire)
+        var oldWire = try #require(object as? [String: Any])
+        #expect(oldWire["muscleLoadSets"] as? [String: Int] == empty.muscleLoadSets)
+        #expect(oldWire["importedMovements"] == nil)
+        oldWire.removeValue(forKey: "muscleLoadSets")
+        let legacy = try JSONDecoder().decode(DesensitizedAgentContext.self, from: JSONSerialization.data(withJSONObject: oldWire))
+        #expect(legacy.muscleLoadSets == nil && legacy.muscleLoadLevels == empty.muscleLoadLevels)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "journal.json").path))
+        let range = DateInterval(start: .distantPast, end: .distantFuture)
+        #expect(try await journal.sets(in: range).isEmpty)
+
+        _ = try await plans.saveCalendarPlans([.restDay(localDate: empty.localDate)])
+        let rest = try await projector.project(timeZone: zone)
+        #expect(rest.muscleLoadLevels == nil && rest.muscleLoadSource == nil && rest.muscleLoadSets == nil)
+        let oldJSON = try JSONEncoder().encode(rest)
+        #expect(!String(decoding: oldJSON, as: UTF8.self).contains("muscleLoad"))
+        #expect(try JSONDecoder().decode(DesensitizedAgentContext.self, from: oldJSON) == rest)
+        for i in 0..<3 {
+            let draft = SetDraft(setID: UUID(), sessionID: nil, exerciseID: "Crunches", exerciseVersion: 1,
+                                 finishedAt: now.addingTimeInterval(-Double(i + 1) * 86_400), detectedReps: 8)
+            _ = try await journal.confirm(draft, reps: 8, expectedRevision: 0)
+        }
+        let recorded = try await projector.project(timeZone: zone)
+        #expect(recorded.muscleLoadSource == "recorded")
+        #expect(recorded.muscleLoadLevels?["mat_abs"] == "yellow" && recorded.muscleLoadLevels?["mat_chest"] == "green")
+        #expect(recorded.muscleLoadSets == ["mat_chest": 0, "mat_shoulders": 0, "mat_back": 0,
+                                            "mat_legs": 0, "mat_abs": 3, "mat_arms": 0])
+        #expect(recorded.recent7dMuscleSets == ["mat_abs": 3])
+        let encoded = String(decoding: try JSONEncoder().encode(recorded), as: UTF8.self)
+        let confirmed = try await journal.sets(in: range)
+        #expect(confirmed.allSatisfy { !encoded.contains($0.draft.setID.uuidString) })
+        let latest = try #require(confirmed.first)
+        try await journal.delete(setID: latest.draft.setID, expectedRevision: latest.revision)
+        let corrected = try await projector.project(timeZone: zone)
+        #expect(corrected.muscleLoadLevels?["mat_abs"] == "green" && corrected.recent7dMuscleSets == ["mat_abs": 2])
+        #expect(corrected.muscleLoadSets?["mat_abs"] == 2 && corrected.muscleLoadSets?["mat_legs"] == 0)
+        try Data("!".utf8).write(to: folder.appending(path: "journal.json"))
+        let unavailable = try await projector.project(timeZone: zone)
+        #expect(unavailable.muscleLoadSource == nil && unavailable.muscleLoadLevels == nil && unavailable.muscleLoadSets == nil)
+    }
+
+    @Test func importedFatLossTrendUsesRecentFortnightWithoutChangingActivity() throws {
+        let calendar = SportDates.calendar
+        let date = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 8)))
+        let key = SportDates.key(date)
+        let trend = FatLossTrend.imported(endingAt: key)
+        let curve = trend.bodyMetrics
+        #expect(curve.map(\.localDate) == TrainingAnalyticsEngine.windowDateKeys(endingAt: key, count: 28))
+        #expect(curve.first?.weightKg == 70.8 && curve.last?.weightKg == 69.1)
+        #expect(curve.first?.bodyFatPercent == 22.8 && curve.last?.bodyFatPercent == 22.0)
+        #expect(curve.suffix(14).compactMap(\.weightKg).allSatisfy { (69.0...69.2).contains($0) })
+        #expect(trend.assessment.status == .suspectedPlateau && trend.assessment.calorieBand == .nearMaintenance)
+        #expect(trend.assessment.activeTrainingDaysLast14 == 6)
+        #expect(trend.assessment.trackedBodyDaysLast28 == 14)
+        let full = TrainingInsightEngine.evaluatePlateau(todayLocalDate: key, bodyMetrics: curve,
+            activeTrainingDaysLast14: 6, recentDailyIntakeKcal: [], dailyCalorieGoal: nil)
+        #expect(full.status == .progressing)
+        for range in [7, 30, 90] {
+            let snapshot = try TrainingAnalyticsEngine.buildTrends(todayLocalDate: key, windowDays: range,
+                                                                    sets: [], durations: [], bodyMetrics: [])
+            let history = SportHistory(today: date, records: [], fixtures: false, liveSnapshot: snapshot, fatLossTrend: trend)
+            #expect(history.points(.weight, days: range).compactMap(\.value) == curve.suffix(range).compactMap(\.weightKg))
+            #expect(history.points(.fat, days: range).compactMap(\.value) == curve.suffix(range).compactMap(\.bodyFatPercent))
+            #expect(history.hasNoTraining(days: range))
+        }
+        let measured = try TrainingAnalyticsEngine.buildTrends(todayLocalDate: key, windowDays: 30, sets: [],
+            durations: [], bodyMetrics: [.init(localDate: key, weightKg: 66.5)])
+        let history = SportHistory(today: date, records: [], fixtures: false, liveSnapshot: measured, fatLossTrend: trend)
+        for range in [7, 30, 90] {
+            let weights = history.points(.weight, days: range).compactMap(\.value)
+            #expect(weights.count == min(range, 28) && weights.last == 66.5)
+            #expect(history.points(.fat, days: range).compactMap(\.value).count == min(range, 28))
+        }
+    }
+
+    @Test func fatLossTrendAndProjectionSwitchToMeasuredDataWithoutFillingGaps() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let date = try #require(SportDates.calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 8)))
+        let key = SportDates.key(date)
+        let metricsFolder = dir.appending(path: "Body")
+        let store = LocalBodyMetricsStore(folder: metricsFolder, now: { date })
+        let mealsFolder = dir.appending(path: "Meals")
+        let nutrition = LocalNutritionStore(folder: mealsFolder)
+        let before = try await nutrition.optionalDailySummary(for: key)
+        let projector = AgentContextProjector(journal: LocalJournal(folder: dir.appending(path: "Journal")),
+            planStore: LocalPlanStore(folder: dir.appending(path: "Plans")), nutritionStore: nutrition,
+            bodyMetricsStore: store, now: { date })
+        let original = try await projector.project()
+        #expect(original.plateauStatus == "suspected_plateau" && original.calorieBalanceBand == "near_maintenance")
+        #expect(original.activeTrainingDaysLast7 == 0)
+        #expect(original.trackedBodyDaysLast28 == 28 && original.activeTrainingDaysLast14 == 6)
+        #expect(original.trackedIntakeDaysLast7 == 7)
+        let payload = String(decoding: try JSONEncoder().encode(original), as: UTF8.self)
+        #expect(!["69.1", "70.8", "22.8", "bodyMetrics", "weightKg", "bodyFatPercent", "2000"].contains { payload.contains($0) })
+        #expect(try await store.allRecords().isEmpty)
+        let daily = try await nutrition.optionalDailySummary(for: key)
+        #expect(daily == before && daily.confirmedMealCount == 0)
+        #expect(!FileManager.default.fileExists(atPath: mealsFolder.appending(path: "nutrition.json").path))
+        _ = try await store.saveActiveEnergyKcal(0, for: key)
+        let energyOnly = try await projector.project()
+        #expect(energyOnly.plateauStatus == "suspected_plateau")
+        _ = try await store.saveBodyFatPercent(23.6, for: key)
+        let sparse = await FatLossTrend.load(endingAt: key, bodyMetricsStore: store, nutritionStore: nutrition,
+                                              activeTrainingDaysLast14: 0)
+        #expect(sparse?.isImported == false && sparse?.bodyMetrics.count == 28)
+        #expect(sparse?.bodyMetrics.first?.weightKg == 70.8 && sparse?.bodyMetrics.last?.bodyFatPercent == 23.6)
+        #expect(sparse?.bodyMetrics.first?.bodyFatPercent == 24.4)
+        let single = try await projector.project()
+        #expect(single.plateauStatus == "suspected_plateau" && single.calorieBalanceBand == "near_maintenance")
+        for (index, day) in TrainingAnalyticsEngine.windowDateKeys(endingAt: key, count: 14).enumerated() {
+            _ = try await store.saveWeight(72.0 - 0.1 * Double(index), for: day)
+        }
+        let dropping = try await projector.project()
+        #expect(dropping.plateauStatus == "progressing")
+        let other = LocalBodyMetricsStore(folder: dir.appending(path: "Other"))
+        let isolated = await FatLossTrend.load(endingAt: key, bodyMetricsStore: other, nutritionStore: nutrition,
+                                                activeTrainingDaysLast14: 0)
+        #expect(isolated?.isImported == true && isolated?.assessment.status == .suspectedPlateau)
+        try Data("!".utf8).write(to: metricsFolder.appending(path: "body_metrics.json"))
+        let unavailable = try await projector.project()
+        #expect(unavailable.plateauStatus == "insufficient_data" && unavailable.trackedBodyDaysLast28 == nil)
+    }
+
+    @Test func bodyFatSingleDayAndHealthReadingsPreserveEveryMeasuredField() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let calendar = SportDates.calendar
+        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+        let today = "2026-12-20"
+        let store = LocalBodyMetricsStore(folder: dir.appending(path: "Metrics"))
+        let nutrition = LocalNutritionStore(folder: dir.appending(path: "Nutrition"))
+        _ = try await store.saveBodyFatPercent(15.9, for: today)
+        let sample = await FatLossTrend.load(endingAt: today, bodyMetricsStore: store,
+                                             nutritionStore: nutrition, activeTrainingDaysLast14: 0)
+        let single = try #require(sample)
+        #expect(single.bodyMetrics.last?.bodyFatPercent == 15.9)
+        #expect(single.bodyMetrics.first?.bodyFatPercent == 16.7)
+        let lastWeek = single.bodyMetrics.suffix(7).compactMap(\.bodyFatPercent)
+        #expect(lastWeek.count == 7 && lastWeek.allSatisfy { (15.8...16.0).contains($0) })
+        #expect(single.bodyMetrics.compactMap(\.weightKg).count == 28)
+        let interval = try #require(calendar.dateInterval(of: .month, for: date))
+        let rows = [ExtendedHealthDaySample(localDate: today, weightKg: 65.3, bodyFatPercent: 21.2),
+                    ExtendedHealthDaySample(localDate: "2026-12-17", weightKg: 65.1, bodyFatPercent: 16.2),
+                    ExtendedHealthDaySample(localDate: "2026-12-21", bodyFatPercent: 21.0)]
+        await store.refreshBodyMeasurements(rows, in: interval, timeZone: calendar.timeZone)
+        _ = try await store.saveWeight(65.8, for: "2026-12-17")
+        _ = try await store.saveWeight(68.0, for: "2026-11-01")
+        let before = try await store.allRecords()
+        let loaded = await FatLossTrend.load(endingAt: today, bodyMetricsStore: store,
+                                             nutritionStore: nutrition, activeTrainingDaysLast14: 0)
+        let merged = try #require(loaded)
+        #expect(merged.bodyMetrics.count == 29 && Set(merged.bodyMetrics.map(\.localDate)).count == 29)
+        #expect(merged.bodyMetrics.last?.weightKg == 65.3 && merged.bodyMetrics.last?.bodyFatPercent == 15.9)
+        let earlier = try #require(merged.bodyMetrics.first { $0.localDate == "2026-12-17" })
+        #expect(earlier.weightKg == 65.8 && earlier.bodyFatPercent == 16.2)
+        let history = SportHistory(today: date, records: [], fixtures: false, fatLossTrend: merged)
+        #expect(history.points(.weight, days: 90).compactMap(\.value).first == 68.0)
+        for range in [7, 30, 90] {
+            let points = history.points(.fat, days: range).filter { $0.value != nil }
+            let days = merged.bodyMetrics.suffix(min(range, 28))
+            #expect(points.map { SportDates.key($0.date) } == days.map(\.localDate))
+            #expect(points.compactMap(\.value) == days.compactMap(\.bodyFatPercent))
+        }
+        #expect(try await store.allRecords() == before)
+        let readings = await store.availableBodyMeasurements(timeZone: calendar.timeZone)
+        await store.refreshBodyMeasurements(Array(rows.reversed()), in: interval, timeZone: calendar.timeZone)
+        let repeated = await store.availableBodyMeasurements(timeZone: calendar.timeZone)
+        #expect(repeated == readings)
+        let changed = [ExtendedHealthDaySample(localDate: today, weightKg: 65.9, bodyFatPercent: 17.0)]
+        await store.refreshBodyMeasurements(changed, in: interval, timeZone: calendar.timeZone)
+        let corrected = await FatLossTrend.load(endingAt: today, bodyMetricsStore: store, nutritionStore: nutrition,
+                                                 activeTrainingDaysLast14: 0)
+        #expect(corrected?.bodyMetrics.last?.weightKg == 65.9 && corrected?.bodyMetrics.last?.bodyFatPercent == 15.9)
+        await store.refreshBodyMeasurements(nil, in: interval, timeZone: calendar.timeZone)
+        let cleared = await store.availableBodyMeasurements(timeZone: calendar.timeZone)
+        #expect(cleared.isEmpty)
+    }
+
+    @Test func plateauToolTraceSurvivesTurnWithoutValidatingACard() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transport = StubAgentRemoteTransport()
+        let trace = AgentToolTrace(name: "analyze_fat_loss_plateau", callId: "synthetic-tool",
+            invokedBy: "server", plateauStatus: "suspected_plateau", calorieBalanceBand: "near_maintenance",
+            recommendation: "review_portions", trackedBodyDaysLast28: 28, activeTrainingDaysLast14: 6,
+            trackedIntakeDaysLast7: 7)
+        let agent = CloudAgentAdapter(accountKey: "isolated", journal: LocalJournal(folder: dir.appending(path: "Journal")),
+            planStore: LocalPlanStore(folder: dir.appending(path: "Plans")),
+            nutritionStore: LocalNutritionStore(folder: dir.appending(path: "Nutrition")),
+            store: LocalAgentStore(folder: dir, accountKey: "isolated"), transport: transport)
+        for prompt in ["帮我分析最近的减脂趋势，有没有进入平台期？", "你好"] {
+            let expected = prompt == "你好" ? nil : trace
+            await transport.setTrace(expected)
+            var answer: AgentSessionMessage?
+            var phases = [String]()
+            let stream = await agent.sendTurn(scene: .general, prompt: prompt)
+            for await event in stream {
+                if case .phase(let code) = event { phases.append(code) }
+                if case .completed(_, let message) = event { answer = message }
+            }
+            let completed = try #require(answer)
+            #expect(completed.toolTrace == expected && completed.cardIDs.isEmpty)
+            #expect(!phases.contains("validating_card"))
+            let history = try await agent.conversationHistory()
+            #expect(history.last?.toolTrace == expected)
+            let data = try JSONEncoder().encode(completed)
+            #expect(try JSONDecoder().decode(AgentSessionMessage.self, from: data).toolTrace == expected)
+        }
     }
 
     @Test("LocalAgentStore 支持消息幂等、未读计数与清空对话不关闭每日留言")
@@ -411,6 +645,9 @@ struct P4PersonalAgentTests {
             ]
         )
         let outcome = try await executor.apply(validCard)
+        await #expect(throws: TrainingFailure.staleRevision) {
+            _ = try await planStore.saveCalendarPlans(validCard.calendarPlans, expectedRevision: initialBook.revision)
+        }
         if case .appliedCalendarSchedule(let updatedBook) = outcome {
             #expect(updatedBook.revision == initialBook.revision + 1)
             #expect(updatedBook.plans["2026-12-20"]?.title == "背臂平衡训练")
@@ -434,6 +671,41 @@ struct P4PersonalAgentTests {
             _ = try await executor.apply(staleCard)
         }
         #expect(try await agentStore.pendingFeedbackItems().contains(where: { $0.decision == .conflictDropped }))
+    }
+
+    @Test @MainActor func scheduleOnlyWhenRequested() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let adapter = CloudAgentAdapter(
+            accountKey: "qa-intent",
+            journal: LocalJournal(folder: dir.appending(path: "Journal")),
+            planStore: LocalPlanStore(folder: dir.appending(path: "Plans")),
+            nutritionStore: LocalNutritionStore(folder: dir.appending(path: "Nutrition")),
+            store: LocalAgentStore(folder: dir.appending(path: "Agent"), accountKey: "qa-intent"),
+            transport: OfflineAgentTransport()
+        )
+        let chat = MochiConversation(folder: dir, agent: adapter)
+        func ask(_ question: String) async throws {
+            chat.send(question)
+            for _ in 0..<200 {
+                if !chat.busy { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(!chat.busy)
+        }
+        for question in ["周一练胸、周三练背合理吗？", "不要排表，只想知道日历在哪", "我的下周计划是什么？",
+                         "请问本周的训练安排是什么？", "帮我安排下周的会议"] {
+            try await ask(question)
+            #expect(chat.pendingCards.isEmpty)
+        }
+        try await ask("帮我把周一练胸排进日历")
+        let original = try #require(chat.messages.last)
+        try await ask("怎么查看日历？")
+        let followUp = try #require(chat.messages.last)
+        #expect(chat.pendingCards.count == 1)
+        #expect(chat.cards(for: original).map(\.kind) == [.calendarPlan])
+        #expect(chat.cards(for: followUp).isEmpty)
+        #expect(chat.unlinkedCards.isEmpty)
     }
 
     @Test("CloudAgentAdapter 离线兜底可一键生成 7 天日历草案并写入 LocalPlanStore")
@@ -588,6 +860,14 @@ struct P4PersonalAgentTests {
             return
         }
         #expect(scheduled.count == 3)
+        await #expect(throws: TrainingFailure.staleRevision) {
+            _ = try await executor.apply(safeCard)
+        }
+        let reopened = LocalNutritionStore(folder: dir.appending(path: "Nutrition"))
+        await #expect(throws: TrainingFailure.staleRevision) {
+            _ = try await reopened.scheduleAgentMeals(safeCard.mealPlans, cardID: safeCard.id)
+        }
+        #expect(try await reopened.plannedMeals().count == 3)
 
         let agent = CloudAgentAdapter(
             accountKey: "acct-meal",
@@ -669,7 +949,7 @@ struct P4PersonalAgentTests {
 
         // 1. 按星期几对应肌群生成日历草案（2026-12-20 为周日 -> 21/28 周一胸、23/30 周三背、25/01 周五腿）
         var proposed: [AgentDecisionCard] = []
-        let stream = await agent.sendTurn(scene: .planCoach, prompt: "我周一练胸，周三练背，周五练腿")
+        let stream = await agent.sendTurn(scene: .planCoach, prompt: "我周一练胸，周三练背，周五练腿，帮我排进日历")
         for await event in stream {
             if case .cardProposed(let card) = event { proposed.append(card) }
         }
@@ -686,14 +966,16 @@ struct P4PersonalAgentTests {
             AgentMealSwapDraft(localDate: "2026-12-20", slot: .lunch, recipeID: "lu_01_chicken_rice_broccoli", servings: 1.0),
             AgentMealSwapDraft(localDate: "2026-12-20", slot: .dinner, recipeID: "dn_03_steamed_chicken_yam_bokchoy", servings: 1.0)
         ])
-        #expect(diary.aiDailyMealRecommendations.map(\.slot) == [.breakfast, .lunch, .dinner])
-        #expect((diary.aiMealsTotalNutrients.kcal ?? 0) > 1200)
-        #expect((diary.aiMealsTotalNutrients.protein ?? 0) > 100)
+        let mealDay = try #require(SportDates.calendar.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+        let meals = diary.dailyMealRecommendations(on: mealDay)
+        #expect(meals.map(\.slot) == [.breakfast, .lunch, .dinner])
+        let total = Nutrients.sum(meals.map { $0.dish.base.scaled(by: Double($0.servings)) })
+        #expect((total.kcal ?? 0) > 1200)
+        #expect((total.protein ?? 0) > 100)
 
-        // 3. 健康页趋势模块减脂平台期曲线（28 天含下降、14 天平台横盘、破局预期三阶段）
-        let curve = PlateauCurveBuilder.referenceCurve()
-        #expect(curve.count == 28)
-        #expect(curve.filter { $0.phase == .plateau }.count == 14)
-        #expect(curve.first!.weightKg > curve.last!.weightKg)
+        // 3. 趋势图与智能分析使用同一条已结束于当前日期的曲线。
+        let trend = FatLossTrend.imported(endingAt: "2026-12-20")
+        #expect(trend.bodyMetrics.count == 28 && trend.bodyMetrics.last?.localDate == "2026-12-20")
+        #expect(trend.assessment.status == .suspectedPlateau)
     }
 }

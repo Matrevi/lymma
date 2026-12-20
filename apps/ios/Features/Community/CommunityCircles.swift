@@ -39,28 +39,44 @@ struct CircleDirectory: View {
     var body: some View {
         let visible = TrainingCircle.browsable.filter { !joinedOnly || session.joinedCircles.contains($0) }
         ScrollView {
-            if visible.isEmpty {
-                ContentUnavailableView {
-                    Label("还没有加入圈子", systemImage: "person.2")
-                } actions: {
-                    Button("查看全部圈子") { joinedOnly = false }
-                }
-                .padding(.top, 56)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading("运动圈")
+            VStack(alignment: .leading, spacing: 10) {
+                heading
+                if visible.isEmpty {
+                    ContentUnavailableView {
+                        Label("还没有加入圈子", systemImage: "person.2")
+                    } actions: {
+                        Button("查看全部圈子") { joinedOnly = false }.frame(minHeight: 44)
+                    }
+                } else {
                     rows(visible)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 16)
             }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 16)
         }
         .id(joinedOnly)
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.title3.bold()).foregroundStyle(.primary)
-            .padding(.leading, 4).accessibilityAddTraits(.isHeader)
+    func toggleJoinedFilter() { joinedOnly.toggle() }
+
+    private var heading: some View {
+        HStack(spacing: 8) {
+            Text("运动圈").font(.title3.bold()).foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button(action: toggleJoinedFilter) {
+                HStack(spacing: 5) {
+                    Image(systemName: joinedOnly ? "checkmark.circle.fill" : "person.2")
+                    if !size.isAccessibilitySize { Text("只看已加入") }
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("joinedOnly")
+            .accessibilityLabel("只看已加入的圈子")
+            .accessibilityAddTraits(joinedOnly ? .isSelected : [])
+        }
+        .padding(.horizontal, 4)
     }
 
     private func link(_ circle: TrainingCircle, @ViewBuilder label: () -> some View) -> some View {

@@ -6,6 +6,8 @@ struct SportTrends: View {
     let today: Date
     let records: [SavedSet]?
     let compact: Bool
+    var sharedTrend: FatLossTrend?
+    var onMeasurement: (() -> Void)?
     @Environment(FrontendSession.self) private var session
     @Environment(\.phoneRuntime) private var runtime
     @Environment(\.dynamicTypeSize) private var size
@@ -16,7 +18,7 @@ struct SportTrends: View {
     @State private var detail: SportMetric?
     @State private var sources = false
     @State private var liveSnapshot: TrainingTrendsSnapshot?
-    @State private var recentIntakeKcal7d: [Double] = []
+    @State private var standaloneTrend: FatLossTrend?
     @State private var refreshNonce = UUID()
 
     var body: some View {
@@ -24,7 +26,8 @@ struct SportTrends: View {
             today: today,
             records: records,
             fixtures: session.previewContent,
-            liveSnapshot: session.previewContent ? nil : liveSnapshot
+            liveSnapshot: session.previewContent ? nil : liveSnapshot,
+            fatLossTrend: sharedTrend ?? standaloneTrend
         )
         let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         VStack(spacing: compact ? 9 : 12) {
@@ -39,7 +42,7 @@ struct SportTrends: View {
             }
             trainingCard(history)
             musclesCard(history.muscles(days: range), emptyJournal: history.hasNoTraining(days: range))
-            if let plateau = plateauAssessment(history: history) {
+            if let plateau = standaloneTrend?.assessment {
                 plateauCard(plateau)
             }
             Button { sources = true } label: {
@@ -55,25 +58,31 @@ struct SportTrends: View {
                 today: today,
                 days: range,
                 bodyMetricsStore: session.previewContent ? nil : runtime?.bodyMetricsStore,
-                onSaved: { refreshNonce = UUID() }
+                onSaved: {
+                    refreshNonce = UUID()
+                    onMeasurement?()
+                }
             )
         }
         .task(id: "\(range)-\(SportDates.key(today))-\(records?.count ?? -1)-\(refreshNonce.uuidString)") {
             guard !session.previewContent, let runtime else {
                 liveSnapshot = nil
-                recentIntakeKcal7d = []
+                if onMeasurement == nil {
+                    standaloneTrend = session.previewContent ? FatLossTrend.imported(endingAt: SportDates.key(today)) : nil
+                }
                 return
             }
-            liveSnapshot = try? await runtime.analytics.trends(today: today, windowDays: range)
-            let keys7 = TrainingAnalyticsEngine.windowDateKeys(endingAt: SportDates.key(today), count: 7)
-            var intakes: [Double] = []
-            for key in keys7 {
-                if let summary = try? await runtime.nutritionStore.optionalDailySummary(for: key),
-                   let kcal = summary.totalKcal, kcal > 0 {
-                    intakes.append(kcal)
-                }
+            let before = await runtime.bodyMetricsStore.availableBodyMeasurements(timeZone: .current)
+            let snapshot = try? await runtime.analytics.trends(today: today, windowDays: range)
+            let after = await runtime.bodyMetricsStore.availableBodyMeasurements(timeZone: .current)
+            guard !Task.isCancelled else { return }
+            liveSnapshot = snapshot
+            if let onMeasurement {
+                // 仅体征快照变化时刷新上方曲线，重复收到相同数据不触发下一轮读取。
+                if before != after { onMeasurement() }
+            } else {
+                standaloneTrend = await FatLossTrend.load(today: today, runtime: runtime)
             }
-            recentIntakeKcal7d = intakes
         }
         .sheet(isPresented: $sources) {
             NavigationStack {
@@ -174,7 +183,7 @@ struct SportTrends: View {
     }
 
     private func musclesCard(_ muscles: [SportHistory.Muscle], emptyJournal: Bool) -> some View {
-        let peak = Double(muscles.map(\.sets).max() ?? 1)
+        let peak = Double(max(1, muscles.map(\.sets).max() ?? 1))
         let names = muscles.isEmpty ? ["胸", "肩", "背", "核心", "腿", "臂"] : muscles.map(\.name)
         let zoneSets: [AvatarMuscleZone: Int] = Dictionary(
             uniqueKeysWithValues: AvatarMuscleZone.allCases.map { zone in
@@ -187,12 +196,11 @@ struct SportTrends: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text("主练部位").font(.headline)
+                Text("近 \(range) 天主练部位").font(.headline)
                 Spacer()
                 if !weakLabels.isEmpty {
                     Button {
-                        let list = balance.undertrainedZones.prefix(3).map(MuscleZoneSetCount.label(for:)).joined(separator: "、")
-                        session.conversation.askMochi("我近 \(range) 天\(list)练得偏少，帮我分析薄弱肌群并安排补强计划")
+                        session.conversation.askMochi(MochiConversation.weakMusclePrompt)
                     } label: {
                         Label("问墨驰补强", systemImage: "sparkles")
                             .font(.caption.weight(.semibold))
@@ -206,7 +214,7 @@ struct SportTrends: View {
             }
             if !weakLabels.isEmpty {
                 let weakSummary = balance.undertrainedZones.prefix(3).map(MuscleZoneSetCount.label(for:)).joined(separator: "、")
-                Text("薄弱肌群提示：近 \(range) 天「\(weakSummary)」训练刺激偏少，可适当补充拉/推/下肢平衡。")
+                Text("这段时间，\(weakSummary)练得相对少。")
                     .font(.caption)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -242,37 +250,7 @@ struct SportTrends: View {
         }.sportCard()
     }
 
-    private func plateauAssessment(history: SportHistory) -> FatLossPlateauAssessment? {
-        let weightPoints = history.points(.weight, days: 30)
-        let fatPoints = history.points(.fat, days: 30)
-        let hasAnyBodyData = weightPoints.contains { $0.value != nil } || fatPoints.contains { $0.value != nil }
-        guard hasAnyBodyData else { return nil }
 
-        var byDate: [String: (weight: Double?, fat: Double?)] = [:]
-        for pt in weightPoints where pt.value != nil {
-            let key = SportDates.key(pt.date)
-            var cur = byDate[key] ?? (nil, nil)
-            cur.weight = pt.value
-            byDate[key] = cur
-        }
-        for pt in fatPoints where pt.value != nil {
-            let key = SportDates.key(pt.date)
-            var cur = byDate[key] ?? (nil, nil)
-            cur.fat = pt.value
-            byDate[key] = cur
-        }
-        let bodyInputs = byDate.map { key, val in
-            DailyBodyMetricInput(localDate: key, weightKg: val.weight, bodyFatPercent: val.fat)
-        }
-        let trainingDays14 = history.points(.days, days: 30).suffix(14).compactMap(\.value).filter { $0 > 0 }.count
-        return TrainingInsightEngine.evaluatePlateau(
-            todayLocalDate: SportDates.key(today),
-            bodyMetrics: bodyInputs,
-            activeTrainingDaysLast14: trainingDays14,
-            recentDailyIntakeKcal: recentIntakeKcal7d,
-            dailyCalorieGoal: session.food.goal
-        )
-    }
 
     private func plateauCard(_ assessment: FatLossPlateauAssessment) -> some View {
         let badgeColor: Color = switch assessment.status {
@@ -304,9 +282,9 @@ struct SportTrends: View {
                 }
             }
             Button {
-                session.conversation.askMochi("帮我分析一下最近的减脂平台期趋势，并给我定制今天的健康餐和调整建议")
+                session.conversation.askMochi(MochiConversation.plateauPrompt)
             } label: {
-                Label("让墨驰分析破局", systemImage: "sparkles")
+                Label("问墨驰减脂趋势", systemImage: "sparkles")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .actionSurface(in: Capsule(), tint: Palette.sun, interactive: true)
@@ -450,7 +428,7 @@ private struct BodyCurve: View {
     }
 }
 
-private struct BodyTrendDetail: View {
+struct BodyTrendDetail: View {
     let metric: SportMetric
     let history: SportHistory
     let today: Date
@@ -486,7 +464,7 @@ private struct BodyTrendDetail: View {
                     }.padding(.vertical, 10)
                 }
                 if !readings.isEmpty {
-                    Section("测量记录") {
+                    Section("每日明细") {
                         ForEach(readings.reversed()) { point in
                             Button { selected = point.id } label: {
                                 HStack {
@@ -510,7 +488,7 @@ private struct BodyTrendDetail: View {
                 if bodyMetricsStore != nil {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("记录") {
-                            inputText = current?.value.map { metric.formatted($0) } ?? ""
+                            inputText = ""
                             enteringValue = true
                         }
                         .accessibilityIdentifier("recordBodyMetric")
@@ -526,7 +504,7 @@ private struct BodyTrendDetail: View {
                 Button("取消", role: .cancel) {}
                 Button("保存") { saveTodayMetric() }
             } message: {
-                Text("保存到本机隔离体征库，立即更新趋势曲线。")
+                Text("保存后，趋势图会随这次记录更新。")
             }
             .alert("未能保存", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
                 Button("好") { saveError = nil }

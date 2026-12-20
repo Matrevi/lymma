@@ -24,6 +24,7 @@ struct PhoneRoot: View {
     let ready: Bool
     private var watchLink: (any PhoneWatchConnectivity)? { session.previewContent ? nil : content.runtime?.phoneLink }
     @State private var linkSnapshot: PhoneLinkSnapshot = .initial
+    @State private var watchConnection: WatchConnectionState?
     @State private var reviewedSegmentIDs: Set<UUID> = []
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colors
@@ -41,6 +42,7 @@ struct PhoneRoot: View {
     @State private var review: ReviewRequest?
     @State private var loadingDraft = false
     @State private var cameraActive = false
+    private var ending: PhoneWorkoutEnding { session.workoutEnding }
     @State private var watchNotice = ""
     @State private var workoutAlert = false
     @State private var message: String?
@@ -73,9 +75,11 @@ struct PhoneRoot: View {
             }
         }
         .environment(session)
+        .environment(ending)
         .environment(session.communityChat)
         .environment(\.profileBadges, session.profileBadges(live: liveBadges))
         .environment(\.phoneRuntime, session.previewContent ? nil : content.runtime)
+        .environment(\.watchConnection, watchConnection)
         .environment(content.space)
         .environment(account)
         .fullScreenCover(isPresented: $account.presenting) {
@@ -115,10 +119,11 @@ struct PhoneRoot: View {
                 page = .home
             }
         }
-        .sheet(isPresented: $cameraActive) {
+        .sheet(isPresented: $cameraActive, onDismiss: showWorkoutNotice) {
             if let counter = content.cameraCounter {
                 LiveCameraCoachView(counter: counter, speaker: content.runtime?.speaker, journal: journal,
-                                    watchNotice: watchNotice, didSave: didSaveSet, muted: session.preferences.startMuted)
+                                    watchNotice: watchNotice, didSave: didSaveSet,
+                                    ending: ending, bridge: content.runtime?.watchBridge, muted: session.preferences.startMuted)
                     .presentationDetents([.fraction(0.8), .large])
                     .presentationDragIndicator(.visible)
             }
@@ -126,8 +131,17 @@ struct PhoneRoot: View {
         .alert("Apple Watch", isPresented: $workoutAlert) {
             Button("知道了", role: .cancel) {}
         } message: { Text(watchNotice) }
+        .onChange(of: ending.notice) { showWorkoutNotice() }
         .task(id: session.pendingWorkout) {
             if let mode = session.pendingWorkout { await requestWorkout(mode) }
+        }
+        .task(id: ObjectIdentifier(session)) {
+            watchConnection = nil
+            guard !session.previewContent, let bridge = content.runtime?.watchBridge else { return }
+            for await state in await bridge.connectionStates() {
+                guard !Task.isCancelled else { return }
+                watchConnection = state
+            }
         }
         .task(id: ObjectIdentifier(session)) {
             linkSnapshot = .initial
@@ -147,7 +161,26 @@ struct PhoneRoot: View {
                 guard !Task.isCancelled else { return }
                 today = .now
                 session.healthWorkouts = summaries
+                // 仅由 status 恢复的运动可能没有实时快照，最终文件同样能确认该场已结束。
+                if let target = ending.target, summaries.contains(where: { $0.id == target.id && $0.isFinalFile }) {
+                    ending.receive(id: target.id, kind: target.kind, ended: true)
+                }
             }
+        }
+        .task(id: ObjectIdentifier(session)) {
+            guard !session.previewContent, let bridge = content.runtime?.watchBridge else { return }
+            for await snapshot in await bridge.liveSessionSnapshots() {
+                guard !Task.isCancelled else { return }
+                guard let snapshot else { continue }
+                if ending.receive(id: snapshot.id, kind: snapshot.kind, ended: snapshot.ended) {
+                    await ending.refresh { await bridge.sendCommand($0, session: $1) }
+                }
+            }
+        }
+        .task(id: phase == .active && linkSnapshot.isReachable) {
+            guard phase == .active, linkSnapshot.isReachable, !session.previewContent,
+                  let bridge = content.runtime?.watchBridge else { return }
+            await ending.refresh { await bridge.sendCommand($0, session: $1) }
         }
         .task(id: refreshID) {
             let now = Date.now
@@ -171,18 +204,7 @@ struct PhoneRoot: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top) {
-            if let lastSave {
-                Label("已保存", systemImage: "checkmark.circle.fill")
-                    .accessibilityIdentifier("savedSet")
-                    .font(.callout.bold()).foregroundStyle(Palette.success)
-                    .padding(.vertical, 8)
-                    .task(id: lastSave.draft.setID) {
-                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                        self.lastSave = nil
-                    }
-            }
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { savedSetNotice }
         .onChange(of: phase) { if phase == .active { refreshID = UUID() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refreshID = UUID()
@@ -225,6 +247,19 @@ struct PhoneRoot: View {
         }
     }
 
+    @ViewBuilder private var savedSetNotice: some View {
+        if let lastSave {
+            Label("已保存", systemImage: "checkmark.circle.fill")
+                .accessibilityIdentifier("savedSet")
+                .font(.callout.bold()).foregroundStyle(Palette.success)
+                .padding(.vertical, 8)
+                .task(id: lastSave.draft.setID) {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    self.lastSave = nil
+                }
+        }
+    }
+
     @ViewBuilder private func root(_ tab: PhonePage, preview: Bool = false) -> some View {
         @Bindable var reading = content.reading
         switch tab {
@@ -234,7 +269,8 @@ struct PhoneRoot: View {
                           && review == nil && !cameraActive && !account.presenting),
                       enhancement: session.previewContent ? nil : avatarEnhancement)
         case .health:
-            HealthDashboard(today: today, records: records, focus: progress?.focus, expanded: $reading.expanded)
+            HealthDashboard(today: today, records: records, focus: progress?.focus, expanded: $reading.expanded,
+                            analysisPath: $healthPath)
         case .community:
             CommunityView(scope: Binding(get: { reading.scope ?? session.preferences.community },
                                          set: { reading.scope = $0 }), joinedOnly: $reading.joinedOnly)
@@ -276,9 +312,13 @@ struct PhoneRoot: View {
                                      reviewedSegmentIDs: effectiveReviewedSegmentIDs,
                                      onReviewSegment: reviewCandidateSegment)
             })
-        case .fitnessAnalysis(let date):
+        case .fitnessAnalysis(let date, let focus):
             let diary = HealthDiary(today: today, session: session, records: records)
-            FitnessAnalysisView(report: diary.report(date), journalAvailable: records != nil)
+            FitnessAnalysisView(report: diary.report(date), journalAvailable: records != nil, focus: focus) { zone in
+                if SportDates.calendar.isDate(session.healthDate ?? today, inSameDayAs: date) {
+                    session.healthRegion = zone
+                }
+            }
         case .healthTrends(let date):
             HealthTrendsView(diary: HealthDiary(today: today, session: session, records: records),
                              end: date, today: today, records: records)
@@ -294,7 +334,8 @@ struct PhoneRoot: View {
         case .goals: TrainingGoalsView(goals: session.goals, current: progress?.focus)
         case .sportCalendar(let date):
             SportCalendarView(date: date, today: today, records: records, focus: progress?.focus)
-        case .meals: NutritionView(inProfile: true)
+        case .meals: NutritionView(inProfile: true, today: today)
+        case .mealDay(let date): IntakeDayView(date: date, today: today)
         case .wardrobe: OutfitPreview()
         case .privacy: SettingsDetail(category: .privacy)
         case .settings: PreferencesView()
@@ -341,9 +382,16 @@ struct PhoneRoot: View {
         }
     }
 
+    private func showWorkoutNotice() {
+        guard !cameraActive, let notice = ending.notice else { return }
+        watchNotice = notice
+        ending.notice = nil
+        workoutAlert = true
+    }
+
     private func requestWorkout(_ mode: PhoneWorkoutMode) async {
         defer { session.pendingWorkout = nil }
-        guard !Task.isCancelled, !cameraActive, !workoutAlert, phase == .active else { return }
+        guard !Task.isCancelled, !cameraActive, !workoutAlert, !ending.showsEnd, phase == .active else { return }
         #if DEBUG
         if mode.usesCamera, content.syntheticCounter != nil {
             watchNotice = "合成姿态测试，未连接手表。"
@@ -357,11 +405,19 @@ struct PhoneRoot: View {
             return
         }
         watchNotice = "正在请求 Apple Watch…"
+        let paired = linkSnapshot.isPaired && linkSnapshot.isWatchAppInstalled
+        if paired { ending.requestedStart() }
         cameraActive = mode.usesCamera
-        let notice = await mode.send(to: watchLink)
+        var launched = false
+        let notice = await mode.send(to: watchLink, connection: watchConnection) {
+            launched = true
+            if !paired { ending.requestedStart() }
+        }
         guard !Task.isCancelled else { return }
+        if !launched { ending.launchFailed() }
+        guard !workoutAlert else { return }
         watchNotice = notice
-        workoutAlert = !cameraActive
+        workoutAlert = !cameraActive && !launched
     }
 
     private func didSaveSet(_ saved: SavedSet) {
@@ -382,6 +438,7 @@ struct PhoneRoot: View {
 
 extension EnvironmentValues {
     @Entry var phoneRuntime: PhoneWatchRuntime? = nil
+    @Entry var watchConnection: WatchConnectionState? = nil
 }
 
 #if DEBUG

@@ -145,12 +145,12 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
             return
         }
         #endif
-        guard let cmd = LiveLink.parseCommand(message) else {
+        guard let request = LiveLink.parseCommandRequest(message) else {
             replyHandler(LiveLink.WatchStatus(ok: false, state: .idle, error: "不认识的指令").message)
             return
         }
         Task { @MainActor in
-            replyHandler(await WorkoutManager.shared.handle(cmd).message)
+            replyHandler(await WorkoutManager.shared.handle(request.command, requestedSession: request.session).message)
         }
     }
 

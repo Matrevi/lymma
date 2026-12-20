@@ -43,6 +43,8 @@
   <sub>Simplified Chinese UI · <a href="#iphone">iPhone</a> test captures · Static <a href="#apple-watch">Apple&nbsp;Watch</a> previews · Sample data and AI-generated photos</sub>
 </p>
 
+[Pair a Debug iPhone with the Mac LAN backend](docs/production/mac-lan.md)
+
 ## iPhone
 
 “I have 20 minutes. What can I fit in?” Type a message to Mochi or hold the microphone to talk in Chinese. Start a workout from the same screen, check your calendar and meals in Health, or browse the Social feed for running ideas.

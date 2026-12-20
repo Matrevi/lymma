@@ -43,6 +43,8 @@
   <sub>Interfaz en chino simplificado · Capturas de pruebas del <a href="#iphone">iPhone</a> · Vistas estáticas del <a href="#apple-watch">Apple&nbsp;Watch</a> · Datos de ejemplo e imágenes generadas por IA</sub>
 </p>
 
+[Conectar el iPhone en modo Debug al Mac por la red local](../production/mac-lan.md)
+
 ## iPhone
 
 «Hoy tengo 20 minutos. ¿Qué puedo hacer?» Escribe a Mochi o mantén pulsado el micrófono para hablar en chino. Empieza a entrenar desde ahí, consulta el calendario y las comidas en Salud o busca ideas para correr en la pestaña Social.

@@ -72,12 +72,14 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
     }
 
     let baseURL: URL
-    let clientID: String
+    let tokenProvider: BearerTokenProvider?
+    let allowImages: Bool
     let session: URLSession
 
-    init(baseURL: URL, clientID: String = "ios-client", session: URLSession = .shared) {
+    init(baseURL: URL, tokenProvider: BearerTokenProvider? = nil, session: URLSession = .shared, allowImages: Bool = false) {
         self.baseURL = baseURL
-        self.clientID = clientID
+        self.tokenProvider = tokenProvider
+        self.allowImages = allowImages
         self.session = session
     }
 
@@ -99,7 +101,7 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             equipmentEnum: wire.equipment_enum,
             candidateExerciseIDs: wire.candidate_exercise_ids,
             confidence: wire.confidence,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
     }
 
@@ -121,7 +123,7 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             unit: wire.unit,
             loadScope: wire.load_scope,
             confidence: wire.confidence,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
     }
 
@@ -171,7 +173,7 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             totalFatGrams: wire.total_fat_g,
             macroConsistencyOK: wire.macro_consistency_ok,
             disclaimer: wire.disclaimer,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
     }
 
@@ -213,7 +215,7 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             recipeReason: wire.recipe_reason,
             allergenSafe: wire.allergen_safe,
             disclaimer: wire.disclaimer,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
     }
 
@@ -266,7 +268,7 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             mutations: mutations,
             rejectedHallucinations: wire.rejected_hallucinations,
             requiresUserConfirmation: wire.requires_user_confirmation,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
     }
 
@@ -288,8 +290,13 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
             tips: wire.tips,
             confidence: wire.confidence,
             affectsRepCount: wire.affects_rep_count,
-            source: InferenceSourceKind(rawValue: wire.source) ?? .provider
+            source: try Self.decodeSource(wire.source)
         )
+    }
+
+    private static func decodeSource(_ value: String) throws -> InferenceSourceKind {
+        guard let source = InferenceSourceKind(rawValue: value) else { throw TransportError.unavailable }
+        return source
     }
 
     private func post<T: Decodable>(
@@ -301,7 +308,12 @@ struct URLSessionInferenceTransport: InferenceRemoteTransport {
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(clientID, forHTTPHeaderField: "X-Lymma-Client-Id")
+        let image = body["imageBase64"] != nil
+        guard !image || allowImages, let token = await tokenProvider?(), !token.isEmpty else {
+            throw TransportError.unavailable
+        }
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue(image ? "image" : "text", forHTTPHeaderField: "X-Lymma-Consent")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
@@ -360,6 +372,8 @@ actor InferenceClient: PhoneInferenceClient {
     }
 
     func revokeConsent() throws(TrainingFailure) {
+        cancelInFlightVision()
+        cancelInFlightText()
         let record = InferenceConsentRecord(hasConsented: false, consentedAt: nil)
         try writeConsent(record)
     }

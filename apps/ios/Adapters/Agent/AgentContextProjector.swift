@@ -5,7 +5,7 @@ import TrainingCore
 ///
 /// 隐私不变量（可由单元测试强断言验证）：
 /// - 绝不序列化心率、精确体重、体脂率、身高年龄、HealthKit UUID、照片原图、原始腕部波形或私人日记正文；
-/// - 仅输出脱敏目标、周频次、器械环境、避开部位枚举、近 7 天各肌群已确认组数、近 48h 高负荷肌群、
+/// - 仅输出脱敏目标、周频次、器械环境、避开部位枚举、近 7 天各肌群已确认组数、训练度组数、档位与来源、近 48h 高负荷肌群、
 ///   周计划版本与动作 ID，以及经本机 `DietaryPreferences` 预筛后的安全菜谱 ID。
 struct AgentContextProjector: Sendable {
     private let journal: any PhoneJournal
@@ -64,26 +64,28 @@ struct AgentContextProjector: Sendable {
         let thirtyDaysAgo = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: currentDate)) ?? currentDate
         let fourteenDaysAgo = calendar.date(byAdding: .day, value: -13, to: calendar.startOfDay(for: currentDate)) ?? currentDate
         let sevenDaysAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: currentDate)) ?? currentDate
-        let interval30d = DateInterval(start: thirtyDaysAgo, end: currentDate.addingTimeInterval(60))
-        let sets30d = try await journal.sets(in: interval30d)
+        // 区分尚未建立肌群记录、训练已经过期和日记不可读。原始记录只在本机使用。
+        let interval = DateInterval(start: .distantPast, end: currentDate.addingTimeInterval(1))
+        let records = try? await journal.sets(in: interval)
+        let confirmed = records.map { SportHistory.confirmedSets($0, through: currentDate) }
+        let progress = FitnessReport.MuscleProgress(confirmed: confirmed, day: currentDate, now: currentDate,
+                                                     calendar: calendar, plannedRest: calendarBook.plans[localDate]?.isRestDay == true)
+        let levels = progress.planningLevels
+        let sets30d = (confirmed ?? []).filter { $0.draft.finishedAt >= thirtyDaysAgo }
         let cutoff48h = currentDate.addingTimeInterval(-48 * 3600)
 
-        var muscleSets7d: [String: Int] = [:]
         var muscleSets30d: [String: Int] = [:]
         var muscleZoneSets30d: [AvatarMuscleZone: Int] = [:]
         var recent48hExerciseIDs: [String] = []
         var activeDays7 = Set<String>()
         var activeDays14 = Set<String>()
 
-        for saved in sets30d where saved.confirmedReps > 0 {
+        for saved in sets30d {
             let finished = saved.draft.finishedAt
             let dayKey = Self.localDateString(from: finished, calendar: calendar)
-            if let zone = FreeExerciseCatalog.primaryZone(for: saved.draft.exerciseID) {
+            if let zone = FitnessReport.Movement.primaryZone(for: saved.draft.exerciseID) {
                 muscleSets30d[zone.rawValue, default: 0] += 1
                 muscleZoneSets30d[zone, default: 0] += 1
-                if finished >= sevenDaysAgo {
-                    muscleSets7d[zone.rawValue, default: 0] += 1
-                }
             }
             if finished >= sevenDaysAgo {
                 activeDays7.insert(dayKey)
@@ -102,30 +104,9 @@ struct AgentContextProjector: Sendable {
         )
 
         // 本机端侧计算脱敏平台期与热量平衡档位（绝不上传精确体重、体脂或热量数字）
-        let storedMetrics = (try? await bodyMetricsStore?.allRecords()) ?? []
-        let bodyInputs = storedMetrics.map {
-            DailyBodyMetricInput(
-                localDate: $0.localDate,
-                weightKg: $0.weightKg,
-                bodyFatPercent: $0.bodyFatPercent,
-                activeEnergyKcal: $0.activeEnergyKcal
-            )
-        }
-        let recentDateKeys7 = TrainingAnalyticsEngine.windowDateKeys(endingAt: localDate, count: 7)
-        var recentIntakes: [Double] = []
-        for dateKey in recentDateKeys7 {
-            if let summary = try? await nutritionStore.optionalDailySummary(for: dateKey),
-               let kcal = summary.totalKcal, kcal > 0 {
-                recentIntakes.append(kcal)
-            }
-        }
-        let calorieGoal = try? await nutritionStore.dailyCalorieGoal()
-        let plateauAssessment = TrainingInsightEngine.evaluatePlateau(
-            todayLocalDate: localDate,
-            bodyMetrics: bodyInputs,
-            activeTrainingDaysLast14: activeDays14.count,
-            recentDailyIntakeKcal: recentIntakes,
-            dailyCalorieGoal: calorieGoal
+        let trend = await FatLossTrend.load(
+            endingAt: localDate, bodyMetricsStore: bodyMetricsStore,
+            nutritionStore: nutritionStore, activeTrainingDaysLast14: activeDays14.count, timeZone: timeZone
         )
 
         let growth = AvatarGrowthEngine.evaluate(events: [], currentLocalDate: localDate)
@@ -152,11 +133,17 @@ struct AgentContextProjector: Sendable {
             experience: profile.experience,
             equipmentEnvironment: profile.equipmentEnvironment,
             avoidZones: profile.avoidZones.map(\.rawValue).sorted(),
-            recent7dMuscleSets: muscleSets7d,
+            recent7dMuscleSets: progress.confirmedCounts,
+            muscleLoadSets: progress.planningCounts,
+            muscleLoadLevels: levels,
+            muscleLoadSource: levels == nil ? nil : progress.source.rawValue,
             recent30dMuscleSets: muscleSets30d,
             undertrainedZones: muscleBalance.undertrainedZones.map(\.rawValue),
-            plateauStatus: plateauAssessment.status.rawValue,
-            calorieBalanceBand: plateauAssessment.calorieBand.rawValue,
+            plateauStatus: (trend?.assessment.status ?? .insufficientData).rawValue,
+            calorieBalanceBand: (trend?.assessment.calorieBand ?? .unknown).rawValue,
+            trackedBodyDaysLast28: trend?.trackedBodyDaysLast28,
+            activeTrainingDaysLast14: trend?.assessment.activeTrainingDaysLast14,
+            trackedIntakeDaysLast7: trend?.trackedIntakeDaysLast7,
             highLoadZones48h: bodySnap.highLoadZones48h.map(\.rawValue).sorted(),
             activeTrainingDaysLast7: activeDays7.count,
             weeklyPlanRevision: weeklyPlan.revision,

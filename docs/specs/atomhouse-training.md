@@ -1,5 +1,7 @@
 # AtomHouse 合成训练同步与恢复
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](../production/mac-lan.md)。
+
 涉及范围 `repo`、`apps`、`services/sync`、`services/community`、`services/inference`、`packages/training-core`
 
 ## 需求与边界

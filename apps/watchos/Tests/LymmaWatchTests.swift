@@ -23,6 +23,19 @@ import Testing
     #expect(LiveLink.parseRunTarget([LiveLink.runTargetKey: -1.0]) == 0)
 }
 
+@Test func remoteEndChecksCurrentWorkoutBeforeFinishing() {
+    let confirmed = UUID(), next = UUID()
+    for phase in [WorkoutManager.Phase.running, .paused] {
+        #expect(WorkoutManager.canEnd(phase: phase, current: confirmed, requested: confirmed))
+        #expect(!WorkoutManager.canEnd(phase: phase, current: next, requested: confirmed))
+        #expect(WorkoutManager.canEnd(phase: phase, current: next, requested: nil))
+    }
+    for phase in [WorkoutManager.Phase.idle, .starting, .finishing, .summary] {
+        #expect(!WorkoutManager.canEnd(phase: phase, current: confirmed, requested: confirmed))
+        #expect(!WorkoutManager.canEnd(phase: phase, current: confirmed, requested: nil))
+    }
+}
+
 /// 深色小马冷启动动画：柔颈探头期间 L 底座保持稳固、2.89 s 定格态完整展开且静止顶点与官方 SVG 零偏差。
 @Test func ponyLaunchTimelineGroundsBaseAndCompletesByClimax() {
     // 1. 静止无变形时，顶点严格等于官方 SVG 坐标。
@@ -715,8 +728,84 @@ import Testing
 
 @Test func workoutDistanceUsesFirstAvailableSourceInsteadOfMaximum() {
     // HealthKit 优先，其次 GPS 轨迹，最后计步估算。
+    #expect(WorkoutManager.preferredDistance(health: 1_000, route: 1_250, pedometer: 1_400, finalHealth: 930) == 930)
+    #expect(WorkoutManager.preferredDistance(health: 1_000, route: 1_250, pedometer: 1_400, finalHealth: .nan) == 1_000)
     #expect(WorkoutManager.preferredDistance(health: 1_000, route: 1_250, pedometer: 1_400) == 1_000)
     #expect(WorkoutManager.preferredDistance(health: 0, route: 1_250, pedometer: 1_400) == 1_250)
     #expect(WorkoutManager.preferredDistance(health: 0, route: 0, pedometer: 1_400) == 1_400)
     #expect(WorkoutManager.preferredDistance(health: .nan, route: -5, pedometer: 0) == 0)
+}
+
+@Test func workoutPedometerTotalsExcludePausesAndHandlePartialQueries() {
+    let start = Date(timeIntervalSince1970: 1_797_739_200)
+    let resume = start.addingTimeInterval(90)
+    var segments = WorkoutRouteSegments()
+    segments.begin(at: start)
+    let first = segments.receive(steps: 35, meters: 20, since: start)
+    #expect(first)
+    segments.close(at: start.addingTimeInterval(30))
+    segments.begin(at: resume)
+    let delayed = segments.receive(steps: 210, meters: 130, since: start)
+    let second = segments.receive(steps: 70, meters: 60, since: resume)
+    #expect(!delayed && second)
+    #expect(segments.liveSteps == 105 && segments.liveMeters == 80)
+    segments.close(at: start.addingTimeInterval(150))
+    segments.close(at: start.addingTimeInterval(200))
+    #expect(segments.finished.map { $0.interval.duration } == [30, 60])
+    var steps = 0
+    var meters = 0.0
+    for segment in segments.finished {
+        let result = segment.resolved(with: segment.interval.start == start ? (39, 23) : nil)
+        steps += result.steps
+        meters += result.meters
+    }
+    #expect(steps == 109 && meters == 83)
+    let points = [0.0, 2, 90, 92].map {
+        RoutePoint(t: $0, lat: $0 * 0.00001, lon: 0, alt: 0, hAcc: 2, speed: 1, course: 0)
+    }
+    let distance = segments.gpsDistance(points, from: start)
+    #expect(distance > 4 && distance < 5)
+    #expect(RouteAnalyzer.summarize(points).distance > 95)
+}
+
+@Test func workoutLiveTotalsFollowFilteredSetsAndRoute() {
+    var tracker = WorkoutRestTracker(mode: .manualOnly)
+    let start = Date(timeIntervalSince1970: 1_797_739_200)
+    var sample = LiveSnapshot()
+    sample.repCount = 8
+    _ = tracker.ingest(snapshot: sample, at: start)
+    let ended = tracker.completeCurrentSetManually(at: start)
+    let closed = [ended.finalizedSetReps].compactMap { $0 }
+    // 手动结组后放下器械的晃动被休息判定吸收，原始分析器仍报 9 次。
+    sample.repCount = 9
+    _ = tracker.ingest(snapshot: sample, at: start.addingTimeInterval(1))
+    let resting = WorkoutManager.activityStats(kind: .motion, setReps: closed, currentReps: tracker.displayedRepsInSet,
+                                              steps: 10, health: 12, route: 100, pedometer: 30)
+    #expect(resting.sets == 1 && resting.reps == 8 && !resting.inSet)
+    #expect(resting.steps == 0 && resting.distance == 0)
+    tracker.endRestManually()
+    sample.repCount = 12
+    _ = tracker.ingest(snapshot: sample, at: start.addingTimeInterval(5))
+    let active = WorkoutManager.activityStats(kind: .motion, setReps: closed, currentReps: tracker.displayedRepsInSet,
+                                             steps: 10, health: 0, route: 0, pedometer: 0)
+    #expect(active.inSet && active.sets == 1 && active.reps == 11)
+    let final = closed + [tracker.finish()].compactMap { $0 }
+    let finished = WorkoutManager.activityStats(kind: .motion, setReps: final, currentReps: 0,
+                                               steps: 10, health: 0, route: 0, pedometer: 0)
+    #expect(finished.sets == 2 && finished.reps == active.reps && !finished.inSet)
+    let route = WorkoutManager.activityStats(kind: .route, setReps: [], currentReps: 0,
+                                            steps: 135, health: 0, route: 100, pedometer: 150)
+    #expect(route.distance == 100 && route.steps == 135 && route.reps == 0 && route.sets == 0)
+}
+
+@Test func workoutDurationFreezesAtFinish() {
+    let start = Date(timeIntervalSince1970: 1_797_739_200)
+    let end = start.addingTimeInterval(180)
+    let after = end.addingTimeInterval(300)
+    let paused = start.addingTimeInterval(150)
+    let frozen = WorkoutManager.activeDuration(start: start, through: after, endedAt: end,
+                                              pausedAccum: 40, pausedAt: nil)
+    let pausedEnd = WorkoutManager.activeDuration(start: start, through: after, endedAt: end,
+                                                 pausedAccum: 40, pausedAt: paused)
+    #expect(frozen == 140 && pausedEnd == 110)
 }

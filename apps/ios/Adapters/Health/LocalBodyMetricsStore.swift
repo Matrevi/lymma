@@ -29,6 +29,33 @@ actor LocalBodyMetricsStore: PhoneBodyMetricsStore {
     private let folder: URL
     private let now: @Sendable () -> Date
     private var file: URL { folder.appending(path: "body_metrics.json") }
+    // 仅复用趋势页已经读到的体重和体脂。不落盘，账号实例结束后销毁。
+    private var healthReadings: [String: DailyBodyMetricInput] = [:]
+    private var readingTimeZone: String?
+
+    func refreshBodyMeasurements(_ samples: [ExtendedHealthDaySample]?, in interval: DateInterval, timeZone: TimeZone) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = SportDates.key(interval.start, calendar: calendar)
+        let end = SportDates.key(interval.end, calendar: calendar)
+        let first = calendar.date(byAdding: .day, value: -90, to: interval.end) ?? interval.start
+        let oldest = SportDates.key(first, calendar: calendar)
+        if readingTimeZone != timeZone.identifier || samples == nil {
+            healthReadings.removeAll()
+        }
+        readingTimeZone = timeZone.identifier
+        healthReadings = healthReadings.filter { oldest <= $0.key && $0.key < start }
+        for item in samples ?? [] where start <= item.localDate && item.localDate < end {
+            guard item.weightKg != nil || item.bodyFatPercent != nil else { continue }
+            healthReadings[item.localDate] = DailyBodyMetricInput(localDate: item.localDate,
+                weightKg: item.weightKg, bodyFatPercent: item.bodyFatPercent)
+        }
+    }
+
+    func availableBodyMeasurements(timeZone: TimeZone) async -> [DailyBodyMetricInput] {
+        guard readingTimeZone == timeZone.identifier else { return [] }
+        return healthReadings.values.sorted { $0.localDate < $1.localDate }
+    }
 
     init(
         folder: URL = URL.applicationSupportDirectory.appending(path: "BodyMetrics"),

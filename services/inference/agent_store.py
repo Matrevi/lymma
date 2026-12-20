@@ -193,6 +193,19 @@ class AgentStore:
                     UNIQUE(subject_id, idempotency_key)
                 );
 
+                CREATE TABLE IF NOT EXISTS history_versions (subject_id TEXT PRIMARY KEY, revision INTEGER);
+                CREATE TABLE IF NOT EXISTS history_clears (
+                    subject_id TEXT, idem TEXT, revision INTEGER, PRIMARY KEY(subject_id, idem));
+                CREATE TABLE IF NOT EXISTS turn_origins (
+                    subject_id TEXT, idem TEXT, device TEXT, allowed INTEGER, PRIMARY KEY(subject_id, idem));
+                CREATE TABLE IF NOT EXISTS retired_turns (
+                    subject_id TEXT, idem TEXT, PRIMARY KEY(subject_id, idem));
+                CREATE TRIGGER IF NOT EXISTS history_changed AFTER UPDATE OF status ON agent_runs
+                WHEN NEW.status IN ('completed','degraded') AND OLD.status != NEW.status
+                BEGIN
+                    INSERT INTO history_versions VALUES (NEW.subject_id,1)
+                    ON CONFLICT(subject_id) DO UPDATE SET revision=revision+1;
+                END;
                 CREATE TABLE IF NOT EXISTS decision_cards (
                     card_id TEXT PRIMARY KEY,
                     subject_id TEXT NOT NULL,
@@ -214,11 +227,12 @@ class AgentStore:
                 );
 
                 CREATE TABLE IF NOT EXISTS card_decision_receipts (
-                    idempotency_key TEXT PRIMARY KEY,
+                    idempotency_key TEXT NOT NULL,
                     subject_id TEXT NOT NULL,
                     card_id TEXT NOT NULL,
                     response_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(subject_id, idempotency_key)
                 );
 
                 CREATE TABLE IF NOT EXISTS tracking_items (
@@ -265,6 +279,23 @@ class AgentStore:
                     ON learned_rules(subject_id, state, updated_at DESC);
                 """
             )
+            if "request_digest" not in {r[1] for r in self._conn.execute("PRAGMA table_info(agent_runs)")}:
+                self._conn.execute("ALTER TABLE agent_runs ADD COLUMN request_digest TEXT")
+            if "tool_trace_json" not in {r[1] for r in self._conn.execute("PRAGMA table_info(agent_runs)")}:
+                self._conn.execute("ALTER TABLE agent_runs ADD COLUMN tool_trace_json TEXT")
+            primary = {r[1] for r in self._conn.execute("PRAGMA table_info(card_decision_receipts)") if r[5]}
+            if primary == {"idempotency_key"}:
+                self._conn.executescript("""
+                    BEGIN IMMEDIATE;
+                    ALTER TABLE card_decision_receipts RENAME TO previous_receipts;
+                    CREATE TABLE card_decision_receipts (
+                        idempotency_key TEXT NOT NULL, subject_id TEXT NOT NULL,
+                        card_id TEXT NOT NULL, response_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                        PRIMARY KEY(subject_id, idempotency_key));
+                    INSERT INTO card_decision_receipts SELECT * FROM previous_receipts;
+                    DROP TABLE previous_receipts;
+                    COMMIT;
+                """)
             self._conn.commit()
 
     # ------------------------------------------------------------------
@@ -287,7 +318,7 @@ class AgentStore:
             ).fetchone()
             if row and not session_id:
                 return str(row['session_id'])
-            sid = session_id or f'sess_{uuid.uuid4().hex[:16]}'
+            sid = f'sess_{uuid.uuid4().hex[:16]}'
             self._conn.execute(
                 'INSERT OR IGNORE INTO agent_sessions(session_id, subject_id, created_at, updated_at) VALUES (?, ?, ?, ?)',
                 (sid, subject_id, now, now),
@@ -341,7 +372,7 @@ class AgentStore:
                 """
                 SELECT * FROM agent_messages
                 WHERE subject_id = ? AND session_id = ?
-                ORDER BY created_at DESC LIMIT ?
+                ORDER BY created_at DESC, rowid DESC LIMIT ?
                 """,
                 (subject_id, session_id, max(1, min(limit, 50))),
             ).fetchall()
@@ -358,6 +389,13 @@ class AgentStore:
                 (subject_id, idempotency_key),
             ).fetchone()
             return _row_to_run(row) if row else None
+
+    def request_digest(self, subject_id: str, key: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT request_digest FROM agent_runs WHERE subject_id=? AND idempotency_key=?",
+                (subject_id, key)).fetchone()
+            return row[0] if row else None
 
     def get_run(self, subject_id: str, run_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -376,6 +414,7 @@ class AgentStore:
         scene: str,
         status: str = 'running',
         priority: int = 0,
+        request_digest: str | None = None,
     ) -> dict[str, Any]:
         now = utc_now_iso()
         run_id = f'run_{uuid.uuid4().hex[:16]}'
@@ -384,10 +423,10 @@ class AgentStore:
                 """
                 INSERT INTO agent_runs(
                     run_id, session_id, subject_id, idempotency_key,
-                    scene, status, priority, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    scene, status, priority, created_at, updated_at, request_digest
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (run_id, session_id, subject_id, idempotency_key, scene, status, priority, now, now),
+                (run_id, session_id, subject_id, idempotency_key, scene, status, priority, now, now, request_digest),
             )
             self._conn.commit()
             return self.get_run(subject_id, run_id)  # type: ignore[return-value]
@@ -402,6 +441,7 @@ class AgentStore:
         source_mode: str | None = None,
         card_ids: list[str] | None = None,
         error_code: str | None = None,
+        tool_trace: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         now = utc_now_iso()
         with self._lock:
@@ -412,7 +452,8 @@ class AgentStore:
                 """
                 UPDATE agent_runs
                 SET status = ?, response_text = ?, source_mode = ?,
-                    card_ids_json = ?, error_code = ?, updated_at = ?
+                    card_ids_json = ?, error_code = ?, updated_at = ?,
+                    tool_trace_json = COALESCE(?, tool_trace_json)
                 WHERE subject_id = ? AND run_id = ?
                 """,
                 (
@@ -422,6 +463,7 @@ class AgentStore:
                     json.dumps(card_ids if card_ids is not None else current['cardIds'], ensure_ascii=False),
                     error_code if error_code is not None else current['errorCode'],
                     now,
+                    json.dumps(tool_trace) if tool_trace else None,
                     subject_id,
                     run_id,
                 ),
@@ -1049,6 +1091,99 @@ class AgentStore:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def writing_turn(self):
+        # 只包围准备与提交阶段，模型等待期间可取消、清除或读取历史。
+        return self._lock
+
+    def bind_origin(self, subject, key, device, allowed):
+        with self._lock, self._conn as db:
+            if not device or self.retired(subject, key):
+                return False
+            db.execute('INSERT OR IGNORE INTO turn_origins VALUES (?,?,?,?)', (subject, key, device, allowed))
+            return db.execute('SELECT 1 FROM turn_origins WHERE subject_id=? AND idem=? AND device=?',
+                              (subject, key, device)).fetchone() is not None
+
+    def owns_run(self, subject, run_id, device):
+        with self._lock:
+            return self._conn.execute("""
+                SELECT 1 FROM agent_runs r JOIN turn_origins t
+                ON r.subject_id=t.subject_id AND r.idempotency_key=t.idem
+                WHERE r.subject_id=? AND r.run_id=? AND t.device=?""", (subject, run_id, device)).fetchone() is not None
+
+    def stop_turn(self, subject, key, device):
+        with self._lock, self._conn as db:
+            if self.retired(subject, key):
+                return True
+            if not self.bind_origin(subject, key, device, False):
+                return False
+            db.execute('INSERT INTO retired_turns VALUES (?,?)', (subject, key))
+            run = self.get_run_by_idempotency(subject, key)
+            if run:
+                if run['status'] in ('completed', 'degraded'):
+                    db.execute('UPDATE history_versions SET revision=revision+1 WHERE subject_id=?', (subject,))
+                self.cancel_run(subject, run['runId'])
+            return True
+
+    def authorized_history(self, subject):
+        with self._lock:
+            rows = self._conn.execute("""
+                SELECT m.content,r.response_text FROM agent_runs r JOIN turn_origins t
+                  ON t.subject_id=r.subject_id AND t.idem=r.idempotency_key
+                JOIN agent_messages m ON m.subject_id=r.subject_id AND m.idempotency_key='user:'||t.idem
+                WHERE t.subject_id=? AND t.allowed=1 AND r.status IN ('completed','degraded')
+                ORDER BY r.rowid DESC LIMIT 3""", (subject,)).fetchall()
+            return [dict(role=role, content=value) for row in reversed(rows)
+                    for role, value in zip(('user', 'assistant'), row)]
+
+    def history(self, subject_id):
+        with self._lock:
+            version = self._conn.execute('SELECT revision FROM history_versions WHERE subject_id=?',
+                                         (subject_id,)).fetchone()
+            rows = self._conn.execute("""
+                SELECT r.run_id AS runId, r.updated_at AS at, m.input_kind AS inputKind, r.idempotency_key AS idem,
+                       m.content AS question, r.response_text AS reply, r.source_mode AS sourceMode, r.tool_trace_json
+                FROM agent_runs r JOIN agent_messages m
+                  ON r.subject_id=m.subject_id AND m.idempotency_key='user:'||r.idempotency_key
+                WHERE r.subject_id=? AND r.status IN ('completed','degraded')
+                ORDER BY r.rowid DESC LIMIT 24""", (subject_id,)).fetchall()
+            turns = []
+            for row in rows[::-1]:
+                turn = dict(row)
+                if trace := turn.pop('tool_trace_json'):
+                    turn['toolTrace'] = json.loads(trace)
+                try:
+                    turn['messageID'] = str(uuid.UUID(turn.pop('idem')))
+                except ValueError:
+                    pass
+                turns.append(turn)
+            return dict(revision=version[0] if version else 0, turns=turns)
+
+    def retired(self, subject_id, key):
+        with self._lock:
+            return self._conn.execute('SELECT 1 FROM retired_turns WHERE subject_id=? AND idem=?',
+                                      (subject_id, key)).fetchone() is not None
+
+    def clear_history(self, subject_id, revision, key):
+        with self._lock, self._conn as db:
+            prior = db.execute('SELECT revision FROM history_clears WHERE subject_id=? AND idem=?',
+                               (subject_id, key)).fetchone()
+            if prior:
+                return dict(revision=revision+1, turns=[]) if prior[0] == revision else None
+            if self.history(subject_id)['revision'] != revision:
+                return None
+            db.execute('INSERT INTO history_clears VALUES (?,?,?)', (subject_id, key, revision))
+            db.execute('INSERT OR IGNORE INTO retired_turns SELECT subject_id,idempotency_key FROM agent_runs WHERE subject_id=?',
+                       (subject_id,))
+            db.execute('INSERT OR IGNORE INTO retired_turns SELECT subject_id,idem FROM turn_origins WHERE subject_id=?',
+                       (subject_id,))
+            db.execute('DELETE FROM turn_origins WHERE subject_id=?', (subject_id,))
+            for table in ('card_decision_receipts', 'decision_cards', 'agent_runs', 'agent_messages', 'agent_sessions'):
+                db.execute(f'DELETE FROM {table} WHERE subject_id=?', (subject_id,))
+            for table in ('memory_chunks_meta', 'memory_chunks_fts'):
+                db.execute(f"DELETE FROM {table} WHERE subject_id=? AND kind='conversation'", (subject_id,))
+            db.execute('INSERT OR REPLACE INTO history_versions VALUES (?,?)', (subject_id, revision+1))
+            return self.history(subject_id)
+
     def clear_all_memory(self, subject_id: str) -> None:
         with self._lock:
             for table in (
@@ -1081,6 +1216,7 @@ def _row_to_message(row: sqlite3.Row) -> dict[str, Any]:
 
 def _row_to_run(row: sqlite3.Row) -> dict[str, Any]:
     return {
+        **({'toolTrace': json.loads(row['tool_trace_json'])} if row['tool_trace_json'] else {}),
         'runId': str(row['run_id']),
         'sessionId': str(row['session_id']),
         'idempotencyKey': str(row['idempotency_key']),

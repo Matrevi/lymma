@@ -168,7 +168,7 @@ final class PhoneWatchRuntime: Sendable {
         )
 
         let inferenceTransport: any InferenceRemoteTransport = cloud.inferenceBaseURL.map {
-            URLSessionInferenceTransport(baseURL: $0, clientID: cloud.clientID)
+            URLSessionInferenceTransport(baseURL: $0, tokenProvider: tokenProvider)
         } ?? OfflineInferenceTransport()
         let inferenceClient = InferenceClient(
             folder: folder.appending(path: "Inference"),
@@ -280,7 +280,7 @@ final class PhoneWatchRuntime: Sendable {
         )
 
         let inferenceTransport: any InferenceRemoteTransport = cloud.inferenceBaseURL.map {
-            URLSessionInferenceTransport(baseURL: $0, clientID: cloud.clientID)
+            URLSessionInferenceTransport(baseURL: $0, tokenProvider: tokenProvider)
         } ?? OfflineInferenceTransport()
         let inferenceClient = InferenceClient(
             folder: root.appending(path: "Inference"),

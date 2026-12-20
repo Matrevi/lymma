@@ -111,19 +111,21 @@ struct HydrationLine: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let amount = log.amount(on: context.date)
-            let prompt = showPlan ? plan.prompt(for: log, at: context.date) : ""
+            let reading = log.reading(on: context.date, endingAt: context.date)
+            let amount = reading ?? 0
+            let prompt = showPlan && reading != nil
+                ? plan.prompt(for: log, at: context.date, displayed: amount) : ""
             let done = showPlan && amount >= plan.goal
             let layout = stacked || amount >= 10_000 || plan.goal >= 10_000
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
                 HStack(spacing: 8) {
-                    if showPlan {
+                    if reading != nil {
                         HomeWaterGlass(onHome: onHome, amount: amount, plan: plan)
                     } else {
                         WaterGlass(amount: amount, plan: plan, showsLevel: false)
                     }
-                    let count = Text(verbatim: String(amount))
+                    let count = Text(verbatim: reading.map(String.init) ?? "—")
                         .font(.system(.title3, design: .rounded, weight: .bold))
                     let target = Text(verbatim: showPlan ? "/\(plan.goal) mL" : " mL")
                         .font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
@@ -150,7 +152,7 @@ struct HydrationLine: View {
             }
             .padding(.vertical, stacked ? 12 : 5)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "已喝\(amount)毫升"
+            .accessibilityLabel(Text(verbatim: reading == nil ? "饮水未记录" : "已喝\(amount)毫升"
                 + (showPlan ? "，目标\(plan.goal)毫升，还剩\(max(0, plan.goal - amount))毫升，\(prompt)" : "")))
             .accessibilityIdentifier("homeWater")
         }

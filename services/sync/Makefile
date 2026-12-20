@@ -1,6 +1,9 @@
-JUNIT_FILE ?= ../../build/sync-tests/tests.xml
+SERVICE_PYTHON ?= $(shell command -v python3.13 || command -v python3.14 || command -v python3)
+VENV := ../../build/sync-tests
+JUNIT_FILE ?= $(VENV)/tests.xml
 
 .PHONY: test-ci
 test-ci:
-	@mkdir -p "$(dir $(JUNIT_FILE))"
-	@node --test --test-reporter=junit restore.test.cjs > "$(JUNIT_FILE)"
+	@"$(SERVICE_PYTHON)" -m venv "$(VENV)"
+	@"$(VENV)/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: --require-hashes -r ../runtime/test.lock
+	@PYTHONPATH="$(CURDIR)/../..$${PYTHONPATH:+:$$PYTHONPATH}" "$(VENV)/bin/python" -m pytest -q -p no:cacheprovider . --junitxml="$(JUNIT_FILE)"

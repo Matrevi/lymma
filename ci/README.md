@@ -2,7 +2,7 @@
 
 [流水线](../Jenkinsfile)与本地使用同一组[命令](../Makefile)。仓库检查仅需 Git 2.28+、Make 和 Python 3.9+ 标准库。应用、服务与真机检查按变更触发。
 
-[AtomHouse 私有预发布](../docs/production/atomhouse.md)使用[两个应用的统一发布入口](../docs/production/cloud-rollout.md)。仓库检查只运行离线测试，不读取云端登录信息。
+[Mac 局域网联测](../docs/production/mac-lan.md)使用临时库、合成身份和替身模型。D 运行 Python 恢复测试，F 运行社区、推理和跨端测试。真机联测单独记录。
 
 ## 本地命令
 

@@ -19,6 +19,15 @@ import XCTest
         add(attachment)
     }
 
+    private func waitForFirstReply(_ preview: XCUIElement) {
+        let reply = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@ AND label CONTAINS %@", "1 条未读", "墨驰"),
+            object: preview
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [reply], timeout: 20), .completed)
+        XCTAssertFalse(preview.label.contains("正在回复"))
+    }
+
     func testReadComposeAndSchedule() {
         let app = home(preview: true)
         let preview = app.buttons["mochi.preview"]
@@ -61,18 +70,32 @@ import XCTest
         XCTAssertEqual(room.frame.maxY, before.maxY, accuracy: 1)
     }
 
-    func testTapDoesNotRecordAndDraftSurvives() {
+    func testTapStopsAndSendsWithoutOverwritingDraft() {
         let app = home(preview: false)
         let preview = app.buttons["mochi.preview"]
         XCTAssertTrue(preview.label.contains("想聊"))
-        app.buttons["mochi.microphone"].tap()
-        XCTAssertTrue(preview.wait(for: \.label, toEqual: "按住麦克风说话", timeout: 3))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        let mic = app.buttons["mochi.microphone"]
+        mic.tap()
+        XCTAssertTrue(mic.wait(for: \.label, toEqual: "结束并发送", timeout: 3))
+        mic.tap()
+        XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        waitForFirstReply(preview)
         app.buttons["mochi.write"].tap()
+        let transcript = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "只有一对哑铃"))
+        XCTAssertTrue(transcript.firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(transcript.count, 1)
         let field = app.descendants(matching: .any)["mochi.input"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         field.tap()
         app.typeText("run")
+        let chatMic = app.buttons["mochi.chat.microphone"]
+        XCTAssertTrue(chatMic.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        chatMic.tap()
+        XCTAssertTrue(chatMic.wait(for: \.label, toEqual: "结束并发送", timeout: 3))
+        chatMic.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(transcript.element(boundBy: 1).waitForExistence(timeout: 6))
+        XCTAssertEqual(field.value as? String, "run")
         app.buttons["mochi.close"].tap()
         XCTAssertTrue(app.buttons["mochi.write"].waitForExistence(timeout: 5))
         app.buttons["mochi.write"].tap()
@@ -90,6 +113,7 @@ import XCTest
         start.press(forDuration: 0.7)
         let preview = app.buttons["mochi.preview"]
         XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        waitForFirstReply(preview)
         preview.tap()
         let transcript = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "只有一对哑铃"))
         XCTAssertTrue(transcript.firstMatch.waitForExistence(timeout: 6))

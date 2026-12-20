@@ -162,6 +162,47 @@ enum WatchLinkFormatter {
     }
 }
 
+/// 系统可达和 Lymma 已回复是两个不同的观察结果。只读检查不改变运动会话。
+enum WatchConnectionCheck: Equatable, Sendable {
+    case waiting, unsupported, unpaired, undetected, unreachable, reachable
+    case responded, rejected, noReply
+
+    init(_ state: WatchConnectionState?) {
+        guard let state else { self = .waiting; return }
+        if !state.isSupported { self = .unsupported }
+        else if !state.isActivated { self = .waiting }
+        else if !state.isPaired { self = .unpaired }
+        else if !state.isWatchAppInstalled { self = .undetected }
+        else if !state.isReachable { self = .unreachable }
+        else { self = .reachable }
+    }
+
+    var message: String {
+        switch self {
+        case .waiting: "手表通信尚未就绪，请稍后重试。"
+        case .unsupported: "当前设备不支持 Apple Watch 通信。"
+        case .unpaired: "请在 iPhone 的 Watch App 中配对 Apple Watch。"
+        case .undetected: "未检测到手表上的 Lymma。请在 iPhone 打开「Watch → 我的手表」，检查 Lymma 是否已安装。"
+        case .unreachable: "已检测到 Lymma，暂时无法联系手表。请在手表上打开 Lymma，保持亮屏后重试。"
+        case .reachable: "手表可达。点「检查连接」确认 Lymma 能否响应。"
+        case .responded: "手表上的 Lymma 已响应，连接正常。"
+        case .rejected: "手表已回复，但未能读取状态。请确认两端 Lymma 都已更新。"
+        case .noReply: "未收到手表回复。请在手表上打开 Lymma，保持亮屏后重试。"
+        }
+    }
+
+    static func run(using bridge: WatchLiveLinkAdapter?) async -> Self {
+        guard let bridge else { return .waiting }
+        let before = Self(await bridge.refreshConnectionState())
+        guard before == .reachable, !Task.isCancelled else { return before }
+        let reply = await bridge.sendCommand(.status, session: nil)
+        let after = Self(await bridge.refreshConnectionState())
+        guard after == .reachable else { return after }
+        guard let reply else { return .noReply }
+        return reply.ok ? .responded : .rejected
+    }
+}
+
 private struct StatusBadge: View {
     let title: String
     let systemImage: String
@@ -187,6 +228,7 @@ struct WatchLinkSummaryCard: View {
     let onReviewSegment: (MotionSegmentSummary) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.watchConnection) private var connection
     @State private var confirmingProposal = false
     @State private var quickError: String?
 
@@ -211,19 +253,21 @@ struct WatchLinkSummaryCard: View {
     }
 
     private var primaryBadge: (title: String, icon: String, tint: Color) {
-        if snapshot.linkedSessionID != nil {
-            return ("已关联", "link.circle.fill", Palette.success)
-        }
-        if snapshot.isReachable {
+        switch WatchConnectionCheck(connection) {
+        case .waiting:
+            return ("等待连接", "clock", Palette.muted)
+        case .unsupported:
+            return ("不支持", "applewatch.slash", Palette.muted)
+        case .unpaired:
+            return ("未配对", "applewatch.slash", Palette.muted)
+        case .undetected:
+            return ("未检测到应用", "applewatch.slash", WatchLinkPalette.warning)
+        case .unreachable:
+            return ("暂不可达", "applewatch", Palette.muted)
+        default:
+            if snapshot.linkedSessionID != nil { return ("已关联", "link.circle.fill", Palette.success) }
             return ("手表可达", "applewatch.radiowaves.left.and.right", WatchLinkPalette.rest)
         }
-        if snapshot.isPaired && snapshot.isWatchAppInstalled {
-            return ("已配对", "applewatch", Palette.muted)
-        }
-        if snapshot.isPaired {
-            return ("未装手表端", "applewatch.slash", WatchLinkPalette.warning)
-        }
-        return ("未配对", "applewatch.slash", Palette.muted)
     }
 
     var body: some View {
@@ -334,13 +378,12 @@ struct WatchLinkSummaryCard: View {
     }
 
     private var summarySubtitle: String {
+        let check = WatchConnectionCheck(connection)
+        guard check == .reachable else { return check.message }
         if let sessionID = snapshot.linkedSessionID {
             return "当前已关联会话 \(WatchLinkFormatter.shortSessionID(sessionID))，查看镜像、遥测与候选复核。"
         }
-        if snapshot.isPaired && snapshot.isWatchAppInstalled {
-            return "点「开练」可唤起手表。这里可关联会话或复核腕部候选。"
-        }
-        return "没有手表时，手机仍可独立计次并保存到本机日记。"
+        return "点「开练」可唤起手表。进入详情可检查连接。"
     }
 
     @ViewBuilder
@@ -404,6 +447,10 @@ struct WatchLinkDetailView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.watchConnection) private var connection
+    @Environment(\.phoneRuntime) private var runtime
+    @State private var checking = false
+    @State private var checkResult: WatchConnectionCheck?
 
     @State private var snapshot: PhoneLinkSnapshot
     @State private var ignoredProposalID: UUID?
@@ -415,7 +462,9 @@ struct WatchLinkDetailView: View {
 
     @State private var commandBusy = false
     @State private var commandError: String?
+    @Environment(PhoneWorkoutEnding.self) private var liveEnding: PhoneWorkoutEnding?
     @State private var confirmingRemoteEnd = false
+    @State private var confirmedSessionID: UUID?
 
     @State private var waveformPoints: [TelemetryPlotPoint] = []
     @State private var waveformSessionID: UUID?
@@ -447,7 +496,9 @@ struct WatchLinkDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 connectionStatusSection
-                explicitSessionLinkSection
+                if snapshot.linkedSessionID != nil || activeProposal != nil || linkNotice != nil || linkError != nil {
+                    explicitSessionLinkSection
+                }
                 if let mirror = snapshot.watchMirror {
                     watchMirrorAndControlSection(mirror)
                 }
@@ -485,16 +536,21 @@ struct WatchLinkDetailView: View {
             }
         }
         .confirmationDialog(
-            "确认远程结束手表训练？",
+            "结束这次运动？",
             isPresented: $confirmingRemoteEnd,
             titleVisibility: .visible
         ) {
-            Button("结束并由手表保存至 Apple 健康", role: .destructive) {
+            Button("结束运动", role: .destructive) {
+                guard let confirmedSessionID, let mirror = snapshot.watchMirror,
+                      mirror.sessionID == confirmedSessionID,
+                      mirror.phaseRaw == "running" || mirror.phaseRaw == "paused",
+                      liveEnding?.target == nil else {
+                    commandError = "运动状态已变化，请重新核对。"
+                    return
+                }
                 sendCommand(.end)
             }
-            Button("继续训练", role: .cancel) {}
-        } message: {
-            Text("手表会尝试收尾并写入 Apple 健康；手机上已保存的组日记不受影响。")
+            Button("继续运动", role: .cancel) {}
         }
     }
 
@@ -508,30 +564,61 @@ struct WatchLinkDetailView: View {
                     alignment: .leading,
                     spacing: 10
                 ) {
-                    statusTile(
-                        title: "手表配对",
-                        value: snapshot.isPaired ? "已配对" : "未配对",
-                        icon: snapshot.isPaired ? "checkmark.circle.fill" : "xmark.circle",
-                        tint: snapshot.isPaired ? Palette.success : Palette.muted
-                    )
-                    statusTile(
-                        title: "Watch App",
-                        value: snapshot.isWatchAppInstalled ? "已安装" : "未安装",
-                        icon: snapshot.isWatchAppInstalled ? "applewatch" : "applewatch.slash",
-                        tint: snapshot.isWatchAppInstalled ? Palette.success : WatchLinkPalette.warning
-                    )
-                    statusTile(
-                        title: "即时可达",
-                        value: snapshot.isReachable ? "可达" : "离线/后台",
-                        icon: snapshot.isReachable ? "wifi" : "wifi.slash",
-                        tint: snapshot.isReachable ? WatchLinkPalette.rest : Palette.muted
-                    )
+                    if let connection, connection.isSupported, connection.isActivated {
+                        statusTile(
+                            title: "手表配对",
+                            value: connection.isPaired ? "已配对" : "未配对",
+                            icon: connection.isPaired ? "checkmark.circle.fill" : "xmark.circle",
+                            tint: connection.isPaired ? Palette.success : Palette.muted
+                        )
+                        if connection.isPaired {
+                            statusTile(
+                                title: "手表应用",
+                                value: connection.isWatchAppInstalled ? "已安装" : "未检测到",
+                                icon: connection.isWatchAppInstalled ? "applewatch" : "applewatch.slash",
+                                tint: connection.isWatchAppInstalled ? Palette.success : WatchLinkPalette.warning
+                            )
+                            if connection.isWatchAppInstalled {
+                                statusTile(
+                                    title: "即时通信",
+                                    value: connection.isReachable ? "可达" : "暂不可达",
+                                    icon: connection.isReachable ? "wifi" : "wifi.slash",
+                                    tint: connection.isReachable ? WatchLinkPalette.rest : Palette.muted
+                                )
+                            }
+                        }
+                    }
                     statusTile(
                         title: "待同步队列",
                         value: "\(snapshot.pendingEventCount) 条",
                         icon: "arrow.triangle.2.circlepath",
                         tint: snapshot.isBacklogged ? WatchLinkPalette.warning : (snapshot.pendingEventCount == 0 ? Palette.success : WatchLinkPalette.rest)
                     )
+                }
+
+                Text((checkResult ?? WatchConnectionCheck(connection)).message)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    checking = true
+                } label: {
+                    if checking {
+                        ProgressView().accessibilityLabel("正在检查连接")
+                    } else {
+                        Label("检查连接", systemImage: "applewatch.radiowaves.left.and.right")
+                    }
+                }
+                .buttonStyle(PrimaryAction())
+                .accessibilityIdentifier("checkWatchConnection")
+                .disabled(checking)
+                .onChange(of: connection) { checkResult = nil }
+                .task(id: checking) {
+                    guard checking else { return }
+                    checkResult = nil
+                    let result = await WatchConnectionCheck.run(using: runtime?.watchBridge)
+                    guard !Task.isCancelled else { return }
+                    checkResult = result
+                    checking = false
                 }
 
                 Divider()
@@ -602,7 +689,7 @@ struct WatchLinkDetailView: View {
     private var syncQueueStatusText: String {
         if snapshot.pendingEventCount == 0 {
             return snapshot.linkedSessionID == nil
-                ? "无待发事件，当前未关联跨端会话。"
+                ? "没有待同步的组记录。"
                 : "已关联会话的可靠组事件已全部收到手表持久化回执。"
         }
         return "共有 \(snapshot.pendingEventCount) 条组事件等待手表落盘回执，断连后将自动退避补传。"
@@ -683,22 +770,6 @@ struct WatchLinkDetailView: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(linkBusy)
-                } else {
-                    Text("关联同一会话后，你在 iPhone 上确认或删除的组记录才会在本场训练内可靠同步到手表。")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.muted)
-
-                    Button {
-                        proposeNewSessionLink()
-                    } label: {
-                        if linkBusy {
-                            ProgressView().accessibilityLabel("正在发起会话关联")
-                        } else {
-                            Label("发起会话关联", systemImage: "link.badge.plus")
-                        }
-                    }
-                    .buttonStyle(PrimaryAction())
-                    .disabled(linkBusy || snapshot.isBacklogged)
                 }
 
                 if let linkNotice {
@@ -815,15 +886,23 @@ struct WatchLinkDetailView: View {
                                 .disabled(commandBusy || !snapshot.isReachable)
                             }
 
-                            Button(role: .destructive) {
-                                confirmingRemoteEnd = true
-                            } label: {
-                                Label("结束", systemImage: "stop.fill")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            // 只有旧版镜像走旧控制通道。LiveLink 会话从原「开练」位置结束。
+                            if liveEnding?.target == nil {
+                                Button(role: .destructive) {
+                                    guard snapshot.isReachable, let id = mirror.sessionID else {
+                                        commandError = "未能连接当前运动，请在手表上结束。"
+                                        return
+                                    }
+                                    confirmedSessionID = id
+                                    confirmingRemoteEnd = true
+                                } label: {
+                                    Label("结束运动", systemImage: "stop.fill")
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity, minHeight: 48)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(commandBusy)
                             }
-                            .buttonStyle(.bordered)
-                            .disabled(commandBusy || !snapshot.isReachable)
                         }
                     }
                 }
@@ -1194,31 +1273,6 @@ struct WatchLinkDetailView: View {
 
     // MARK: - Actions
 
-    private func proposeNewSessionLink() {
-        guard !linkBusy else { return }
-        linkBusy = true
-        linkNotice = nil
-        linkError = nil
-        let sessionID = UUID()
-        Task {
-            defer { linkBusy = false }
-            do {
-                let reply = try await watchLink.proposeSessionLink(sessionID)
-                if reply.ok {
-                    if reply.linkedSessionID == sessionID {
-                        linkNotice = "已完成显式会话关联。"
-                    } else {
-                        linkNotice = "已发送关联提议，请在 Apple Watch 上点击确认。"
-                    }
-                } else {
-                    linkError = WatchLinkFormatter.replyErrorMessage(reply.errorCode)
-                }
-            } catch {
-                linkError = WatchLinkFormatter.message(for: error, fallback: "未能发起会话关联，请重试。")
-            }
-        }
-    }
-
     private func confirmProposal(_ proposal: SessionHandshake) {
         guard !linkBusy else { return }
         linkBusy = true
@@ -1274,6 +1328,15 @@ struct WatchLinkDetailView: View {
         Task {
             defer { commandBusy = false }
             do {
+                if command == .end {
+                    let current = try await watchLink.sendWatchCommand(.status)
+                    guard current.ok, let id = confirmedSessionID, current.sessionID == id,
+                          current.phaseRaw == "running" || current.phaseRaw == "paused",
+                          scenePhase == .active, liveEnding?.target == nil else {
+                        commandError = "运动状态已变化，请在手表上核对。"
+                        return
+                    }
+                }
                 let reply = try await watchLink.sendWatchCommand(command)
                 if !reply.ok {
                     commandError = WatchLinkFormatter.replyErrorMessage(reply.errorCode)

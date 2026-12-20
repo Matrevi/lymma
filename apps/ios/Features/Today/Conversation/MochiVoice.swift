@@ -15,6 +15,37 @@ private final class MochiInput: @unchecked Sendable {
     }
 }
 
+/// 用户结束和识别最终结果可能先后到达。部分结果只用于显示，每段录音只交付一次。
+struct MochiTranscript {
+    private(set) var text = ""
+    private(set) var isFinal = false
+    private var ended = false
+    private var closed = false
+
+    mutating func update(_ value: String, final: Bool) -> String? {
+        guard !closed, !isFinal else { return nil }
+        text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        isFinal = final
+        return take()
+    }
+
+    mutating func end() -> String? {
+        ended = true
+        return take()
+    }
+
+    mutating func cancel() {
+        closed = true
+        text = ""
+    }
+
+    private mutating func take() -> String? {
+        guard !closed, ended, isFinal else { return nil }
+        closed = true
+        return text.isEmpty ? nil : text
+    }
+}
+
 @MainActor @Observable final class MochiVoice: NSObject, AVSpeechSynthesizerDelegate {
     static let willSpeak = Notification.Name("lymma.mochi.willSpeak")
     enum State { case idle, listening, cancelling, transcribing }
@@ -31,8 +62,9 @@ private final class MochiInput: @unchecked Sendable {
     @ObservationIgnored private var job: SFSpeechRecognitionTask?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var recognized = ""
-    @ObservationIgnored private var completion: ((String, Bool) -> Void)?
+    private(set) var transcript = MochiTranscript()
+    private(set) var handsFree = false
+    @ObservationIgnored private var completion: ((String) -> Void)?
     @ObservationIgnored private var requesting = false
 
     func speak(_ text: String, messageID: UUID? = nil) {
@@ -55,15 +87,17 @@ private final class MochiInput: @unchecked Sendable {
         }
     }
 
-    func begin(completion: @escaping (String, Bool) -> Void) {
+    func begin(completion: @escaping (String) -> Void) {
         guard state == .idle, !requesting else { return }
         notice = nil
+        transcript = MochiTranscript()
+        handsFree = false
         #if DEBUG
         // 仅隔离日记的 UI 用例注入转写，自动化运行绝不采集周围声音。
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-test-journal") && args.contains("-test-mochi-voice") {
             self.completion = completion
-            recognized = "在家，只有一对哑铃"
+            _ = transcript.update("在家，只有一对哑铃", final: true)
             state = .listening
             return
         }
@@ -105,19 +139,24 @@ private final class MochiInput: @unchecked Sendable {
             }
             job = recognizer.recognitionTask(with: stream.request) { @Sendable [weak self] result, error in
                 let text = result?.bestTranscription.formattedString
-                let finished = result?.isFinal == true || error != nil
+                let final = result?.isFinal == true
+                let failed = error != nil
                 Task { @MainActor in
                     guard let self, self.generation == id else { return }
-                    if let text { self.recognized = text }
-                    if finished && self.state == .transcribing { self.finish(draft: false) }
-                    else if finished && self.capturing { self.finish(draft: true) }
+                    if failed {
+                        self.fail("未能完成转写，请再试一次")
+                        return
+                    }
+                    let value = self.transcript.update(text ?? "", final: final)
+                    if final && self.state == .transcribing { self.finish(value) }
                 }
             }
             try audio.start()
             state = .listening
             timer = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
-                self?.finish(draft: true)
+                guard let self, self.generation == id else { return }
+                self.fail("已达到 60 秒上限，本次语音未发送")
             }
         } catch {
             reset()
@@ -136,7 +175,7 @@ private final class MochiInput: @unchecked Sendable {
             } : .denied
             requesting = false
             // 系统弹窗会中断原来的按压。即便授权成功也需要用户重新触发。
-            if mic && speech == .authorized { notice = "已就绪，请再按住说话" }
+            if mic && speech == .authorized { notice = "已就绪，请再点麦克风说话" }
             else { permissionDenied = true }
         }
     }
@@ -147,26 +186,40 @@ private final class MochiInput: @unchecked Sendable {
         else if y > -36 { state = .listening }
     }
 
+    func continueHandsFree() {
+        if state == .listening { handsFree = true }
+    }
+
     func release() {
         guard capturing else { return }
         guard state == .listening else { reset(); return }
         state = .transcribing
         stopInput()
         timer?.cancel()
+        let value = transcript.end()
+        if transcript.isFinal {
+            finish(value)
+            return
+        }
+        let id = generation
         timer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            self?.finish(draft: false)
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard let self, self.generation == id else { return }
+            self.fail("未收到完整转写，本次语音未发送")
         }
     }
 
-    private func finish(draft: Bool) {
-        let text = recognized.trimmingCharacters(in: .whitespacesAndNewlines)
-        let action = completion
+    private func fail(_ reason: String) {
         let cancelled = state == .cancelling
         reset()
-        guard !cancelled else { return }
-        if text.isEmpty { notice = "没有听清，请重试或写消息" }
-        else { action?(text, draft) }
+        if !cancelled { notice = reason }
+    }
+
+    private func finish(_ text: String?) {
+        guard let text else { fail("没有听清，请重试或写消息"); return }
+        let action = completion
+        reset()
+        action?(text)
     }
 
     private func stopInput() {
@@ -191,40 +244,54 @@ private final class MochiInput: @unchecked Sendable {
         job?.cancel()
         job = nil
         completion = nil
-        recognized = ""
+        transcript.cancel()
+        handsFree = false
         levels = [Double](repeating: 0, count: 5)
         state = .idle
         notice = nil
     }
 }
 
-/// 系统取消手势时清掉本次输入，不能按正常松手发送。
+/// 同一个识别器处理点按与按住，避免松手后再触发一遍点按。
 struct MochiHold: UIGestureRecognizerRepresentable {
+    let voice: MochiVoice
     let start: () -> Void
-    let move: (CGFloat) -> Void
-    let release: () -> Void
-    let cancel: () -> Void
 
-    final class Coordinator { var y: CGFloat = 0 }
+    final class Coordinator {
+        var y: CGFloat = 0
+        var began = ContinuousClock.now
+        var stopping = false
+    }
+
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let hold = UILongPressGestureRecognizer()
-        hold.minimumPressDuration = 0.25
+        hold.minimumPressDuration = 0
         return hold
     }
 
     func handleUIGestureRecognizerAction(_ hold: UILongPressGestureRecognizer, context: Context) {
         let y = hold.location(in: nil).y
+        let gesture = context.coordinator
         switch hold.state {
         case .began:
-            context.coordinator.y = y
-            start()
-        case .changed: move(y - context.coordinator.y)
+            gesture.y = y
+            gesture.began = .now
+            gesture.stopping = voice.capturing
+            if !gesture.stopping { start() }
+        case .changed:
+            voice.slide(y - gesture.y)
         case .ended:
-            move(y - context.coordinator.y)
-            release()
-        case .cancelled, .failed: cancel()
+            voice.slide(y - gesture.y)
+            if gesture.stopping || voice.state == .cancelling ||
+                gesture.began.duration(to: .now) >= .milliseconds(250) {
+                voice.release()
+            } else {
+                voice.continueHandsFree()
+            }
+        case .cancelled:
+            voice.reset()
         default: break
         }
     }

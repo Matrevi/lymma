@@ -16,6 +16,7 @@ protocol PhoneNutritionStore: Sendable {
     func dailyRecommendation(for slot: TrainingCore.MealSlot, goal: FitnessGoal?) async throws(TrainingFailure) -> RecipeDefinition?
 
     func foodEntries(for localDate: String) async throws(TrainingFailure) -> [FoodEntryRecord]
+    func foodEntries(in dates: Set<String>) async throws(TrainingFailure) -> [FoodEntryRecord]
     func confirmFoodEntry(
         id: UUID,
         localDate: String,
@@ -42,6 +43,7 @@ protocol PhoneNutritionStore: Sendable {
     func deleteFoodEntry(id: UUID, expectedRevision: Int) async throws(TrainingFailure)
 
     func waterEntries(for localDate: String) async throws(TrainingFailure) -> [WaterEntryRecord]
+    func waterEntries(in dates: Set<String>) async throws(TrainingFailure) -> [WaterEntryRecord]
     func logWater(localDate: String, milliliters: Int, recordedAt: Date) async throws(TrainingFailure) -> WaterEntryRecord
     @discardableResult
     func undoLastWater(for localDate: String) async throws(TrainingFailure) -> WaterEntryRecord?
@@ -57,6 +59,7 @@ protocol PhoneNutritionStore: Sendable {
         recipeID: String,
         servings: Double
     ) async throws(TrainingFailure) -> PlannedMealSlot
+    func scheduleAgentMeals(_ drafts: [AgentMealSwapDraft], cardID: UUID) async throws(TrainingFailure) -> [PlannedMealSlot]
     func removePlannedMeal(id: UUID) async throws(TrainingFailure)
     func canUndoPlanChange() async throws(TrainingFailure) -> Bool
     @discardableResult
@@ -66,4 +69,18 @@ protocol PhoneNutritionStore: Sendable {
     func checkedShoppingKeys() async throws(TrainingFailure) -> Set<String>
     func setShoppingItemChecked(_ key: String, checked: Bool) async throws(TrainingFailure)
     func clearCheckedShoppingItems() async throws(TrainingFailure)
+}
+
+extension PhoneNutritionStore {
+    func waterEntries(in dates: Set<String>) async throws(TrainingFailure) -> [WaterEntryRecord] {
+        var rows: [WaterEntryRecord] = []
+        for date in dates.sorted() { rows += try await waterEntries(for: date) }
+        return rows
+    }
+
+    func foodEntries(in dates: Set<String>) async throws(TrainingFailure) -> [FoodEntryRecord] {
+        var rows: [FoodEntryRecord] = []
+        for date in dates.sorted() { rows += try await foodEntries(for: date) }
+        return rows
+    }
 }

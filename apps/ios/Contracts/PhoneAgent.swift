@@ -38,6 +38,24 @@ enum AgentMessageStatus: String, Codable, Sendable, Equatable {
     case canceled
 }
 
+/// 由服务端实际执行的分析回执。旧会话、普通问答均可没有此项。
+struct AgentToolTrace: Codable, Equatable, Sendable {
+    let name: String
+    let callId: String
+    let invokedBy: String
+    let plateauStatus: String
+    let calorieBalanceBand: String
+    let recommendation: String
+    var trackedBodyDaysLast28: Int?
+    var activeTrainingDaysLast14: Int?
+    var trackedIntakeDaysLast7: Int?
+
+    var isPlateauAnalysis: Bool {
+        name == "analyze_fat_loss_plateau" && !callId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        (invokedBy == "model" || invokedBy == "server")
+    }
+}
+
 /// 单账号私人墨驰对话中的一条持久化消息。
 struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
     let id: UUID
@@ -48,6 +66,7 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
     var text: String
     var status: AgentMessageStatus
     let sourceMode: AgentSourceMode?
+    let toolTrace: AgentToolTrace?
     var cardIDs: [UUID]
     let createdAt: Date
     var isRead: Bool
@@ -61,6 +80,7 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
         text: String,
         status: AgentMessageStatus = .delivered,
         sourceMode: AgentSourceMode? = nil,
+        toolTrace: AgentToolTrace? = nil,
         cardIDs: [UUID] = [],
         createdAt: Date = .now,
         isRead: Bool = true
@@ -73,6 +93,7 @@ struct AgentSessionMessage: Identifiable, Sendable, Codable, Equatable {
         self.text = text
         self.status = status
         self.sourceMode = sourceMode
+        self.toolTrace = toolTrace
         self.cardIDs = cardIDs
         self.createdAt = createdAt
         self.isRead = isRead
@@ -383,10 +404,17 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
     let equipmentEnvironment: EquipmentEnvironment
     let avoidZones: [String]
     let recent7dMuscleSets: [String: Int]
+    /// 与健康页共用的六区训练度组数。来源为 reference 时与个人训练历史分开。
+    let muscleLoadSets: [String: Int]?
+    let muscleLoadLevels: [String: String]?
+    let muscleLoadSource: String?
     let recent30dMuscleSets: [String: Int]
     let undertrainedZones: [String]
     let plateauStatus: String
     let calorieBalanceBand: String
+    let trackedBodyDaysLast28: Int?
+    let activeTrainingDaysLast14: Int?
+    let trackedIntakeDaysLast7: Int?
     let highLoadZones48h: [String]
     let activeTrainingDaysLast7: Int
     let weeklyPlanRevision: Int
@@ -405,10 +433,16 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         equipmentEnvironment: EquipmentEnvironment,
         avoidZones: [String],
         recent7dMuscleSets: [String: Int],
+        muscleLoadSets: [String: Int]? = nil,
+        muscleLoadLevels: [String: String]? = nil,
+        muscleLoadSource: String? = nil,
         recent30dMuscleSets: [String: Int] = [:],
         undertrainedZones: [String] = [],
         plateauStatus: String = FatLossPlateauStatus.insufficientData.rawValue,
         calorieBalanceBand: String = CalorieBalanceBand.unknown.rawValue,
+        trackedBodyDaysLast28: Int? = nil,
+        activeTrainingDaysLast14: Int? = nil,
+        trackedIntakeDaysLast7: Int? = nil,
         highLoadZones48h: [String],
         activeTrainingDaysLast7: Int,
         weeklyPlanRevision: Int,
@@ -426,10 +460,16 @@ struct DesensitizedAgentContext: Sendable, Codable, Equatable {
         self.equipmentEnvironment = equipmentEnvironment
         self.avoidZones = avoidZones
         self.recent7dMuscleSets = recent7dMuscleSets
+        self.muscleLoadSets = muscleLoadSets
+        self.muscleLoadLevels = muscleLoadLevels
+        self.muscleLoadSource = muscleLoadSource
         self.recent30dMuscleSets = recent30dMuscleSets
         self.undertrainedZones = undertrainedZones
         self.plateauStatus = plateauStatus
         self.calorieBalanceBand = calorieBalanceBand
+        self.trackedBodyDaysLast28 = trackedBodyDaysLast28
+        self.activeTrainingDaysLast14 = activeTrainingDaysLast14
+        self.trackedIntakeDaysLast7 = trackedIntakeDaysLast7
         self.highLoadZones48h = highLoadZones48h
         self.activeTrainingDaysLast7 = activeTrainingDaysLast7
         self.weeklyPlanRevision = weeklyPlanRevision

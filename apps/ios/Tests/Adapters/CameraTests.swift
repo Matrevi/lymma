@@ -1,6 +1,8 @@
 import Foundation
+import SwiftUI
 import Testing
 import TrainingCore
+import UIKit
 @testable import LymmaPhone
 
 extension PoseStreamEvent {
@@ -397,4 +399,154 @@ private func fakePoseFrame(at ms: Int64, angle: Double, people: Int = 1) -> Pose
     #expect(clearedAfterInterrupt)
 
     await counter.stop()
+}
+
+@Test func finishingWorkoutStopsEmptyCameraAndKeepsLastDraftForReview() async throws {
+    let source = FakePoseSource()
+    let counter = VisionPhoneCounter(source: source)
+    let empty = await counter.startAutomatic()
+    var initial = empty.makeAsyncIterator()
+    _ = await initial.next()
+    let nothing = await counter.finishWorkout()
+    #expect(nothing == nil)
+    #expect(await source.stopped)
+
+    let second = FakePoseSource()
+    let camera = VisionPhoneCounter(source: second)
+    let stream = await camera.startAutomatic()
+    for (i, angle) in [170.0, 170, 130, 95, 92, 135, 168, 170].enumerated() {
+        await second.emit(.frame(fakePoseFrame(at: Int64(i * 150), angle: angle)))
+    }
+    for await state in stream {
+        if case .counting(1) = state { break }
+    }
+    let confirmed = Date(timeIntervalSince1970: 1_766_044_800)
+    await camera.beginWorkoutEnd(at: confirmed.addingTimeInterval(-3))
+    await camera.cancelWorkoutEnd(at: confirmed.addingTimeInterval(-3))
+    await camera.beginWorkoutEnd(at: confirmed)
+    let end = await camera.finishWorkout()
+    let draft = try #require(end)
+    #expect(draft.detectedReps == 1)
+    #expect(draft.finishedAt == confirmed && draft.sessionID == nil)
+    let repeated = await camera.finishWorkout()
+    #expect(repeated?.setID == draft.setID)
+    await camera.stop()
+}
+
+@MainActor @Test func endingWorkoutKeepsLastCameraSetWhenWatchIsOffline() async throws {
+    let source = FakePoseSource()
+    let camera = VisionPhoneCounter(source: source)
+    let stream = await camera.startAutomatic()
+    for (i, angle) in [170.0, 170, 130, 95, 92, 135, 168, 170].enumerated() {
+        await source.emit(.frame(fakePoseFrame(at: Int64(i * 150), angle: angle)))
+    }
+    for await state in stream {
+        if case .counting(1) = state { break }
+    }
+    let ending = PhoneWorkoutEnding()
+    let id = UUID()
+    ending.receive(id: id, kind: .motion, ended: false)
+    let confirmed = Date(timeIntervalSince1970: 1_766_044_800)
+    var last: SetDraft?
+    let accepted = await ending.finish(ending.target, stopCamera: {
+        await camera.beginWorkoutEnd(at: confirmed)
+        last = await camera.finishWorkout()
+    }) { command, _ in
+        #expect(last?.detectedReps == 1 && command == .status)
+        return nil
+    }
+    #expect(!accepted && last?.finishedAt == confirmed)
+    #expect(ending.notice == "手机计次已停止。请在手表上确认运动是否结束。")
+    #expect(ending.showsEnd && !ending.busy && ending.target?.id == id)
+    let again = await camera.finishWorkout()
+    #expect(again?.setID == last?.setID)
+    await camera.stop()
+}
+
+@MainActor @Test func workoutControlsRenderStartRunAndCameraActions() async throws {
+    let session = FrontendSession()
+    let controls = MochiControls(chat: session.conversation, voice: MochiVoice(), plan: nil, active: true)
+        .environment(session)
+        .tint(Palette.amber)
+    let idle = try await inspectWorkoutControls(controls, name: "Idle", identifier: "startWorkout")
+    await session.workoutEnding.refresh { command, id in
+        #expect(command == .status && id == nil)
+        return .init(ok: true, state: .running, session: UUID(), kind: .route)
+    }
+    #expect(session.workoutEnding.target?.kind == .route)
+    let running = try await inspectWorkoutControls(controls, name: "Run", identifier: "endHomeWorkout")
+    #expect(idle != running)
+
+    let camera = VisionPhoneCounter(source: FakePoseSource())
+    let local = CameraWorkoutEndButton(ending: PhoneWorkoutEnding(), bridge: nil, camera: camera,
+                                       finishCamera: { Issue.record("离屏检查不应结束计次") })
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+    _ = try await inspectWorkoutControls(local, name: "Camera", identifier: "endWorkout")
+}
+
+@MainActor private func inspectWorkoutControls(_ controls: some View, name: String, identifier: String) async throws -> Data {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let parent = UIViewController()
+    window.rootViewController = parent
+    window.windowLevel = .normal - 1
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let camera = name == "Camera"
+    let controller = UIHostingController(rootView: controls
+        .padding(.horizontal, camera ? 22 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(camera ? Color.black : Color.white)
+        .environment(\.colorScheme, camera ? .dark : .light)
+        .environment(\.locale, Locale(identifier: "zh_CN")))
+    controller.safeAreaRegions = []
+    controller.overrideUserInterfaceStyle = camera ? .dark : .light
+    parent.addChild(controller)
+    let view = try #require(controller.view)
+    parent.view.addSubview(view)
+    view.frame = CGRect(x: 0, y: 100, width: 390, height: camera ? 100 : 243)
+    view.backgroundColor = camera ? .black : .white
+    controller.didMove(toParent: parent)
+    view.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(80))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+        (camera ? UIColor.black : UIColor.white).setFill()
+        context.fill(view.bounds)
+        view.layer.render(in: context.cgContext)
+    }
+    let png = try #require(image.pngData())
+    // 仅遍历这个托管视图。未开启自动化时 SwiftUI 可能不导出无障碍树。
+    guard let button = workoutElement(identifier, in: view), !button.accessibilityFrame.isEmpty else {
+        Attachment.record(png, named: "WorkoutControls-\(name)-RenderOnly.png")
+        return png
+    }
+    Attachment.record(png, named: "WorkoutControls-\(name)-HitTest.png")
+    #expect(button.accessibilityLabel == (name == "Idle" ? "开练" : "结束运动"))
+    #expect(!button.accessibilityTraits.contains(.notEnabled))
+    let rect = view.convert(button.accessibilityFrame, from: scene.screen.coordinateSpace)
+    #expect(rect.width >= 44 && rect.height >= 44)
+    #expect(rect.width < view.bounds.width / 2)
+    if !camera { #expect(rect.midX > view.bounds.midX) }
+    #expect(view.bounds.contains(rect))
+    for offset in [-21.0, 0, 21.0] {
+        let point = CGPoint(x: rect.midX, y: rect.midY + offset)
+        #expect(view.hitTest(point, with: nil) != nil)
+    }
+    return png
+}
+
+@MainActor private func workoutElement(_ identifier: String, in view: UIView) -> NSObject? {
+    var pending: [NSObject] = [view]
+    var visited = Set<ObjectIdentifier>()
+    while let node = pending.popLast(), visited.count < 128 {
+        guard visited.insert(ObjectIdentifier(node)).inserted else { continue }
+        if (node as? any UIAccessibilityIdentification)?.accessibilityIdentifier == identifier { return node }
+        if let subviews = (node as? UIView)?.subviews { pending.append(contentsOf: subviews) }
+        pending += (node.automationElements ?? node.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+    }
+    return nil
 }

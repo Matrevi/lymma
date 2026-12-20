@@ -77,6 +77,7 @@ struct DailyEnergyReadingSnapshot: Sendable, Codable, Equatable {
 protocol PhoneBodyMetricsStore: Sendable {
     func record(for localDate: String) async throws(TrainingFailure) -> StoredBodyMetricRecord?
     func allRecords() async throws(TrainingFailure) -> [StoredBodyMetricRecord]
+    func availableBodyMeasurements(timeZone: TimeZone) async -> [DailyBodyMetricInput]
     @discardableResult
     func saveWeight(_ weightKg: Double?, for localDate: String) async throws(TrainingFailure) -> StoredBodyMetricRecord?
     @discardableResult
@@ -84,6 +85,10 @@ protocol PhoneBodyMetricsStore: Sendable {
     @discardableResult
     func saveActiveEnergyKcal(_ kcal: Double?, for localDate: String) async throws(TrainingFailure) -> StoredBodyMetricRecord?
     func clearRecord(for localDate: String) async throws(TrainingFailure)
+}
+
+extension PhoneBodyMetricsStore {
+    func availableBodyMeasurements(timeZone: TimeZone) async -> [DailyBodyMetricInput] { [] }
 }
 
 /// 手表运动数据与手机训练记录驱动 iPhone 端数字人分身（墨驰）的统一增强快照（PB-P5）。

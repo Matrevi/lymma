@@ -25,7 +25,7 @@
 | 字段 | 来源 |
 |---|---|
 | `setReps` | 每组结束时记录次数，训练结束时把最后一组也算入；空组不算 |
-| `totalReps` | 实时分析的总次数 |
+| `totalReps` | 以每组有效次数之和为准，包含结束时最后一组，排除已过滤的休息晃动。见[按场次校准基础指标](watch-fitness-metrics-fix.md#2026-12-20-按场次校准基础指标) |
 | `splitPaces` | 路线分段（`RouteSplit`）的配速，丢弃不足 200 米的尾段和无效配速 |
 | `heartSeries` | 训练中收到的心率，去掉 0 和负数（缺测不填零），均匀抽样到最多 40 个点，保留首尾，不插值 |
 | `averageHeartRate` | 与 `SessionMeta.averageHeartRate` 一致，没有读数为 nil |

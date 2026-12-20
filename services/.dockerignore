@@ -11,3 +11,13 @@ community/*
 !inference/
 inference/*
 !inference/app.py
+!community/seeds.py
+!community/service.py
+!community/routes.py
+!inference/provider.py
+!inference/service.py
+!inference/routes.py
+!inference/agent_guardrail.py
+!inference/agent_service.py
+!inference/agent_routes.py
+!inference/agent_store.py

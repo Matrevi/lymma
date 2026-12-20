@@ -43,7 +43,7 @@ PB 主写，PF 复核端内契约与装配入口，WB 复核共享包 LiveLink v
 1. **LiveLink v1 编解码与分析器（B）**：`LSC1` 块编码后首 4 字节为 `4C 53 43 31`，往返解码帧数、时间戳与传感器值一致，坏魔数或截断返回 `nil`；`lsStart`、`lsStat`、`lsRoute`、`lsEnd`（含缺 `kind`/`captureRate` 旧数据）、`lsCmd`、`lsStatus`、`lsRunTarget`、`live` 全部往返一致，未知版本 `v` 被拒绝；路线分析器过滤重复时间戳、低精度点与跳点并输出公里分段；合成 15 Hz 周期动作准确检出组数、次数与 80 点轨迹。
 2. **实时接收与权威文件覆盖（C）**：重复 `lsStart` 幂等、乱序/跳号 `LSC1` 正确统计 `missingChunks` 并排序、`lsEnd` 生成临时记录、`.lsms` 完整文件到达后权威覆盖且临时写入无法降级权威版。
 3. **跑步日记联动与成就去重（C）**：重复送达同一 `.lsroute` 完整文件后 `LocalJournal` 仅存在 1 条 `outdoor_running` 距离记录；`PhoneWatchRuntime.syncAchievements()` 解锁 `badge-01` 且确认弹窗后重复同步不重复入队。
-4. **腕表姿态融合与远程控制（C）**：设置佩戴侧 `.right` 后，手表屈腕 30° 的 `LSC1` 帧注入 `VisionPhoneCounter` 并驱动 `single_arm_dumbbell_row` 产出 `.rowWristCurl` 提示；超过 `1.5 s` 无更新后自动失效；`sendCommand`、`setRunTarget`、`launchWatchWorkout` 均正确经传输层/启动器发出。
+4. **腕表姿态融合与远程控制（C）**：设置佩戴侧 `.right` 后，手表屈腕 30° 的 `LSC1` 帧注入 `VisionPhoneCounter`，可在模块内读取当前有效样本，超过 `1.5 s` 无更新后自动失效。按 [P6 骨架规格](pb-p6-2d-pose-overlay-and-coach-polish.md) 核对 `single_arm_dumbbell_row` 识别和骨架画面无纠偏标记，不等待已停用的错误提示。`sendCommand`、`setRunTarget`、`launchWatchWorkout` 均正确经传输层/启动器发出。
 
 ## 执行记录
 
@@ -56,3 +56,31 @@ PB 主写，PF 复核端内契约与装配入口，WB 复核共享包 LiveLink v
 - 实际入口由 PhoneWatchRuntime 和共享系统委托装配，新旧链路按消息种类分流。两端数据格式通过独立的 Swift 测试包复验，真机传输另验。
 - 正式存储拒收标记为 isDemo 的临时和最终记录，旧索引中的演示记录不得转入里程和成就。相同 ID 的损坏、种类不符或演示文件不能覆盖原始样本。完整文件先校验再分析，同一份样本只解压解码一次。分析期间删除或有新版本完成时，旧结果不得回写。接收失败保留原件，已删除后在途的分析不可重建索引。对历史记录保留原索引格式。
 - 主干复验结果为 TrainingCore 61 项、MotionKit 25 项、`swift test --package-path tests/integration/live-link` 3 项通过，iPhone 模拟器 PhoneTests 131 项通过，包括拒绝演示入账、损坏文件保留原件、补包与重复里程去重。真机后台传输、崩溃后多文件一致性及健康授权未验。
+
+### 2026-12-20 真机复测
+
+iPhone 17 Pro Max（iOS 27.3）上运行 `xcodebuild test -project apps/lymma.xcodeproj -scheme lymma -destination "platform=iOS,id=$PHONE_DEVICE" -parallel-testing-enabled NO -only-testing:PhoneTests`。原用例一直等待 P6 已关闭的手腕纠偏提示，首次运行手动中止。修订后，合成右腕屈曲约 30°、1.5 秒仍有效、1.51 秒失效、识别划船、骨架不带纠偏标记和控制指令测试通过。仅将有效样本读取方法开放给同模块测试，未修改采样、识别或播报行为。与 Apple Watch Series 10（watchOS 26.6）另行验证前台合成回放和状态查询，首次不可达，重测通过。真实训练与后台长时间传输未测。
+
+## 2026-12-20 · 结束摘要和实时记录一致性
+
+手机结束控制按[双端接口](training-interfaces-v1.md#livelink-v1-结束指定运动2026-12-20)透传确认过的 UUID。状态查询不伪造训练开始、采样或落盘，仅供[整场结束控制](two-workout-modes.md#断线补发与换场保护)核实当前对象。验收核对 `end` 的目标 ID 经手机适配器到达即时传输层，其他命令仍使用原格式。
+
+针对手机收到的有效训练时长、完成组次和跑步距离，补充[指标修正规格](watch-fitness-metrics-fix.md)。沿用 LiveLink v1、登录隔离、文件格式与确认规则。
+
+- 同一场的统计消息按有效时间前进，迟到的旧统计不能把有效时长、步数、距离和组次回滚。重复开始、相同统计、旧动作块、重放轨迹或没有场次 ID 的调试消息不能把最后数据时间推到补发时刻。未收到结束消息时保留原有力量训练超过 20 帧的临时保存门槛，跑步有轨迹、正的步数或正的手表距离即可保存。跑步优先用手表给出的米数，缺失时再用轨迹，不能选两者中较大者。只有步数时不推算距离、不创建跑步里程日记。力量训练临时摘要不计步数和距离。
+- 首个统计包无法确定运动类型，后续同场路线或结束摘要可更正。收到本次登录内的有效 `lsEnd` 时按摘要保留类型、扣除暂停后的时长、自动组次和距离。即时样本不足、没有 GPS 点、仅收到结束消息或下一场已开始时仍能保留前一场的临时摘要。不为没有接收的动作或路线虚构采样。
+- 延迟结束摘要只更新对应场次，不抢占当前会话，保留已有样本。重复结束不重复写入日记，完整文件仍是最终依据，不被迟到临时消息覆盖。演示记录、其他登录和无效日期不得建档。手表自动组次不计入已确认动作。
+- 验收只用合成数据。核对迟到统计、断联保存、结束补发、无路线、同场重复结束、最终文件修订、旧场次晚到与新训练的隔离，并复验原有 20 帧与 21 帧门槛。
+
+### 迟到数据、失败重试与删除边界
+
+- 收到结束但首次落盘失败时，同一结束消息重传可重试，不重复展示结束状态。完整文件写入后，即使另一个会话已开始，也应刷新存储订阅，只更新同场次的实时状态。
+- 删除本机手表场次时，索引仅保留已删除的场次标识以拒绝补发。旧索引无该字段时按空集合读取。重启后迟到的摘要、实时流收尾或完整文件均不得重建该场次。验证覆盖首次目录不可写后恢复、删除后重启及重传。
+
+### 2026-12-20 本轮验证
+
+- `swift test --package-path tests/integration/live-link --filter 'phoneControlsRoundTripWithWatch|watchRouteAndMetadataDecodeOnPhone'` 的两个协议用例通过。双端控制、路线和元数据往返兼容。
+- 用 `xcrun swiftc -parse` 检查 `WatchLiveLinkAdapter.swift`、`WatchSessionStore.swift` 和 `WatchLiveLinkAdapterTests.swift`，通过。针对上述改动执行 `git diff --check`，通过。合成用例不写系统训练，不采集真实位置和健康数据。
+- 2026-12-20 09:27，iPhone 17 Pro Max（iOS 27.3）运行 `xcodebuild -project apps/lymma.xcodeproj -scheme lymma -destination 'platform=iOS,id=<手机>' -parallel-testing-enabled NO test`，逐项传入 `-only-testing:PhoneTests/<用例>`。接收端 5 项全部通过，共 6 个合成场景。运行项为 `watchEndSummarySurvivesMissingPacketsAndFinalFile()`、`watchLateEndPreservesDataAndDoesNotReplaceActiveWorkout()`、`unfinishedLiveSessionEndsAtLastDataWhenNextSessionStarts(sampleCount:)`（20、21 帧）、`receivesLiveStrengthChunksSavesProvisionalThenOverwritesWithFinalFile()`、`runningRouteSyncsIdempotentlyToLocalJournalAndAchievements()`。已核对无采样结束、首次保存失败后恢复、重复消息、延迟补发、删除后重启、最终文件覆盖、有效时长、跑步距离和日记去重。
+- 同批健康展示用例 `watchCountsExcludeOnlyCoveredStrengthSessions()` 首测失败，另按[指标修正规格](watch-fitness-metrics-fix.md)跟踪复验。上述接收端测试仅在手机使用独立目录和合成消息，未发起真实训练或采集传感器数据，不代表已验证配对手表的真实后台文件传输。
+- 使用同一台 iPhone 17 Pro Max 和上述真机测试命令，新增 `-only-testing:PhoneTests/watchEndCommandRequiresConfirmedSession` 通过。合成传输层收到一次不带 ID 的状态查询、一次含确认 ID 的结束命令，手机适配器阻止无 ID 的结束请求。跨端编解码和旧手机兼容验证见[双端接口](training-interfaces-v1.md#2026-12-20-结束指定运动验证)。

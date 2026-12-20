@@ -43,6 +43,8 @@
   <sub>簡体字中国語の画面 · <a href="#iphone">iPhone</a> のテスト画像と録画の一部 · <a href="#apple-watch">Apple&nbsp;Watch</a> の静止画プレビュー · サンプルデータと AI 生成画像</sub>
 </p>
 
+[Debug 版の iPhone と Mac の LAN 接続](../production/mac-lan.md)
+
 ## iPhone
 
 「今日は 20 分しかないけど、何ができる？」モチにメッセージを送るか、マイクを長押しして中国語で話しかけましょう。そのままトレーニングを始めることも、「健康」で予定や食事を確認したり、「社交」でランナーの投稿を読んだりすることもできます。

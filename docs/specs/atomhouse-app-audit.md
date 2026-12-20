@@ -1,5 +1,7 @@
 # App 全量后端盘点与云端演示
 
+> **已退役的历史记录**。原平台命令、地址和交接步骤已停用，请使用 [Mac 局域网手册](../production/mac-lan.md)。
+
 涉及范围 `repo`、`apps`、`services/community`、`services/sync`、`services/inference`
 
 ## 需求与边界

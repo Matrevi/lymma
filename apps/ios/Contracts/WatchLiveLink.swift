@@ -86,7 +86,7 @@ protocol PhoneWatchBridge: Sendable {
     func liveSessionSnapshots() async -> AsyncStream<WatchLiveSessionSnapshot?>
     func storedSessions() async -> AsyncStream<[WatchStoredSessionSummary]>
     func launchWatchWorkout(_ kind: WatchWorkoutLaunchKind) async throws(TrainingFailure)
-    func sendCommand(_ command: WatchLiveLink.Command) async -> WatchLiveLink.WatchStatus?
+    func sendCommand(_ command: WatchLiveLink.Command, session: UUID?) async -> WatchLiveLink.WatchStatus?
     func setRunTarget(meters: Double) async throws(TrainingFailure)
     func loadReport(sessionID: UUID) async throws(TrainingFailure) -> WatchSessionReport?
     func loadRoute(sessionID: UUID) async throws(TrainingFailure) -> [WatchRoutePoint]
